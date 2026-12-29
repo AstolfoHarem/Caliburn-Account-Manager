@@ -9,7 +9,7 @@ A Windows app for running several Roblox accounts, written in Rust.
 ## Download
 
 <!-- sDOWNLOAD -->
-[![Installer](https://img.shields.io/badge/Download-installer-ff6fa5?style=for-the-badge)](https://github.com/AstolfoHarem/Caliburn-Account-Manager/releases/download/v5.0.0/Caliburn-Account-Manager-Setup.exe) [![Zip](https://img.shields.io/badge/Download-zip-2b202c?style=for-the-badge)](https://github.com/AstolfoHarem/Caliburn-Account-Manager/releases/download/v5.0.0/Caliburn-Account-Manager.zip)
+[![Installer](https://img.shields.io/badge/Download-installer-ff6fa5?style=for-the-badge)](https://github.com/AstolfoHarem/Caliburn-Account-Manager/releases/download/v5.1.0/Caliburn-Account-Manager-Setup.exe) [![Zip](https://img.shields.io/badge/Download-zip-2b202c?style=for-the-badge)](https://github.com/AstolfoHarem/Caliburn-Account-Manager/releases/download/v5.1.0/Caliburn-Account-Manager.zip)
 <!-- eDOWNLOAD -->
 
 - **Installer**: pick a folder and it adds the shortcuts. It needs no administrator. Remove it in the Windows settings under Apps. Your accounts stay unless you choose to delete them.
