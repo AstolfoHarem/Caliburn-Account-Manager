@@ -23,7 +23,7 @@
 
 ## Main features
 
-| | |
+| Feature | What it does |
 | --- | --- |
 | **[Multi Roblox](#multi-roblox-and-launching)** | Open as many accounts at the same time as your PC can handle |
 | **[Anti-AFK](#anti-afk)** | Keeps accounts from being kicked after 20 minutes, also in minimized windows |
@@ -36,7 +36,7 @@
 
 ## Download
 
-| | |
+| File | How to use it |
 | --- | --- |
 | **Installer** | Pick a folder and it adds the shortcuts. No administrator needed |
 | **Zip** | Extract it into its own folder and start `Caliburn Account Manager.exe`. Nothing is installed |
@@ -121,15 +121,31 @@ Settings > General > Roblox cleanup shows how much space each part takes, and yo
 
 ## Screenshots
 
-| | |
-| :---: | :---: |
-| ![Instances](Images/Instances.jpg) **Instances** | ![Anti-AFK](Images/AntiAFK.jpg) **Anti-AFK** |
-| ![Auto Rejoin](Images/AutoRejoin.jpg) **Auto Rejoin** | ![Performance](Images/Performance.jpg) **Minimizing and performance** |
-| ![Discord](Images/Discord.jpg) **Discord reports** | ![Game storage](Images/GameStorage.jpg) **Game storage** |
-| ![History](Images/History.jpg) **History** | ![Private servers](Images/PrivateServers.jpg) **Private servers** |
-| ![Roblox cleanup](Images/Cleanup.jpg) **Roblox cleanup** | ![Search](Images/Search.jpg) **Search with Ctrl+K** |
-
-![Dark theme](Images/Midnight.jpg)
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="Images/Instances.jpg" alt="Instances"><br><b>Instances</b></td>
+    <td align="center" width="50%"><img src="Images/AntiAFK.jpg" alt="Anti-AFK"><br><b>Anti-AFK</b></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="Images/AutoRejoin.jpg" alt="Auto Rejoin"><br><b>Auto Rejoin</b></td>
+    <td align="center" width="50%"><img src="Images/Performance.jpg" alt="Minimizing and performance"><br><b>Minimizing and performance</b></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="Images/Discord.jpg" alt="Discord reports"><br><b>Discord reports</b></td>
+    <td align="center" width="50%"><img src="Images/GameStorage.jpg" alt="Game storage"><br><b>Game storage</b></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="Images/History.jpg" alt="History"><br><b>History</b></td>
+    <td align="center" width="50%"><img src="Images/PrivateServers.jpg" alt="Private servers"><br><b>Private servers</b></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="Images/Cleanup.jpg" alt="Roblox cleanup"><br><b>Roblox cleanup</b></td>
+    <td align="center" width="50%"><img src="Images/Search.jpg" alt="Search with Ctrl+K"><br><b>Search with Ctrl+K</b></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><img src="Images/Midnight.jpg" alt="Dark theme"><br><b>Dark theme</b></td>
+  </tr>
+</table>
 
 The accounts in the pictures are made up.
 
@@ -180,7 +196,7 @@ cargo build --release
 
 The app is `target\release\caliburn-ouroboros.exe`.
 
-| Folder | |
+| Folder | What is in it |
 | --- | --- |
 | [`Caliburn Ouroboros`](Caliburn%20Ouroboros) | The app, in Rust. Its [README](Caliburn%20Ouroboros/README.md) says more about the code |
 | `Caliburn Account Manager`, `Tests` | The older .NET version |
