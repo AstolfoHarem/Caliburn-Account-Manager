@@ -150,12 +150,13 @@ pub fn pick_folder(title: &'static str) -> Out<PathBuf> {
 
 // Shortcuts
 
-pub fn shortcut(link: &Path, program: &Path, about: &str) -> Out {
-    let (link, program, about) = (link.to_path_buf(), program.to_path_buf(), about.to_owned());
+pub fn shortcut(link: &Path, program: &Path, arguments: &str, about: &str) -> Out {
+    let (link, program, arguments, about) = (link.to_path_buf(), program.to_path_buf(), arguments.to_owned(), about.to_owned());
     on_own_thread(move || unsafe {
         let shortcut: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
         let file = HSTRING::from(program.as_path());
         shortcut.SetPath(&file)?;
+        shortcut.SetArguments(&HSTRING::from(arguments))?;
         shortcut.SetIconLocation(&file, 0)?;
         shortcut.SetDescription(&HSTRING::from(about))?;
         if let Some(folder) = program.parent() { shortcut.SetWorkingDirectory(&HSTRING::from(folder))? }
@@ -164,14 +165,20 @@ pub fn shortcut(link: &Path, program: &Path, about: &str) -> Out {
 }
 
 /// The program a shortcut starts.
-pub fn shortcut_target(link: &Path) -> Out<PathBuf> {
+pub fn shortcut_target(link: &Path) -> Out<PathBuf> { Ok(read_shortcut(link)?.0) }
+
+/// The program a shortcut starts, and its arguments.
+pub fn read_shortcut(link: &Path) -> Out<(PathBuf, String)> {
     let link = link.to_path_buf();
     on_own_thread(move || unsafe {
         let shortcut: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
         shortcut.cast::<IPersistFile>()?.Load(&HSTRING::from(link.as_path()), STGM_READ)?;
         let mut path = [0u16; 1024];
         shortcut.GetPath(&mut path, std::ptr::null_mut(), SLGP_RAWPATH.0 as u32)?;
-        Ok(PathBuf::from(String::from_utf16_lossy(path.split(|word| *word == 0).next().unwrap_or_default())))
+        let mut arguments = [0u16; 1024];
+        shortcut.GetArguments(&mut arguments)?;
+        let text = |words: &[u16]| String::from_utf16_lossy(words.split(|word| *word == 0).next().unwrap_or_default());
+        Ok((PathBuf::from(text(&path)), text(&arguments)))
     })
 }
 

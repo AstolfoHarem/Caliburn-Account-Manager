@@ -37,8 +37,8 @@ pub fn say_problem(text: &str) { say(text, MB_OK | MB_ICONERROR); }
 fn set_up(words: &[String]) -> Out<bool> {
     use ui::setup::Job;
     let job = match words {
-        [one] if one == "--uninstall" => { setup::start_removal()?; return Ok(true) }
-        [one, folder, process] if one == "--uninstall" => { setup::wait_for(process.parse().unwrap_or(0)); Job::Remove(folder.into()) }
+        [one] if one == "--uninstall" => { setup::start_removal(false)?; return Ok(true) }
+        [one, folder, process, back @ ..] if one == "--uninstall" => { setup::wait_for(process.parse().unwrap_or(0)); Job::Remove(folder.into(), !back.is_empty()) }
         _ => match std::env::current_exe().ok().and_then(|own| setup::package(&own)) { Some(package) => Job::Install(package), None => return Ok(false) },
     };
     // Nothing is written next to the installer.
@@ -145,7 +145,7 @@ mod checks {
         shell::start_with(|program| { println!("started: {} {}", program.file, program.arguments); Ok(()) });
         let mut plans = Start { backend: ui::demo::backend(), news: Box::new(ui::demo::connect), scale: 1.0, show: 0, away: None, shots: vec![], steps: vec![], ready: Box::new(|_| {}) };
         plan(&rest[1..], &mut plans);
-        let job = package.map_or_else(|| Job::Remove(folder.clone()), Job::Install);
+        let job = package.map_or_else(|| Job::Remove(folder.clone(), rest.get(1).is_some_and(|word| word == "back")), Job::Install);
         if let Err(error) = ui::setup::run(Open { job, places, folder: Some(folder), away: plans.away, shots: plans.shots, steps: plans.steps, sounds: false }) { eprintln!("{error}") }
         println!("ended");
     }

@@ -9,9 +9,9 @@ const LICENSE: &str = include_str!("../../LICENSE");
 const SIZE: Vec2 = vec2(664.0, 474.0);
 const PAD: f32 = 26.0;
 
-/// What this window does.
+/// What this window does. `Remove` also says whether the app opens again when it stays.
 #[derive(Clone)]
-pub enum Job { Install(Package), Remove(PathBuf) }
+pub enum Job { Install(Package), Remove(PathBuf, bool) }
 
 /// How it is opened. Tests stay outside the screen, use other places and click by themselves.
 pub struct Start { pub job: Job, pub places: Places, pub folder: Option<PathBuf>, pub away: Option<(i32, i32)>, pub shots: Vec<(f64, String)>, pub steps: Vec<(f64, String)>, pub sounds: bool }
@@ -29,7 +29,7 @@ struct Setup {
     leaving: bool, close_at: f64, open_app: bool, shots: Vec<(f64, String)>, steps: Vec<(f64, String)>,
 }
 
-pub fn title_of(job: &Job) -> String { match job { Job::Install(_) => format!("{TITLE} Setup"), Job::Remove(_) => format!("Remove {TITLE}") } }
+pub fn title_of(job: &Job) -> String { match job { Job::Install(_) => format!("{TITLE} Setup"), Job::Remove(..) => format!("Uninstall {TITLE}") } }
 
 pub fn run(start: Start) -> eframe::Result {
     let ([x, y, w, h], dpi) = Window::start(1.0);
@@ -62,7 +62,7 @@ pub fn run(start: Start) -> eframe::Result {
         // Installing again keeps what was chosen the last time.
         let before = setup::installed(&start.places);
         let link = |folder: &PathBuf| before.is_none() || folder.join(format!("{TITLE}.lnk")).is_file();
-        let folder = match &start.job { Job::Remove(folder) => folder.clone(), Job::Install(_) => start.folder.unwrap_or_else(|| setup::usual_folder(&start.places)) };
+        let folder = match &start.job { Job::Remove(folder, _) => folder.clone(), Job::Install(_) => start.folder.unwrap_or_else(|| setup::usual_folder(&start.places)) };
         let (menu, desktop) = (link(&start.places.menu), link(&start.places.desktop));
         motion::start(Id::new("setup in"));
         sound::play("open", 1.0);
@@ -87,6 +87,7 @@ impl Setup {
     fn leave(&mut self) {
         if self.leaving || self.page == Page::Work { return }
         self.leaving = true;
+        if self.page == Page::Remove && matches!(self.job, Job::Remove(_, true)) { self.open_app = true }
         self.close_at = motion::now() + 0.2;
         motion::start(Id::new("setup out"));
         sound::play("close", 1.0);
@@ -118,7 +119,7 @@ impl Setup {
         }
     }
     fn remove(&mut self) {
-        let Job::Remove(folder) = self.job.clone() else { return };
+        let Job::Remove(folder, _) = self.job.clone() else { return };
         let (everything, places) = (self.everything, self.places.clone());
         self.work(move |step| setup::remove(&folder, everything, &places, step))
     }
@@ -260,7 +261,7 @@ impl Setup {
 
     fn draw_remove(&mut self, ui: &mut Ui, body: Rect) {
         let c = pal();
-        self.head(ui, body, "Remove the app?", "");
+        self.head(ui, body, "Uninstall the app?", "");
         let p = ui.painter().clone();
         text_in(&p, at(body.left(), body.top() + 42.0, body.width(), 20.0), &self.folder, outfit(13.5, 500), c.dim);
         let on = self.everything;
@@ -280,7 +281,7 @@ impl Setup {
         let p = ui.painter().clone();
 
         let track = at(body.left(), body.bottom() - 34.0, body.width(), 7.0);
-        text_in(&p, at(track.left(), track.top() - 30.0, 300.0, 22.0), if matches!(self.job, Job::Install(_)) { "Installing" } else { "Removing" }, outfit(16.0, 620), c.text);
+        text_in(&p, at(track.left(), track.top() - 30.0, 300.0, 22.0), if matches!(self.job, Job::Install(_)) { "Installing" } else { "Uninstalling" }, outfit(16.0, 620), c.text);
         text_right(&p, at(track.right() - 90.0, track.top() - 30.0, 90.0, 22.0), &format!("{}%", (self.shown * 100.0 + 0.001) as i32), exo(18.0, 700), rgb(0xffb4ce));
         bar(&p, track, self.shown, false);
         // Two small hops, then a breath. The hands rest on the bar.
@@ -318,7 +319,7 @@ impl Setup {
             }
         }
         let install = matches!(self.job, Job::Install(_));
-        text_mid(&p, at(body.left(), body.top() + 148.0, body.width(), 28.0), if !install { "Removed" } else if self.update { "Updated" } else { "Installed" }, outfit(21.0, 670), c.text);
+        text_mid(&p, at(body.left(), body.top() + 148.0, body.width(), 28.0), if !install { "Uninstalled" } else if self.update { "Updated" } else { "Installed" }, outfit(21.0, 670), c.text);
         let small = if install { self.folder.clone() } else if self.kept && self.everything { format!("Some files are left in {}", self.folder) } else if self.kept { format!("Your accounts are still in {}", self.folder) } else { String::new() };
         text_mid(&p, at(body.left(), body.top() + 176.0, body.width(), 20.0), &small, outfit(13.5, 500), c.dim);
     }
@@ -341,7 +342,7 @@ impl Setup {
                 if button(ui, Btn::new("Back", ""), "back") { self.error.clear(); self.go(Page::License) }
             }
             Page::Remove => {
-                if button(ui, Btn::new("Remove", "trash").danger(), "remove") { self.remove() }
+                if button(ui, Btn::new("Uninstall", "trash").danger(), "remove") { self.remove() }
                 if button(ui, Btn::new("Cancel", ""), "cancel") { self.leave() }
             }
             Page::Work => {}

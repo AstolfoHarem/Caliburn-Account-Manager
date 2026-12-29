@@ -3,7 +3,7 @@ use super::account::{Account, SAVED_JOB, SAVED_PLACE};
 use super::accounts::{self, Login, State};
 use super::destination::{Destination, place_in};
 use super::tools::{Json, Stop, lock, together};
-use super::{Fail, Out, account_control, afk, avatars, backup, client_settings, discord, engine, friends, game_store, history, inventory, launcher, live, local, log, multi_roblox, paths, places, players, presence, private_servers, problem, program, servers, settings, shell, stage, theme, ui, updater, watcher};
+use super::{Fail, Out, account_control, afk, avatars, backup, client_settings, discord, engine, friends, game_store, history, inventory, launcher, live, local, log, multi_roblox, paths, places, players, presence, private_servers, problem, program, servers, settings, setup, shell, stage, theme, ui, updater, watcher};
 use crate::browsers::{self, Job};
 use base64::Engine;
 use serde_json::{Value, json};
@@ -47,7 +47,7 @@ fn done(result: Out) -> Out<Value> { result.map(|_| Value::Null) }
 
 fn answer(op: &str, a: &Arguments) -> Out<Value> {
     match op.split('.').next().unwrap_or_default() {
-        "answer" | "start" | "backup" | "settings" | "theme" | "update" | "link" | "log" | "copy" | "faces" | "clipboard" => app(op, a),
+        "answer" | "start" | "backup" | "settings" | "theme" | "update" | "uninstall" | "link" | "log" | "copy" | "faces" | "clipboard" => app(op, a),
         "accounts" => account_list(op, a),
         "browsers" | "login" | "browse" => logins(op, a),
         "launch" | "players" | "multi" | "version" | "control" | "watcher" => launching(op, a),
@@ -118,6 +118,8 @@ fn app(op: &str, a: &Arguments) -> Out<Value> {
 
         "update.check" => return Ok(updater::check()?.unwrap_or_default()),
         "update.install" => updater::install()?,
+        // A copy waits for this window to close, then asks.
+        "uninstall" => { setup::start_removal(true)?; ui::push("exit", Value::Null) }
 
         "link" => shell::open(match a.text("name").as_str() {
             "license" => "https://github.com/AstolfoHarem/Caliburn-Account-Manager/blob/main/LICENSE",

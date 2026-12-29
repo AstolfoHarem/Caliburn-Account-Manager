@@ -391,6 +391,7 @@ impl App {
         col.y += 62.0;
         panel(self, col, "a1", |app, col| {
             if app.button_row(col, "License", "GNU GPL v3", vec![Btn::new("Open", "link")]).is_some() { app.tell("link", json!({"name": "license"})) }
+            if app.button_row(col, "Uninstall", "", vec![Btn::new("Remove", "trash").danger()]).is_some() { app.tell("uninstall", json!({})) }
         })
     }
 

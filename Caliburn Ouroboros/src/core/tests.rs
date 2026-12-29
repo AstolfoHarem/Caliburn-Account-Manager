@@ -1863,6 +1863,9 @@ mod checks {
         check("the bar only goes up and gets to the end", lock(&steps).is_sorted() && lock(&steps).last() == Some(&1.0) && lock(&steps).len() > 5);
         let target = |place: &std::path::Path| shell::shortcut_target(&link(place)).unwrap();
         check("both shortcuts start it", target(&places.menu) == folder.join(PROGRAM) && target(&places.desktop) == folder.join(PROGRAM));
+        let uninstaller = |link: &std::path::Path| shell::read_shortcut(link).is_ok_and(|(program, arguments)| program == folder.join(PROGRAM) && arguments == "--uninstall");
+        let (in_folder, in_menu) = (folder.join("Uninstall.lnk"), places.menu.join("Uninstall Caliburn Account Manager.lnk"));
+        check("an uninstaller is in the folder and in the start menu", uninstaller(&in_folder) && uninstaller(&in_menu));
         check("Windows lists it with its version and how to remove it", entry("DisplayVersion") == updater::version() && entry("InstallLocation") == folder.to_string_lossy() && entry("UninstallString") == format!("\"{}\" --uninstall", folder.join(PROGRAM).display()) && shell::user_number(&places.key, "NoModify") == Some(1) && shell::user_number(&places.key, "EstimatedSize") == Some(2929));
         check("the next installer finds the folder", setup::installed(&places) == Some(folder.clone()) && setup::usual_folder(&places) == folder && setup::own_folder(&folder) == folder);
 
@@ -1872,16 +1875,26 @@ mod checks {
         setup::install(&package, &wish(true, false), &places, &|_| {}).unwrap();
         check("installing again updates and keeps the accounts", read("LICENSE") == "free" && read("AccountData.json") == "mine");
         check("a shortcut that is not wanted any more goes", link(&places.menu).is_file() && !link(&places.desktop).exists());
-        shell::shortcut(&link(&places.desktop), &base.join("Other").join(PROGRAM), "x").unwrap();
+        shell::shortcut(&link(&places.desktop), &base.join("Other").join(PROGRAM), "", "x").unwrap();
         setup::install(&package, &wish(true, false), &places, &|_| {}).unwrap();
         check("the shortcut of another copy stays", link(&places.desktop).is_file());
 
-        // The app updated itself
+        setup::install(&package, &wish(false, false), &places, &|_| {}).unwrap();
+        check("without the start menu only the one in the folder stays", uninstaller(&in_folder) && !in_menu.exists());
+        setup::install(&package, &wish(true, false), &places, &|_| {}).unwrap();
+
+        // The app updated itself, and the old installer made no uninstallers
+        for link in [&in_folder, &in_menu] { fs::remove_file(link).unwrap() }
         shell::set_user_text(&places.key, "DisplayVersion", Some("4.0.0")).unwrap();
         setup::refresh(&places, &base).unwrap();
         check("another copy does not touch the entry", entry("DisplayVersion") == "4.0.0");
         setup::refresh(&places, &folder).unwrap();
         check("after an update Windows lists the new version", entry("DisplayVersion") == updater::version());
+        check("and has the uninstallers", uninstaller(&in_folder) && uninstaller(&in_menu));
+        fs::remove_file(&in_menu).unwrap();
+        setup::refresh(&places, &folder).unwrap();
+        check("one that was deleted by hand stays deleted", !in_menu.exists());
+        shell::shortcut(&in_menu, &folder.join(PROGRAM), "--uninstall", "x").unwrap();
 
         // What must not work
         let mut broken = made.clone();
@@ -1912,7 +1925,7 @@ mod checks {
         shell::set_user_text(r"Software\CaliburnTestsNothingHere", "Caliburn Account Manager", Some(&format!("\"{}\"", base.join("Other").join(PROGRAM).display()))).unwrap();
         let gone = setup::remove(&folder, false, &places, &|_| {}).unwrap();
         check("removing keeps the accounts and settings", !gone && !folder.join(PROGRAM).exists() && !folder.join("LICENSE").exists() && !folder.join("Licenses").exists() && read("AccountData.json") == "mine" && read("RAMSettings.ini") != "" && folder.join(r"GameData\Photos\a.png").is_file());
-        check("the shortcut and the entry in Windows are gone", !link(&places.menu).exists() && link(&places.desktop).is_file() && setup::installed(&places).is_none() && entry("DisplayName").is_empty());
+        check("the shortcut and the entry in Windows are gone", !link(&places.menu).exists() && link(&places.desktop).is_file() && !in_menu.exists() && !in_folder.exists() && setup::installed(&places).is_none() && entry("DisplayName").is_empty());
         check("another copy still starts with Windows", engine::runs_at_startup());
 
         // Installed again it finds the accounts. Then with everything.
@@ -1927,6 +1940,19 @@ mod checks {
         setup::install(&package, &wish(false, false), &places, &|_| {}).unwrap();
         check("an empty folder goes too", setup::remove(&folder, true, &places, &|_| {}).unwrap() && !folder.exists());
         shell::delete_user_key(r"Software\CaliburnTestsNothingHere\x").ok();
+
+        // Everything the app saves is on the list of what goes
+        let sources = concat!(include_str!("paths.rs"), include_str!("../main.rs"));
+        let saved: Vec<_> = regex!(r#"inside\("([^"]+)"\)"#).captures_iter(sources).map(|found| found[1].to_owned()).collect();
+        let kept: Vec<_> = saved.iter().filter(|name| !setup::is_saved(name)).collect();
+        check_with("deletes everything the app saves", saved.len() > 15 && kept.is_empty(), format!("{kept:?} of {}", saved.len()));
+
+        // From the app itself
+        let (begun, left) = (started().len(), events("exit").len());
+        call("uninstall", &json!({})).unwrap();
+        let start = started().last().unwrap().clone();
+        check_with("the app starts a copy that waits for it, and closes", started().len() == begun + 1 && start.contains("Uninstall.exe --uninstall \"") && start.ends_with(&format!("\" {} back", std::process::id())) && events("exit").len() == left + 1, start);
+        setup::clean();
     }
 
     // More than the .NET version checked
@@ -1934,7 +1960,7 @@ mod checks {
     /// Every request with its name, its arguments and the shape of its answer.
     pub fn requests() {
         // Nothing may be missing. This is the list of names in Bridge.cs.
-        const NAMES: &str = "answer start.settings start.accounts start.ready settings.set settings.prompts settings.startup settings.folder settings.log settings.clientFile theme.save theme.reset theme.import update.check update.install link link.roblox \
+        const NAMES: &str = "answer start.settings start.accounts start.ready settings.set settings.prompts settings.startup settings.folder settings.log settings.clientFile theme.save theme.reset theme.import update.check update.install uninstall link link.roblox \
             accounts.unlock accounts.startOver accounts.useBackup accounts.protect accounts.import accounts.addCookies accounts.edit accounts.remove accounts.move accounts.renameGroup accounts.sort accounts.clearSaved accounts.check accounts.presence \
             accounts.fields accounts.setField accounts.dump accounts.copy copy faces browsers browsers.pick browsers.stop browsers.reinstall browsers.manual browsers.manualLink login login.again login.bulk login.stop login.custom browse \
             launch launch.cancel launch.app players players.windows players.closeAll multi.fix version version.set control.sources control.join watcher.logs watcher.handle places.search places.get places.universe places.inside places.forget \
@@ -1943,8 +1969,8 @@ mod checks {
             instances instances.do instances.grid instances.join afk.now discord.set discord.test discord.report accounts.window accounts.undoRemove accounts.undos me.private me.setPrivate \
             accounts.addGroup accounts.saveTag accounts.deleteTag accounts.tag history history.clear friends.list friends.requests friends.accept friends.decline friends.remove friends.faces inventory inventory.pictures \
             backup.save backup.pick backup.restore";
-        // These open a dialog or are asked with real arguments below.
-        const DIALOGS: [&str; 5] = ["settings.clientFile", "theme.import", "accounts.import", "backup.save", "backup.pick"];
+        // These open a dialog or are asked with real arguments elsewhere.
+        const DIALOGS: [&str; 6] = ["uninstall", "settings.clientFile", "theme.import", "accounts.import", "backup.save", "backup.pick"];
 
         let accounts = fresh(&["One", "Two"]);
         let ok = |op: &str, args: Value| call(op, &args).unwrap_or_else(|error| { check_with(op, false, format!("refused: {error}")); Value::Null });

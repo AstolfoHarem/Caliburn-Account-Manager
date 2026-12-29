@@ -808,13 +808,10 @@ Install into	Instal ke
 Folder	Folder
 Browse	Telusuri
 Desktop shortcut	Pintasan desktop
-Remove the app?	Hapus aplikasi?
 Delete accounts and settings too	Hapus juga akun dan pengaturan
 Saved accounts, settings and game storage are deleted. This cannot be undone.	Akun tersimpan, pengaturan, dan penyimpanan game akan dihapus. Ini tidak bisa diurungkan.
 Your accounts and settings stay in this folder.	Akun dan pengaturanmu tetap ada di folder ini.
 Installing	Menginstal
-Removing	Menghapus
-Removed	Dihapus
 Updated	Diperbarui
 I accept the license	Saya menyetujui lisensi
 Install	Instal
@@ -1135,6 +1132,10 @@ min	mnt
 {n}% CPU	{n}% CPU
 Keep	Biarkan
 Duplicate slot	Duplikatkan slot
+Uninstall	Copot pemasangan
+Uninstall the app?	Copot pemasangan aplikasi?
+Uninstalling	Mencopot pemasangan
+Uninstalled	Pemasangan dicopot
 Ctrl F	Ctrl F
 Ctrl K	Ctrl K
 Ctrl A	Ctrl A

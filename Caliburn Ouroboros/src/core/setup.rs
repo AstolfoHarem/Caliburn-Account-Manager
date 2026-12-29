@@ -8,6 +8,8 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 pub const PROGRAM: &str = "Caliburn Account Manager.exe";
+/// In the folder of the app. Starts it with `--uninstall`.
+const UNINSTALLER: &str = "Uninstall.lnk";
 /// The last bytes of an installer. Before them: the checksum of everything in front, and how long the packed files are.
 const MARK: &[u8; 16] = b"Caliburn setup 1";
 const TAIL: u64 = 32 + 8 + 16;
@@ -15,12 +17,15 @@ const TAIL: u64 = 32 + 8 + 16;
 const LARGEST: u64 = 64 << 20;
 
 /// What a release puts into the folder besides the program.
-const FILES: [&str; 6] = ["LICENSE", "README.txt", r"Licenses\CefSharp.txt", r"Licenses\Exo 2 font.txt", r"Licenses\Outfit font.txt", r"Licenses\Rust libraries.txt"];
+const FILES: [&str; 7] = [UNINSTALLER, "LICENSE", "README.txt", r"Licenses\CefSharp.txt", r"Licenses\Exo 2 font.txt", r"Licenses\Outfit font.txt", r"Licenses\Rust libraries.txt"];
 /// What the app saves. Only removed when the person asks for it.
-const SAVED: [&str; 13] = [
-    "AccountData.json", "RAMSettings.ini", "RAMTheme.ini", "RecentGames.json", "FavoriteGames.json", "BrowserConfig.json", "LoginChecks.json", "proxies.txt", "CustomClientAppSettings.json",
+const SAVED: [&str; 14] = [
+    "AccountData.json", "RAMSettings.ini", "RAMTheme.ini", "RecentGames.json", "History.json", "FavoriteGames.json", "BrowserConfig.json", "LoginChecks.json", "proxies.txt", "CustomClientAppSettings.json",
     "NoEncryption.IUnderstandTheRisks.iautamor", "no773fix.txt", "Interface.json", "log.txt",
 ];
+/// For tests: whether removing everything deletes this file or folder.
+#[cfg(test)]
+pub fn is_saved(name: &str) -> bool { SAVED.contains(&name) || SAVED_FOLDERS.contains(&name) }
 /// Copies of these files have one of these behind the name.
 const COPIES: [&str; 5] = [".backup", ".bak", ".old", ".tmp", ".1"];
 const SAVED_FOLDERS: [&str; 6] = ["GameData", "AccountDumps", "Browsers", "WebView", "Update", "extension"];
@@ -32,6 +37,8 @@ pub struct Places { pub key: String, pub menu: PathBuf, pub desktop: PathBuf }
 impl Places {
     pub fn real() -> Places { Places { key: format!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{TITLE}"), menu: paths::start_menu(), desktop: paths::desktop() } }
     fn links(&self) -> [PathBuf; 2] { [&self.menu, &self.desktop].map(|folder| folder.join(format!("{TITLE}.lnk"))) }
+    /// The uninstaller in the start menu.
+    fn uninstaller(&self) -> PathBuf { self.menu.join(format!("Uninstall {TITLE}.lnk")) }
 }
 
 /// What the person chose.
@@ -154,8 +161,10 @@ pub fn install(package: &Package, wish: &Wish, places: &Places, step: &dyn Fn(f3
 
     let target = wish.folder.join(PROGRAM);
     for (link, wanted) in places.links().iter().zip([wish.menu, wish.desktop]) {
-        if wanted { if let Some(folder) = link.parent() { fs::create_dir_all(folder)? } shell::shortcut(link, &target, TITLE)? } else { drop_link(link, &wish.folder) }
+        if wanted { if let Some(folder) = link.parent() { fs::create_dir_all(folder)? } shell::shortcut(link, &target, "", TITLE)? } else { drop_link(link, &wish.folder) }
     }
+    if !wish.menu { drop_link(&places.uninstaller(), &wish.folder) }
+    add_uninstallers(places, &wish.folder)?;
     step(0.95);
 
     let folder = wish.folder.to_string_lossy();
@@ -169,16 +178,25 @@ pub fn install(package: &Package, wish: &Wish, places: &Places, step: &dyn Fn(f3
     Ok(())
 }
 
+/// The uninstaller in the folder, and next to the shortcut in the start menu when there is one.
+fn add_uninstallers(places: &Places, folder: &Path) -> Out {
+    let add = |link: &Path| shell::shortcut(link, &folder.join(PROGRAM), "--uninstall", &format!("Uninstall {TITLE}"));
+    add(&folder.join(UNINSTALLER))?;
+    if places.links()[0].is_file() { add(&places.uninstaller())? }
+    Ok(())
+}
+
 fn note_version(places: &Places, size: u64) -> Out {
     shell::set_user_text(&places.key, "DisplayVersion", Some(updater::version()))?;
     shell::set_user_number(&places.key, "EstimatedSize", (size >> 10) as u32)
 }
 
-/// After the app updated itself, Windows still lists the old version.
+/// After the app updated itself, Windows still lists the old version. Older installers made no uninstallers.
 pub fn refresh(places: &Places, app: &Path) -> Out {
     let same = |one: &Path, two: &Path| plain(one) == plain(two);
     if !installed(places).is_some_and(|folder| same(&folder, app)) || shell::user_text(&places.key, "DisplayVersion").as_deref() == Some(updater::version()) { return Ok(()) }
-    note_version(places, fs::metadata(app.join(PROGRAM))?.len())
+    note_version(places, fs::metadata(app.join(PROGRAM))?.len())?;
+    add_uninstallers(places, app)
 }
 
 fn plain(path: &Path) -> String { path.to_string_lossy().trim_end_matches('\\').to_lowercase() }
@@ -200,15 +218,15 @@ fn drop_link(link: &Path, folder: &Path) {
 /// A running program cannot delete itself, so a copy in the temporary folder does it.
 fn copies() -> PathBuf { std::env::temp_dir().join("Caliburn uninstall") }
 
-/// Starts the copy that removes this folder.
-pub fn start_removal() -> Out {
+/// Starts the copy that removes this folder. With `back` the app opens again when it is not removed after all.
+pub fn start_removal(back: bool) -> Out {
     clean();
     let folder = copies().join(super::tools::new_id());
     fs::create_dir_all(&folder)?;
     let copy = folder.join("Uninstall.exe");
     fs::copy(std::env::current_exe()?, &copy)?;
     let app = paths::app();
-    shell::start(&shell::Program { file: copy.to_string_lossy().into(), arguments: format!("--uninstall \"{}\" {}", app.to_string_lossy().trim_end_matches('\\'), std::process::id()), shell: false, folder: Some(folder) })
+    shell::start(&shell::Program { file: copy.to_string_lossy().into(), arguments: format!("--uninstall \"{}\" {}{}", app.to_string_lossy().trim_end_matches('\\'), std::process::id(), if back { " back" } else { "" }), shell: false, folder: Some(folder) })
 }
 
 /// Copies from earlier removals. The one that runs right now cannot be deleted and stays.
@@ -237,7 +255,7 @@ pub fn remove(folder: &Path, everything: bool, places: &Places, step: &dyn Fn(f3
     }
     step(0.8);
 
-    for link in places.links() { drop_link(&link, folder) }
+    for link in places.links().into_iter().chain([places.uninstaller()]) { drop_link(&link, folder) }
     engine::forget_startup(&program)?;
     if shell::user_text(&places.key, "InstallLocation").is_some_and(|listed| plain(Path::new(&listed)) == plain(folder)) { shell::delete_user_key(&places.key)? }
 

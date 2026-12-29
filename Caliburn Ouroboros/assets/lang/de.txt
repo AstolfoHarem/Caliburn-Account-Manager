@@ -808,13 +808,10 @@ Install into	Installieren in
 Folder	Ordner
 Browse	Durchsuchen
 Desktop shortcut	Desktop-Verknüpfung
-Remove the app?	App entfernen?
 Delete accounts and settings too	Auch Accounts und Einstellungen löschen
 Saved accounts, settings and game storage are deleted. This cannot be undone.	Gespeicherte Accounts, Einstellungen und die Spielablage werden gelöscht. Das kann nicht rückgängig gemacht werden.
 Your accounts and settings stay in this folder.	Deine Accounts und Einstellungen bleiben in diesem Ordner.
 Installing	Wird installiert
-Removing	Wird entfernt
-Removed	Entfernt
 Updated	Aktualisiert
 I accept the license	Ich akzeptiere die Lizenz
 Install	Installieren
@@ -1135,6 +1132,10 @@ min	Min.
 {n}% CPU	{n} % CPU
 Keep	So lassen
 Duplicate slot	Slot duplizieren
+Uninstall	Deinstallieren
+Uninstall the app?	App deinstallieren?
+Uninstalling	Wird deinstalliert
+Uninstalled	Deinstalliert
 Ctrl F	Strg F
 Ctrl K	Strg K
 Ctrl A	Strg A

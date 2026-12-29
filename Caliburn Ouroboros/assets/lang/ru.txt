@@ -808,13 +808,10 @@ Install into	Установить в
 Folder	Папка
 Browse	Обзор
 Desktop shortcut	Ярлык на рабочем столе
-Remove the app?	Удалить приложение?
 Delete accounts and settings too	Удалить также аккаунты и настройки
 Saved accounts, settings and game storage are deleted. This cannot be undone.	Сохранённые аккаунты, настройки и хранилище игр будут удалены. Это нельзя отменить.
 Your accounts and settings stay in this folder.	Аккаунты и настройки останутся в этой папке.
 Installing	Установка
-Removing	Удаление
-Removed	Удалено
 Updated	Обновлено
 I accept the license	Я принимаю лицензию
 Install	Установить
@@ -1135,6 +1132,10 @@ min	мин
 {n}% CPU	{n}% ЦП
 Keep	Оставить
 Duplicate slot	Копировать слот
+Uninstall	Удалить программу
+Uninstall the app?	Удалить программу?
+Uninstalling	Удаление
+Uninstalled	Удалено
 Ctrl F	Ctrl F
 Ctrl K	Ctrl K
 Ctrl A	Ctrl A

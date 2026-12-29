@@ -12,7 +12,7 @@ A Windows app for running several Roblox accounts, written in Rust.
 [![Installer](https://img.shields.io/badge/Download-installer-ff6fa5?style=for-the-badge)](https://github.com/AstolfoHarem/Caliburn-Account-Manager/releases/download/v5.1.0/Caliburn-Account-Manager-Setup.exe) [![Zip](https://img.shields.io/badge/Download-zip-2b202c?style=for-the-badge)](https://github.com/AstolfoHarem/Caliburn-Account-Manager/releases/download/v5.1.0/Caliburn-Account-Manager.zip)
 <!-- eDOWNLOAD -->
 
-- **Installer**: pick a folder and it adds the shortcuts. It needs no administrator. Remove it in the Windows settings under Apps. Your accounts stay unless you choose to delete them.
+- **Installer**: pick a folder and it adds the shortcuts. It needs no administrator. To remove it, use **Uninstall** in the start menu, in the folder of the app or in Settings > About, or the Windows settings under Apps. Your accounts stay unless you choose to delete them.
 - **Zip**: extract it into its own folder and start `Caliburn Account Manager.exe`. Nothing is installed.
 
 Windows 10 or 11, 64-bit. Logging in with the built-in browser needs the [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/), which Windows 11 already has.
@@ -36,6 +36,7 @@ The files are not signed, so Windows can show "Windows protected your PC". Click
 - Languages: English, Español, Português (Brasil), Français, Deutsch, Русский, Bahasa Indonesia
 - Updates are signed. The app refuses one that is not
 - A single account starts without the delay
+- 5.1.1: Uninstall in the start menu, in the folder of the app and in Settings > About
 
 ## New in 5
 

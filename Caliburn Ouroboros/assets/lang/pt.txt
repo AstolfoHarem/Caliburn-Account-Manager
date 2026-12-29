@@ -808,13 +808,10 @@ Install into	Instalar em
 Folder	Pasta
 Browse	Procurar
 Desktop shortcut	Atalho na área de trabalho
-Remove the app?	Remover o app?
 Delete accounts and settings too	Excluir também contas e configurações
 Saved accounts, settings and game storage are deleted. This cannot be undone.	As contas salvas, as configurações e o armazenamento de jogos serão excluídos. Isso não pode ser desfeito.
 Your accounts and settings stay in this folder.	Suas contas e configurações ficam nesta pasta.
 Installing	Instalando
-Removing	Removendo
-Removed	Removido
 Updated	Atualizado
 I accept the license	Aceito a licença
 Install	Instalar
@@ -1135,6 +1132,10 @@ min	min
 {n}% CPU	{n}% CPU
 Keep	Manter
 Duplicate slot	Duplicar slot
+Uninstall	Desinstalar
+Uninstall the app?	Desinstalar o app?
+Uninstalling	Desinstalando
+Uninstalled	Desinstalado
 Ctrl F	Ctrl F
 Ctrl K	Ctrl K
 Ctrl A	Ctrl A

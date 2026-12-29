@@ -808,13 +808,10 @@ Install into	Instalar en
 Folder	Carpeta
 Browse	Examinar
 Desktop shortcut	Acceso en el escritorio
-Remove the app?	¿Quitar la app?
 Delete accounts and settings too	Eliminar también cuentas y ajustes
 Saved accounts, settings and game storage are deleted. This cannot be undone.	Se eliminarán las cuentas guardadas, los ajustes y el almacén de juegos. Esto no se puede deshacer.
 Your accounts and settings stay in this folder.	Tus cuentas y ajustes se quedan en esta carpeta.
 Installing	Instalando
-Removing	Quitando
-Removed	Quitado
 Updated	Actualizado
 I accept the license	Acepto la licencia
 Install	Instalar
@@ -1135,6 +1132,10 @@ min	min
 {n}% CPU	{n}% CPU
 Keep	Mantener
 Duplicate slot	Duplicar slot
+Uninstall	Desinstalar
+Uninstall the app?	¿Desinstalar la app?
+Uninstalling	Desinstalando
+Uninstalled	Desinstalada
 Ctrl F	Ctrl F
 Ctrl K	Ctrl K
 Ctrl A	Ctrl A
