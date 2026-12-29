@@ -76,7 +76,8 @@ Anti-AFK, Auto Rejoin, performance and Discord are off until you turn them on. M
 ### Window minimizing and performance
 
 - Auto Minimize for each account, with small windows and Windows efficiency mode.
-- Keep minimized, minimize all, or arrange every window as a small box in a grid.
+- Keep minimized, minimize all, or arrange every window as a small box in a grid. Windows you use are left alone.
+- Pick the size of the small windows, or let it fit the number of open accounts.
 - Start in the background, mute in the background, and a CPU limit for each account.
 - Window opacity, and the account name in the window title.
 

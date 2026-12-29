@@ -26,6 +26,7 @@ pub mod friends;
 pub mod game_store;
 pub mod history;
 pub mod http;
+pub mod in_use;
 pub mod ini;
 pub mod inventory;
 pub mod launcher;

@@ -1180,3 +1180,6 @@ Login browsers	Browser login
 Roblox is open	Roblox sedang terbuka
 Nothing is selected	Tidak ada yang dipilih
 {t} freed	{t} dikosongkan
+Auto	Otomatis
+Roblox window size	Ukuran jendela Roblox
+Width and height	Lebar dan tinggi

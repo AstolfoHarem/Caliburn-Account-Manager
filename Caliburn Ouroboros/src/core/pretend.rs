@@ -363,6 +363,8 @@ static FOLDER: Mutex<Option<PathBuf>> = Mutex::new(None);
 pub static STARTED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// How the next ones behave: milliseconds until the window goes away while the program stays.
 pub static LEAVE: Mutex<Option<u32>> = Mutex::new(None);
+/// The next stand-ins start in full screen.
+pub static FULL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn folder() -> PathBuf { lock(&FOLDER).clone().unwrap_or_default() }
 
@@ -406,6 +408,7 @@ pub fn start_in(folder: &Path, name: &str, arguments: &str, holds_lock: bool) ->
     let mut command = Command::new(program);
     command.raw_arg(arguments).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(NO_CONSOLE).env("PRETEND_ROBLOX", "1");
     if holds_lock { command.env("PRETEND_LOCK", format!("{}_singletonMutex", player())); }
+    if FULL.load(std::sync::atomic::Ordering::Relaxed) { command.env("PRETEND_FULL", "1"); }
     if let Some(leave) = *lock(&LEAVE) { command.env("PRETEND_LEAVE", leave.to_string()); }
     command.spawn()
 }
@@ -475,6 +478,11 @@ fn play() {
             let place = if has("--hidden") { -3000 } else { CW_USEDEFAULT };
             let Ok(window) = CreateWindowExW(WINDOW_EX_STYLE(0), class.lpszClassName, w!("Roblox"), WS_OVERLAPPEDWINDOW, place, place, 316, 199, None, None, None, None) else { return };
             let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
+            // Full screen is a window without a frame.
+            if std::env::var("PRETEND_FULL").is_ok() {
+                SetWindowLongW(window, GWL_STYLE, (WS_POPUP | WS_VISIBLE | WS_CLIPSIBLINGS).0 as i32);
+                let _ = SetWindowPos(window, None, 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), SWP_FRAMECHANGED | SWP_NOACTIVATE);
+            }
 
             // Sometimes Roblox stays behind after its window is closed.
             if let Some(leave) = std::env::var("PRETEND_LEAVE").ok().and_then(|leave| leave.parse().ok()) { SetTimer(Some(window), HIDE, leave, None); minutes = 100 * 1000 }

@@ -218,6 +218,13 @@ mod tests {
         }
     }
     #[test]
+    fn window_size_is_translated() {
+        for language in &LANGUAGES[1..] {
+            let table = Table::new(language.0);
+            for text in ["Roblox window size", "Width and height", "Auto", "Custom"] { assert!(table.find(text).is_some(), "{}: {text}", language.0) }
+        }
+    }
+    #[test]
     fn cleanup_is_translated() {
         for language in &LANGUAGES[1..] {
             let table = Table::new(language.0);

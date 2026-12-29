@@ -1180,3 +1180,6 @@ Login browsers	Navegadores de login
 Roblox is open	O Roblox está aberto
 Nothing is selected	Nada selecionado
 {t} freed	{t} liberados
+Auto	Auto
+Roblox window size	Tamanho da janela do Roblox
+Width and height	Largura e altura

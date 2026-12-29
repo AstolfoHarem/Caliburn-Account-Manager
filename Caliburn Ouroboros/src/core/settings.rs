@@ -91,6 +91,9 @@ const DEFAULTS: &[(&str, &[(&str, &str)])] = &[
         ("RelaunchTargets", ""), // the same as above before 5.1.2
         ("PersistenceFollow", "false"),
         ("AutoGrid", "false"),
+        ("WindowSize", "Auto"), // of small windows. Auto: whatever fits next to each other
+        ("WindowWidth", "800"),
+        ("WindowHeight", "600"),
     ]),
     ("AntiAfk", &[
         ("Enabled", "false"),

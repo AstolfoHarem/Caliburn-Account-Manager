@@ -359,8 +359,14 @@ pub fn close(players: &[Arc<Player>]) { together(players, |player| player.close(
 
 /// The window that is in use right now.
 pub fn focused() -> HWND { unsafe { GetForegroundWindow() } }
+/// A hidden desktop has no window in front, so the checks say which one it is.
+#[cfg(test)]
+pub static SAID: Mutex<Option<u32>> = Mutex::new(None);
+
 /// The program of the window that is in use.
 pub fn in_front() -> u32 {
+    #[cfg(test)]
+    if let Some(said) = *lock(&SAID) { return said }
     let mut owner = 0;
     unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut owner)); }
     owner

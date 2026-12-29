@@ -63,7 +63,7 @@ fn minutes() -> f64 { settings::number("AntiAfk", "Minutes", 3.0, 18.0) }
 pub fn press_now() { ASKED.store(true, Ordering::Relaxed) }
 
 /// Milliseconds since the person last touched the keyboard or the mouse. What this app pressed does not count.
-fn quiet() -> (u32, u32) {
+pub fn quiet() -> (u32, u32) {
     let mut input = lock(&INPUT);
     input.look();
     (unsafe { GetTickCount() }.wrapping_sub(input.person), input.person)

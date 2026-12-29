@@ -1180,3 +1180,6 @@ Login browsers	Navigateurs de connexion
 Roblox is open	Roblox est ouvert
 Nothing is selected	Rien n'est sélectionné
 {t} freed	{t} libérés
+Auto	Auto
+Roblox window size	Taille de la fenêtre Roblox
+Width and height	Largeur et hauteur

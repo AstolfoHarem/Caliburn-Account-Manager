@@ -6,7 +6,7 @@ use super::players::Player;
 use super::live::{self, Loss, Seen};
 use super::presence::{self, Kind, Presence};
 use super::tools::{Gate, lock, same_text};
-use super::{Fail, Out, afk, launcher, local, log, multi_roblox, paths, problem, settings, ui};
+use super::{Fail, Out, afk, in_use, launcher, local, log, multi_roblox, paths, problem, settings, ui};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -238,6 +238,7 @@ fn send(targets: &[Login], server: &Presence) -> Out<Value> {
 
 /// Called every second.
 pub fn tick(players: &[Arc<Player>]) {
+    in_use::look(players, super::players::in_front());
     if due(0, 2) { limit(players) }
     minimize_joined(players);
 
@@ -266,46 +267,31 @@ pub const MINIMIZES: &str = "MinimizeJoined";
 pub fn minimizes(account: &Account) -> bool { on("MinimizePicked") && !account.field(MINIMIZES).is_empty() }
 
 /// Whether a Roblox is in its game. Without a log to read it takes a minute.
-fn joined(player: &Player) -> bool { match live::phase_of(player.id) { Some(live::Phase::Playing) => true, Some(live::Phase::Starting) | None => player.seconds() > 60.0, _ => false } }
+pub fn joined(player: &Player) -> bool { match live::phase_of(player.id) { Some(live::Phase::Playing) => true, Some(live::Phase::Starting) | None => player.seconds() > 60.0, _ => false } }
 
-/// Which windows were minimized, and when one was opened with a button.
-#[derive(Default)]
-struct Small { before: HashSet<u32>, opened: HashMap<u32, Instant> }
-static SMALL: Mutex<Option<Small>> = Mutex::new(None);
-
-/// Someone wants to see this window, so it is not minimized while it is used.
-pub fn opened(id: u32) { lock(&SMALL).get_or_insert_default().opened.insert(id, Instant::now()); }
-
-pub fn keep_minimized(players: &[Arc<Player>], front: u32) {
-    let mut small = lock(&SMALL);
-    let Small { before, opened } = small.get_or_insert_default();
-    before.retain(|id| players.iter().any(|player| player.id == *id));
-    // The window needs a moment to get in front.
-    opened.retain(|id, time| *id == front || time.elapsed() < Duration::from_secs(4));
-
-    for player in players {
-        if player.is_minimized() { before.insert(player.id); continue }
-        // One that starts comes to the front by itself. Later it was opened from the taskbar.
-        if opened.contains_key(&player.id) || player.id == front && before.contains(&player.id) && joined(player) { continue }
-        player.minimize();
-    }
-}
+/// Minimizes every window nobody is using.
+pub fn keep_minimized(players: &[Arc<Player>]) { for player in players { if !player.is_minimized() && !in_use::using(player.id) && player.minimize() { in_use::minimized(player.id) } } }
 
 /// Minimizes a Roblox once it is in its game.
 fn minimize_joined(players: &[Arc<Player>]) {
-    if super::stage::peeking() { return }
+    if super::stage::peeking() || afk::pressing() { return }
     let mut done = lock(&MINIMIZED);
     done.retain(|id| players.iter().any(|player| player.id == *id));
     for player in players.iter().filter(|player| !player.tray) {
         if done.contains(&player.id) { continue }
         if !joined(player) || player.window().is_none() { continue }
-        if player.account().is_some_and(|account| minimizes(&account)) { super::stage::shrink(player); player.minimize(); }
+        if player.account().is_some_and(|account| minimizes(&account)) {
+            // Whoever plays in it already keeps it open. It is minimized once they are done.
+            if in_use::using(player.id) { continue }
+            super::stage::shrink(player, players);
+            if player.minimize() { in_use::minimized(player.id) }
+        }
         done.push(player.id)
     }
 }
 
 pub fn limit(players: &[Arc<Player>]) {
-    if on("AutoMinimize") && !super::stage::peeking() { keep_minimized(players, super::players::in_front()) }
+    if on("AutoMinimize") && !super::stage::peeking() && !afk::pressing() { keep_minimized(players) }
 
     let limit = settings::number("AccountControl", "MaximumInstances", 0.0, 100.0) as usize;
 

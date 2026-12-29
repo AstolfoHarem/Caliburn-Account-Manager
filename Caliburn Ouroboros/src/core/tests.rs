@@ -33,7 +33,7 @@ static QUESTIONS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static BEFORE_ALL: extern "C" fn() = { extern "C" fn before() { if pretend::played() { std::process::exit(0) } } before };
 
 macro_rules! groups { ($($name:ident)*) => { $(#[test] fn $name() { run(stringify!($name), checks::$name) })* } }
-groups! { staying_closed keeping_minimized trying_forever minimizing files logins listing groups_and_tags looking_back friends_and_items backups destinations launching games_and_servers saved storage people watching several_windows one_copy control relaunching relaunching_windows no_freeze sound_after_muting fewer_requests names_and_limits coming_back stopping_to_come_back messages undoing own_desktop updates installing requests pictures_and_photos network formats at_once }
+groups! { staying_closed keeping_minimized small_windows trying_forever minimizing files logins listing groups_and_tags looking_back friends_and_items backups destinations launching games_and_servers saved storage people watching several_windows one_copy control relaunching relaunching_windows no_freeze sound_after_muting fewer_requests names_and_limits coming_back stopping_to_come_back messages undoing own_desktop updates installing requests pictures_and_photos network formats at_once }
 
 // These need more than this program: the .NET version, a hidden desktop, or the internet. Started by hand with --ignored.
 macro_rules! by_hand { ($($name:ident)*) => { $(#[test] #[ignore] fn $name() { run(stringify!($name), by_hand::$name) })* } }
@@ -1054,7 +1054,8 @@ mod checks {
         for _ in 0..3 { tick(); pause(100) }
         check("it can be opened again", small() == [false, false]);
 
-        // A small box, although Roblox wants to be larger
+        // A small box, although Roblox wants to be larger. The frame adds 16 and 39.
+        for (name, value) in [("WindowSize", "Custom"), ("WindowWidth", "464"), ("WindowHeight", "261")] { set("AccountControl", name, value) }
         let size = |player: &Player| unsafe { let mut area = windows::Win32::Foundation::RECT::default(); windows::Win32::UI::WindowsAndMessaging::GetWindowRect(player.window().unwrap(), &mut area).unwrap(); (area.right - area.left, area.bottom - area.top) };
         let watch = || { stage::tick(&players::all()); pause(100) };
         check_with("as a small box", until_for(4.0, || { watch(); size(&both[0]) == (480, 300) }), format!("{:?}", size(&both[0])));
@@ -1213,7 +1214,7 @@ mod checks {
         set("AccountControl", "AutoGrid", "true");
         unsafe { let _ = ShowWindow(window, SW_MAXIMIZE); }
         stage::tick(&players::all());
-        stage::shrink(&player);
+        stage::shrink(&player, &players::all());
         unsafe { let _ = ShowWindow(window, SW_SHOWMAXIMIZED); }
         player.minimize();
         until(|| player.is_minimized());
@@ -1360,7 +1361,7 @@ mod checks {
         // Small boxes next to each other, from the corner on. Windows draws an invisible edge around each.
         let near = |value: i32, wanted: i32| (value - wanted).abs() <= 24;
         let in_boxes = |places: &[(i32, i32, i32, i32)]| {
-            let ((wide, high), columns, _) = stage::boxes(places.len(), (screen.right - screen.left, screen.bottom - screen.top), (480, 300));
+            let stage::Places { size: (wide, high), columns, .. } = stage::places(places.len(), (screen.right - screen.left, screen.bottom - screen.top), 96, None);
             places.iter().enumerate().all(|(index, place)| near(place.0, screen.left + wide * (index % columns) as i32) && near(place.1, screen.top + high * (index / columns) as i32) && near(place.2, wide) && near(place.3, high))
         };
         check_with("and makes small boxes of the others", in_boxes(&[area(&all[4]), area(&sixth)]), format!("{:?} {:?}", area(&all[4]), area(&sixth)));
@@ -1700,34 +1701,130 @@ mod checks {
         check("turned off, everyone is forgotten", !closed(101));
     }
 
+    /// A hidden desktop has no window in front and nobody uses it, so it is said here: the window in front, how long ago the last input was, and whether it was in that window.
+    fn person(front: u32, quiet: u32, over: bool) {
+        static INPUT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+        let new = quiet < 1000;
+        *lock(&players::SAID) = Some(front);
+        *lock(&in_use::SAID) = Some((quiet, INPUT.fetch_add(new as u32, Ordering::Relaxed) + new as u32, over));
+    }
+    const AWAY: u32 = 60_000;
+
     pub fn keeping_minimized() {
         let accounts = fresh(&["One"]);
         pretend::start(&pretend::player(), &format!("roblox-player:1+browsertrackerid:{}", accounts[0].tracker()), false).unwrap();
         let one = until_window(&accounts[0]);
-        // A hidden desktop has no window in front, so it is said here.
-        let shrinks = |seconds: f64, front: u32| until_for(seconds, || { account_control::keep_minimized(&[one.clone()], front); pause(100); one.is_minimized() });
-        // The app looks every two seconds, so it has seen that it was minimized.
-        let back = || { account_control::keep_minimized(&[one.clone()], 0); one.show(); until(|| !one.is_minimized()) };
+        let all = [one.clone()];
+        let look = |front: u32, quiet: u32| { person(front, quiet, false); in_use::look(&all, front); account_control::keep_minimized(&all) };
+        let shrinks = |seconds: f64, front: u32, quiet: u32| until_for(seconds, || { look(front, quiet); pause(100); one.is_minimized() });
+        let back = || { look(0, AWAY); one.show(); until(|| !one.is_minimized()) };
 
-        check("a new window is minimized, also in front", shrinks(2.0, one.id));
+        check("a new window is minimized, also in front", shrinks(2.0, one.id, AWAY));
         back();
-        check("and again while it still starts", shrinks(2.0, one.id));
+        check("and again when it comes back by itself while it starts", shrinks(2.0, one.id, AWAY));
+        back();
+        look(one.id, 300);
+        check("opened by someone it stays open, also while it starts", !shrinks(4.0, one.id, AWAY));
+        check("and a moment longer when it was left", !shrinks(1.2, 0, AWAY));
+        check("then it is minimized again", shrinks(3.0, 0, AWAY));
+
         joins(&one, &accounts[0], 1);
         check("gets into the game", ticking(6.0, || live::phase_of(one.id) == Some(live::Phase::Playing)));
         back();
-        check("opened from the taskbar it stays open while it is used", !shrinks(5.0, one.id));
-        check("and is minimized again afterwards", shrinks(2.0, 0));
+        check("opened from the taskbar it stays open while it is used", !shrinks(3.0, one.id, AWAY));
+        write_log(&one, &[&format!("[FLog::Output] ! Joining game '{}' place 1818 at 10.0.0.2", server(2))]);
+        check("the game goes to another server", ticking(6.0, || live::phase_of(one.id) == Some(live::Phase::Joining)));
+        check("and the window stays open", !shrinks(3.0, one.id, AWAY));
+        check("it is minimized again afterwards", shrinks(5.0, 0, AWAY));
+        joins(&one, &accounts[0], 2);
+        ticking(6.0, || live::phase_of(one.id) == Some(live::Phase::Playing));
 
         call("players", &json!({ "do": "show", "ids": ["100"] })).unwrap();
         until(|| !one.is_minimized());
-        check("opened with the button it has time to get in front", !shrinks(2.5, 0));
-        check("stays open while it is used", !shrinks(4.0, one.id));
-        check("and is minimized again afterwards", shrinks(2.0, 0));
+        check("opened with the button it has time to get in front", !shrinks(1.2, 0, AWAY));
+        check("stays open while it is used", !shrinks(3.0, one.id, AWAY));
+        one.minimize();
+        until(|| one.is_minimized());
+        shrinks(0.0, one.id, AWAY);
+        pause(1600);
+        look(0, AWAY);
+        check("minimized by hand it does not count as used any more", !in_use::using(one.id));
 
         // The switch itself
         set("AccountControl", "AutoMinimize", "true");
         back();
         check("the switch does this", until_for(5.0, || { account_control::tick(&players::all()); one.is_minimized() }));
+        *lock(&players::SAID) = None;
+        *lock(&in_use::SAID) = None;
+    }
+
+    /// Sizes of small windows, and that a window in use is left alone.
+    pub fn small_windows() {
+        use windows::Win32::Foundation::RECT;
+        use windows::Win32::UI::WindowsAndMessaging::*;
+        let area = |player: &Player| unsafe { let mut area = RECT::default(); GetWindowRect(player.window().unwrap(), &mut area).unwrap(); area };
+        let size = |player: &Player| { let area = area(player); (area.right - area.left, area.bottom - area.top) };
+        let framed = |player: &Player| unsafe { GetWindowLongW(player.window().unwrap(), GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0 };
+        let near = |now: (i32, i32), wanted: (i32, i32)| (now.0 - wanted.0).abs() <= 2 && (now.1 - wanted.1).abs() <= 2;
+        let size_is = |width: &str, height: &str| for (name, value) in [("WindowSize", "Custom"), ("WindowWidth", width), ("WindowHeight", height)] { set("AccountControl", name, value) };
+        let tick = |front: u32, quiet: u32, over: bool| { person(front, quiet, over); let all = players::all(); live::tick(&all); account_control::tick(&all); stage::tick(&all); pause(100) };
+        let ticks = |seconds: f64, front: u32, done: &dyn Fn() -> bool| until_for(seconds, || { tick(front, AWAY, false); done() });
+
+        let accounts = fresh(&["One", "Two"]);
+        accounts::edit_window(&strings(&["100"]), &json!({ "minimize": true })).unwrap();
+        person(0, AWAY, false);
+
+        // In full screen when it joins, and someone plays already
+        pretend::FULL.store(true, Ordering::Relaxed);
+        launcher::launch(&accounts[0], &to(1818), true).unwrap();
+        let one = until_window(&accounts[0]);
+        pretend::FULL.store(false, Ordering::Relaxed);
+        check_with("starts in full screen", until(|| !framed(&one) && size(&one).0 >= 1000), format!("{:?}", size(&one)));
+        let screen = size(&one);
+        for _ in 0..4 { tick(one.id, 100, true) }
+        joins(&one, &accounts[0], 1);
+        check("a window someone plays in is not minimized after joining", !ticks(3.0, one.id, &|| one.is_minimized()) && live::phase_of(one.id) == Some(live::Phase::Playing));
+        check_with("and stays in full screen", !framed(&one) && size(&one) == screen, format!("{:?}", size(&one)));
+        check("it is minimized when they are done", ticks(5.0, 0, &|| one.is_minimized()));
+        one.show();
+        until(|| !one.is_minimized());
+        check_with("then it has a frame", framed(&one), format!("{:?}", size(&one)));
+        check_with("and the size Roblox needs", near(size(&one), (816, 639)), format!("{:?}", size(&one)));
+
+        // Another size
+        size_is("400", "300");
+        check_with("a new size is there at once", ticks(4.0, 0, &|| near(size(&one), (416, 339))), format!("{:?}", size(&one)));
+        ticks(2.2, 0, &|| false);
+        // Roblox makes itself larger when it is used.
+        let grow = || unsafe { let place = area(&one); MoveWindow(one.window().unwrap(), place.left, place.top, 416, 340, true).unwrap() };
+        grow();
+        check_with("in use it is as large as Roblox needs", !ticks(3.0, one.id, &|| !near(size(&one), (816, 638))), format!("{:?}", size(&one)));
+        check_with("and small again afterwards", ticks(3.0, 0, &|| near(size(&one), (416, 339))), format!("{:?}", size(&one)));
+        ticks(2.2, 0, &|| false);
+        grow();
+        check_with("it is not fought over when Roblox grows alone", !ticks(3.0, 0, &|| !near(size(&one), (816, 638))), format!("{:?}", size(&one)));
+        unsafe { MoveWindow(one.window().unwrap(), 30, 30, 1100, 800, true).unwrap() }
+        check_with("a size made by hand stays", !ticks(4.0, 0, &|| size(&one) != (1100, 800)), format!("{:?}", size(&one)));
+
+        // The grid leaves the window in use where it is.
+        size_is("500", "300");
+        set("AccountControl", "AutoGrid", "true");
+        launcher::launch(&accounts[1], &to(1818), true).unwrap();
+        let two = until_window(&accounts[1]);
+        for _ in 0..2 { tick(one.id, 300, true) }
+        check_with("the grid arranges the other window", ticks(7.0, one.id, &|| near(size(&two), (502, 332)) || near(size(&two), (516, 339))), format!("{:?}", size(&two)));
+        check_with("but not the one in use", size(&one) == (1100, 800), format!("{:?}", area(&one)));
+        check_with("which gets its place afterwards", ticks(5.0, 0, &|| size(&one) == size(&two) && (area(&one).left - area(&two).left).abs() >= 480), format!("{:?} {:?}", area(&one), area(&two)));
+        size_is("600", "400");
+        stage::new_size();
+        check_with("the grid follows a new size", ticks(4.0, 0, &|| size(&one).0 >= 602 && size(&two) == size(&one)), format!("{:?} {:?}", size(&one), size(&two)));
+        set("AccountControl", "WindowSize", "Auto");
+        stage::new_size();
+        check_with("Auto fits both next to each other", ticks(4.0, 0, &|| size(&one).0 >= 700 && size(&two) == size(&one) && (area(&one).left - area(&two).left).abs() >= 700), format!("{:?} {:?}", area(&one), area(&two)));
+
+        set("AccountControl", "AutoGrid", "false");
+        *lock(&players::SAID) = None;
+        *lock(&in_use::SAID) = None;
     }
 
     pub fn trying_forever() {

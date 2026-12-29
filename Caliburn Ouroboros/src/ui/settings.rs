@@ -96,9 +96,19 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     pub fn number_row(&mut self, col: &mut Col, section: &str, name: &str, label: &str, min: f64, max: f64, step: f64, unit: &str) {
         let r = row(col, label, "");
-        let id = Id::new(("setting", section, name));
         let box_ = at(r.right() - 118.0, r.center().y - 17.0, 118.0, 34.0);
         if !unit.is_empty() { text_right(col.ui.painter(), Rect::from_min_max(r.min, pos2(box_.left() - 12.0, r.bottom())), unit, outfit(12.0, 450), pal().dim); }
+        self.number_box(col, box_, section, name, min, max, step)
+    }
+    /// Two numbers that belong together, in one row
+    pub fn two_numbers(&mut self, col: &mut Col, section: &str, label: &str, both: [(&str, f64, f64); 2], step: f64) {
+        let r = row(col, label, "");
+        for (i, (name, min, max)) in both.into_iter().enumerate() { self.number_box(col, at(r.right() - 118.0 - (1 - i) as f32 * 142.0, r.center().y - 17.0, 118.0, 34.0), section, name, min, max, step) }
+        text_mid(col.ui.painter(), at(r.right() - 142.0, r.top(), 24.0, r.height()), "x", outfit(13.0, 500), pal().dim)
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn number_box(&mut self, col: &mut Col, box_: Rect, section: &str, name: &str, min: f64, max: f64, step: f64) {
+        let id = Id::new(("setting", section, name));
         let saved = self.setting(section, name).to_owned();
         let mut text = self.kept(id, &saved);
         if let Some(n) = stepper(col.ui, box_, id, &mut text, min, max, step) { if n.is_finite() { self.put(section, name, number(n)) } else { text = saved } }

@@ -3,7 +3,7 @@ use super::account::{Account, SAVED_JOB, SAVED_PLACE};
 use super::accounts::{self, Login, State};
 use super::destination::{Destination, place_in};
 use super::tools::{Json, Stop, lock, together};
-use super::{Fail, Out, account_control, afk, avatars, backup, cleanup, client_settings, discord, engine, friends, game_store, history, inventory, launcher, live, local, log, multi_roblox, paths, places, players, presence, private_servers, problem, program, servers, settings, setup, shell, stage, theme, ui, updater, watcher};
+use super::{Fail, Out, account_control, afk, avatars, backup, cleanup, client_settings, discord, engine, friends, game_store, history, in_use, inventory, launcher, live, local, log, multi_roblox, paths, places, players, presence, private_servers, problem, program, servers, settings, setup, shell, stage, theme, ui, updater, watcher};
 use crate::browsers::{self, Job, scraper};
 use base64::Engine;
 use serde_json::{Value, json};
@@ -403,7 +403,7 @@ fn launching(op: &str, a: &Arguments) -> Out<Value> {
             match what.as_str() {
                 "close" => { account_control::stay_closed(&found); players::close(&found) }
                 "minimize" => for player in &found { player.minimize(); },
-                "show" => for player in &found { account_control::opened(player.id); player.show(); },
+                "show" => for player in &found { in_use::opened(player.id); player.show(); },
                 "count" => {}
                 _ => return problem("Unknown request"),
             }
@@ -444,7 +444,7 @@ fn windows(op: &str, a: &Arguments) -> Out<Value> {
             if found.is_empty() { return problem(if wanted.is_empty() { "Roblox is not running" } else { "This window is closed already" }) }
 
             let done = match a.text("do").as_str() {
-                "show" => found.iter().filter(|player| { account_control::opened(player.id); player.show() }).count(),
+                "show" => found.iter().filter(|player| { in_use::opened(player.id); player.show() }).count(),
                 "minimize" => found.iter().filter(|player| player.minimize()).count(),
                 "away" => found.iter().filter(|player| stage::send_away(player)).count(),
                 "back" => found.iter().filter(|player| stage::bring_back(player)).count(),

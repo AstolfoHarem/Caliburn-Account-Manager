@@ -7,7 +7,7 @@ use super::http::Ask;
 use super::players::{self, Player};
 use super::tools::{Json, lock, now, pause};
 use super::watcher::Follower;
-use super::{Fail, Out, afk, discord, history, launcher, log, places, power, problem, servers, settings, stage, ui};
+use super::{Fail, Out, afk, discord, history, in_use, launcher, log, places, power, problem, servers, settings, stage, ui};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -418,7 +418,7 @@ fn settle(account: &Account, old: u32, before: windows::Win32::Foundation::HWND,
         pause(50);
     }
 
-    if aside.away { stage::send_away(&new); } else if aside.minimized { new.minimize(); }
+    if aside.away { stage::send_away(&new); } else if aside.minimized && !in_use::using(new.id) { new.minimize(); }
 }
 
 // For the page

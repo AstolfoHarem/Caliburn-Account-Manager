@@ -163,6 +163,7 @@ impl App {
         }
         panel(self, col, "c1", |app, col| {
             app.toggle_row(col, "AccountControl", "AutoGrid", "Auto Arrange", "");
+            app.size_rows(col);
             app.toggle_row(col, "General", "WindowNames", "Name in title", "");
             app.toggle_row(col, "AccountControl", "AutoMinimize", "Keep minimized", "");
             app.toggle_row(col, "AccountControl", "AutoCloseExcess", "Close over limit", "");
@@ -239,6 +240,11 @@ impl App {
 
     /// The page in the settings. Whatever is under Performance there is not repeated here.
     pub fn away_tab(&mut self, col: &mut Col) { self.afk_tab(col); self.rejoin_tab(col) }
+    /// How large the small windows are, in the grid and after Auto Minimize
+    fn size_rows(&mut self, col: &mut Col) {
+        self.pick_row(col, "AccountControl", "WindowSize", "Roblox window size", &[("Auto", "Auto", "spark"), ("Custom", "Custom", "edit")]);
+        if self.setting("AccountControl", "WindowSize") == "Custom" { self.two_numbers(col, "AccountControl", "Width and height", [("WindowWidth", 200.0, 7680.0), ("WindowHeight", 150.0, 4320.0)], 10.0) }
+    }
     fn opacity_row(&mut self, col: &mut Col) { self.slider_row(col, "AccountControl", "Opacity", "Window opacity", 20.0, 100.0, 5.0, |v| format!("{v}%"), false) }
 
     fn rejoin_tab(&mut self, col: &mut Col) {
@@ -266,7 +272,7 @@ impl App {
             app.toggle_row(col, "AccountControl", "AutoMinimize", "Keep minimized", "");
             app.toggle_row(col, "Performance", "MuteBackground", "Mute in background", "");
             app.toggle_row(col, "Performance", "SavePower", "Efficiency mode in background", "");
-            if windows { app.toggle_row(col, "AccountControl", "AutoGrid", "Auto Arrange", ""); app.opacity_row(col) }
+            if windows { app.toggle_row(col, "AccountControl", "AutoGrid", "Auto Arrange", ""); app.size_rows(col); app.opacity_row(col) }
         });
         panel(self, col, "p2", |app, col| {
             let c = pal();

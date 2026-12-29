@@ -1180,3 +1180,6 @@ Login browsers	Браузеры для входа
 Roblox is open	Roblox открыт
 Nothing is selected	Ничего не выбрано
 {t} freed	Освобождено {t}
+Auto	Авто
+Roblox window size	Размер окна Roblox
+Width and height	Ширина и высота

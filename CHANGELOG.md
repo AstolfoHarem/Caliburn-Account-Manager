@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.1.6
+
+- Roblox window size in Settings > Performance: Auto fits the windows to the number of open accounts, Custom takes your own width and height
+- Fixed: a window you use is not minimized, made smaller or moved any more. That happens 30 seconds after you leave it
+- Fixed: a Roblox in full screen lost its border when it was made small
+
 ## 5.1.5
 
 - Roblox cleanup in Settings > General: deletes the Roblox cache, old versions, logs and crash reports, and what login browsers left behind. It shows the sizes first

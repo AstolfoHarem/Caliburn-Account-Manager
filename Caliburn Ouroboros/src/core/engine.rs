@@ -32,6 +32,7 @@ pub fn start() {
         ("General", "ShowPresence") => ui::background("Presence", || presence::update(&accounts::all(), false)),
         ("General", "EnableMultiRbx") => ui::background("Multi Roblox", || check_multi(false)),
         ("AccountControl", "Opacity") => stage::fade(&players::all(), stage::opacity()),
+        ("AccountControl", "WindowSize" | "WindowWidth" | "WindowHeight") => stage::new_size(),
         _ => {}
     });
 
