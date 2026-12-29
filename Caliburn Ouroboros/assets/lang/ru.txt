@@ -1142,3 +1142,41 @@ Ctrl K	Ctrl K
 Ctrl A	Ctrl A
 Ctrl Z	Ctrl Z
 Del	Del
+My proxies	Мои прокси
+Find proxies	Найти прокси
+Proxy list	Список прокси
+Add proxies	Добавить прокси
+Proxies, one per line	Прокси, по одному в строке
+Add working	Добавить рабочие
+Remove failed	Убрать нерабочие
+Remove proxy	Убрать прокси
+All countries	Все страны
+Check	Проверить
+Address	Адрес
+Country	Страна
+Speed	Скорость
+Working	Работает
+Testing	Проверка
+Not tested	Не проверен
+Added	Добавлено
+Has a login	С логином и паролем
+No proxies yet	Прокси пока нет
+No proxy works	Ни один прокси не работает
+{n} working	{n} рабочий|{n} рабочих|{n} рабочих
+{n} saved	{n} сохранён|{n} сохранено|{n} сохранено
+{n} working, {n} failed	Работает: {n}, не работает: {n}
+{n} of {n} tested	Проверено {n} из {n}
+{n} added, {n} not readable	Добавлено: {n}, не распознано: {n}
+Failed proxies: {n}	Нерабочие прокси: {n}
+No proxy list could be loaded	Не удалось загрузить список прокси
+There is no proxy in this text	В этом тексте нет прокси
+proxies.txt could not be read	Не удалось прочитать proxies.txt
+Roblox cleanup	Очистка Roblox
+Clean up	Очистить
+Cache	Кэш
+Old versions	Старые версии
+Logs and crash reports	Журналы и отчёты о сбоях
+Login browsers	Браузеры для входа
+Roblox is open	Roblox открыт
+Nothing is selected	Ничего не выбрано
+{t} freed	Освобождено {t}

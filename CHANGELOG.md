@@ -1,0 +1,59 @@
+# Changelog
+
+## 5.1.5
+
+- Roblox cleanup in Settings > General: deletes the Roblox cache, old versions, logs and crash reports, and what login browsers left behind. It shows the sizes first
+- Proxy list in Settings > Browser: finds free proxies, tests them and shows type, country, speed and which ones work
+- Fixed: the proxy test turned down every proxy, also working ones
+
+## 5.1.4
+
+- Logins and closed forms leave nothing behind in memory
+
+## 5.1.3
+
+- Grid, Auto Arrange and Auto Minimize make the windows small
+- Discord screenshots work for minimized windows too
+- Auto Minimize, Auto Arrange and Window opacity are together in Settings > Performance
+- The window stays in view when the screens change
+
+## 5.1.2
+
+- Auto Minimize and Random server are set for each account
+- Auto Rejoin can try without a limit
+- Relaunch and Server sync each have their own list of accounts
+- Auto Relaunch leaves accounts closed that you closed in the app
+
+## 5.1.1
+
+- Uninstall in the start menu, in the folder of the app and in Settings > About
+
+## 5.1.0
+
+- Ctrl+K searches everything: accounts, actions, pages, single settings and saved games
+- Settings > AFK: Anti-AFK and Auto Rejoin
+- Settings > Performance: mute, efficiency mode, auto minimize, auto arrange and window opacity
+- Auto Rejoin is picked per account. It is off until you pick accounts
+- Manage groups: create, rename and delete groups
+- Colored tags for accounts
+- History of games, disconnects and rejoins for each account
+- Friends: who is online, join them, accept or decline requests
+- Compare items of several accounts: limiteds, accessories, gear, game passes and more
+- Backup file with a password, for another PC or for later
+- Hide the app from screenshots, streams and recordings
+- Languages: English, Español, Português (Brasil), Français, Deutsch, Русский, Bahasa Indonesia
+- Updates are signed. The app refuses one that is not
+- A single account starts without the delay
+
+## 5.0.0
+
+- Written in Rust. No .NET and no web view for the interface
+- Instances: every open Roblox window with its game, time, CPU and memory. Show, minimize, close, or arrange all of them as small boxes in a grid
+- Anti-AFK, only while nobody uses the keyboard or mouse
+- Rejoin after a disconnect or kick
+- Mute windows, efficiency mode and a CPU limit for each account
+- Messages and screenshots through your own Discord webhook
+- The account name in the window title
+- Choose who can add your accounts to private servers
+- Undo after removing accounts
+- The frame rate limit works again

@@ -1142,3 +1142,41 @@ Ctrl K	Strg K
 Ctrl A	Strg A
 Ctrl Z	Strg Z
 Del	Entf
+My proxies	Meine Proxys
+Find proxies	Proxys finden
+Proxy list	Proxyliste
+Add proxies	Proxys hinzufügen
+Proxies, one per line	Proxys, einer pro Zeile
+Add working	Funktionierende hinzufügen
+Remove failed	Fehlerhafte entfernen
+Remove proxy	Proxy entfernen
+All countries	Alle Länder
+Check	Prüfen
+Address	Adresse
+Country	Land
+Speed	Tempo
+Working	Geht
+Testing	Wird getestet
+Not tested	Nicht getestet
+Added	Hinzugefügt
+Has a login	Mit Anmeldedaten
+No proxies yet	Noch keine Proxys
+No proxy works	Kein Proxy funktioniert
+{n} working	{n} funktionieren
+{n} saved	{n} gespeichert
+{n} working, {n} failed	{n} funktionieren, {n} fehlgeschlagen
+{n} of {n} tested	{n} von {n} getestet
+{n} added, {n} not readable	{n} hinzugefügt, {n} nicht lesbar
+Failed proxies: {n}	Fehlerhafte Proxys: {n}
+No proxy list could be loaded	Keine Proxyliste konnte geladen werden
+There is no proxy in this text	In diesem Text ist kein Proxy
+proxies.txt could not be read	proxies.txt konnte nicht gelesen werden
+Roblox cleanup	Roblox-Bereinigung
+Clean up	Aufräumen
+Cache	Cache
+Old versions	Alte Versionen
+Logs and crash reports	Protokolle und Absturzberichte
+Login browsers	Login-Browser
+Roblox is open	Roblox ist offen
+Nothing is selected	Nichts ausgewählt
+{t} freed	{t} frei gemacht

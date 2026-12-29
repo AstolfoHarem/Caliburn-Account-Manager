@@ -19,6 +19,8 @@ Everything is under Account control or Settings, or in the tools of an account.
 - History of games and disconnects.
 - Friends with their requests, and the items of several accounts next to each other.
 - A backup file with a password.
+- A cleanup for what Roblox leaves on the disk.
+- A list of proxies for the login browser that finds and tests free ones.
 - Seven languages.
 - Signed updates.
 - The frame rate limit is written to Roblox's own settings, because Roblox ignores the old way.

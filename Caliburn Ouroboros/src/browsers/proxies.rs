@@ -1,25 +1,49 @@
 //! Picks a working line of proxies.txt. Format: [socks5://]address:port[@user:password]
 use super::wire::{broken, fail};
 use super::address;
-use crate::core::{Out, log, paths, problem, settings};
+use crate::core::{Out, http::BROWSER, log, paths, problem, settings};
 use base64::Engine;
+use native_tls::TlsConnector;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream, ToSocketAddrs};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-/// The page a proxy has to reach to count as working.
+/// The server a proxy has to reach to count as working. It has no page there, so "not found" is its normal answer.
 pub const CHECK: &str = "https://auth.roblox.com/";
 const PATIENCE: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Kind { Http, Socks4, Socks5 }
+pub enum Kind { Http, Socks4, Socks5 }
 
 #[derive(Clone, Debug, PartialEq)]
-struct Proxy { kind: Kind, host: String, port: u16, user: String, password: String }
+pub struct Proxy { pub kind: Kind, pub host: String, pub port: u16, pub user: String, pub password: String }
 
-fn read(line: &str) -> Option<Proxy> {
+impl Proxy {
+    /// Where it is, without its login.
+    pub fn place(&self) -> String { if self.host.contains(':') { format!("[{}]:{}", self.host, self.port) } else { format!("{}:{}", self.host, self.port) } }
+    /// The line for proxies.txt.
+    pub fn line(&self) -> String {
+        let kind = match self.kind { Kind::Http => "", Kind::Socks4 => "socks4://", Kind::Socks5 => "socks5://" };
+        let login = if self.user.is_empty() { String::new() } else { format!("@{}:{}", self.user, self.password) };
+        format!("{kind}{}{login}", self.place())
+    }
+}
+
+/// A line the way sellers write it: address:port:user:password, or user:password@address:port. Everything else is read as it is.
+pub fn read_any(line: &str) -> Option<Proxy> {
+    let (kind, rest) = line.split_once("://").map_or(("", line), |parts| (parts.0, parts.1));
+    let start = if kind.is_empty() { String::new() } else { format!("{}://", kind.to_lowercase().replace("socks5h", "socks5").replace("socks4a", "socks4")) };
+    let is_place = |text: &str| text.rsplit_once(':').is_some_and(|(host, port)| (host.contains('.') || host.starts_with('[') && host.ends_with(']')) && port.trim_end_matches('/').parse::<u16>().is_ok_and(|port| port > 0));
+
+    if let Some((login, place)) = rest.rsplit_once('@') {
+        if is_place(place) && !is_place(login) { return read(&format!("{start}{place}@{login}")) }
+    } else if let [host, port, user, password] = rest.splitn(4, ':').collect::<Vec<_>>()[..] && is_place(&format!("{host}:{port}")) { return read(&format!("{start}{host}:{port}@{user}:{password}")) }
+    read(&format!("{start}{rest}"))
+}
+
+pub fn read(line: &str) -> Option<Proxy> {
     let kind = if line.starts_with("socks5://") { Kind::Socks5 } else if line.starts_with("socks4://") { Kind::Socks4 } else { Kind::Http };
     let rest = line.split_once("://").map_or(line, |parts| parts.1);
     let (place, login) = rest.split_once('@').unwrap_or((rest, ""));
@@ -42,8 +66,7 @@ pub fn find() -> Out<Option<Relay>> {
 
     let time = Duration::from_millis(settings::number("General", "ProxyTimeout", 100.0, 120000.0) as u64);
     for proxy in lines.into_iter().filter_map(read) {
-        let relay = Relay::start(proxy)?;
-        match works(&relay, time) { Ok(()) => return Ok(Some(relay)), Err(error) => log::info(&format!("A proxy did not work: {error}")) }
+        match steady(&proxy, time) { Ok(_) => return Ok(Some(Relay::start(proxy)?)), Err(error) => log::info(&format!("A proxy did not work: {error}")) }
     }
     problem("None of the proxies worked")
 }
@@ -54,10 +77,49 @@ fn random(below: usize) -> usize {
     (u64::from_le_bytes(bytes) % below as u64) as usize
 }
 
-fn works(relay: &Relay, time: Duration) -> Result<(), String> {
-    let proxy = ureq::Proxy::new(&format!("http://127.0.0.1:{}", relay.port())).map_err(|error| error.to_string())?;
-    let client = ureq::Agent::config_builder().proxy(Some(proxy)).timeout_global(Some(time)).build().new_agent();
-    client.get(address(CHECK)).call().map(|_| ()).map_err(|error| error.to_string())
+/// A connection that has to be done at a fixed moment, so a proxy that sends a byte now and then can't hold anything up.
+#[derive(Debug)]
+struct Timed { stream: TcpStream, until: Instant }
+
+impl Timed {
+    fn left(&self) -> std::io::Result<Option<Duration>> { self.until.checked_duration_since(Instant::now()).filter(|left| !left.is_zero()).map(Some).ok_or_else(|| std::io::Error::new(std::io::ErrorKind::TimedOut, "it took too long")) }
+}
+impl Read for Timed { fn read(&mut self, to: &mut [u8]) -> std::io::Result<usize> { self.stream.set_read_timeout(self.left()?)?; self.stream.read(to) } }
+impl Write for Timed {
+    fn write(&mut self, from: &[u8]) -> std::io::Result<usize> { self.stream.set_write_timeout(self.left()?)?; self.stream.write(from) }
+    fn flush(&mut self) -> std::io::Result<()> { self.stream.flush() }
+}
+
+/// Tests a proxy three times in a row and returns the usual time. Of the free ones that answer once, only every fourth does it again.
+pub fn steady(proxy: &Proxy, time: Duration) -> Out<Duration> {
+    let mut all = Duration::ZERO;
+    for _ in 0..3 { all += test(proxy, time)? }
+    Ok(all / 3)
+}
+
+/// Asks the login server of Roblox something through the proxy and returns how long the answer took.
+/// A proxy that pretends to be Roblox has no certificate for it and fails.
+pub fn test(proxy: &Proxy, time: Duration) -> Out<Duration> {
+    let (begun, server) = (Instant::now(), address(CHECK));
+    let (kind, host) = server.trim_end_matches('/').split_once("://").ok_or_else(|| fail("no address"))?;
+    let mut stream = Timed { stream: reach(proxy, time)?, until: begun + time };
+
+    let status = if kind == "https" {
+        static SAFE: OnceLock<Option<TlsConnector>> = OnceLock::new();
+        let safe = SAFE.get_or_init(|| TlsConnector::new().ok()).as_ref().ok_or_else(|| fail("no secure connections"))?;
+        greet(proxy, &mut stream, host, 443)?;
+        status(&mut safe.connect(host, stream).map_err(fail)?, host)?
+    } else {
+        greet(proxy, &mut stream, host, 80)?;
+        status(&mut stream, host)?
+    };
+    if matches!(status, 200..=399 | 404) { Ok(begun.elapsed()) } else { broken(format!("Roblox answered {status}")) }
+}
+
+fn status(stream: &mut (impl Read + Write), host: &str) -> Out<u16> {
+    stream.write_all(format!("GET / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: {BROWSER}\r\nAccept: */*\r\nConnection: close\r\n\r\n").as_bytes()).map_err(fail)?;
+    let answer = head(stream)?;
+    answer.strip_prefix("HTTP/").and_then(|rest| rest.split_whitespace().nth(1)?.parse().ok()).ok_or_else(|| fail("this is not a web server"))
 }
 
 /// A proxy on this PC without a login, which passes everything on to the real one. Browsers cannot sign in to a proxy by themselves. Ends when dropped.
@@ -88,7 +150,7 @@ impl Relay {
 }
 
 /// Reads up to the empty line that ends the head of a request or answer. Byte by byte, so nothing after it is swallowed.
-fn head(stream: &mut TcpStream) -> Out<String> {
+fn head(stream: &mut impl Read) -> Out<String> {
     let mut text = Vec::with_capacity(512);
     let mut byte = [0];
     while !text.ends_with(b"\r\n\r\n") {
@@ -139,12 +201,23 @@ fn serve(mut client: TcpStream, proxy: &Proxy) -> Out {
     Ok(())
 }
 
+fn reach(proxy: &Proxy, time: Duration) -> Out<TcpStream> {
+    let place = (proxy.host.as_str(), proxy.port).to_socket_addrs().map_err(fail)?.next().ok_or_else(|| fail("the address of the proxy is unknown"))?;
+    let stream = TcpStream::connect_timeout(&place, time).map_err(fail)?;
+    let _ = stream.set_nodelay(true);
+    Ok(stream)
+}
+
 /// Opens a connection to a host through the proxy.
 fn line(proxy: &Proxy, host: &str, port: u16) -> Out<TcpStream> {
-    let place = (proxy.host.as_str(), proxy.port).to_socket_addrs().map_err(fail)?.next().ok_or_else(|| fail("the address of the proxy is unknown"))?;
-    let mut stream = TcpStream::connect_timeout(&place, PATIENCE).map_err(fail)?;
+    let mut stream = reach(proxy, PATIENCE)?;
     stream.set_read_timeout(Some(PATIENCE)).map_err(fail)?;
-    let _ = stream.set_nodelay(true);
+    greet(proxy, &mut stream, host, port)?;
+    Ok(stream)
+}
+
+/// Asks the proxy for a line to a host.
+fn greet(proxy: &Proxy, stream: &mut (impl Read + Write), host: &str, port: u16) -> Out {
     let login = !proxy.user.is_empty();
     let mut answer = [0u8; 4];
 
@@ -154,7 +227,7 @@ fn line(proxy: &Proxy, host: &str, port: u16) -> Out<TcpStream> {
             let mut text = format!("CONNECT {name}:{port} HTTP/1.1\r\nHost: {name}:{port}\r\n");
             if login { text.push_str(&format!("Proxy-Authorization: Basic {}\r\n", base64::engine::general_purpose::STANDARD.encode(format!("{}:{}", proxy.user, proxy.password)))); }
             stream.write_all(format!("{text}\r\n").as_bytes()).map_err(fail)?;
-            let answer = head(&mut stream)?;
+            let answer = head(stream)?;
             if answer.split_whitespace().nth(1) != Some("200") { return broken("the proxy refused the connection"); }
         }
         Kind::Socks4 => {
@@ -207,7 +280,7 @@ fn line(proxy: &Proxy, host: &str, port: u16) -> Out<TcpStream> {
             stream.read_exact(&mut vec![0; length + 2]).map_err(fail)?;
         }
     }
-    Ok(stream)
+    Ok(())
 }
 
 #[cfg(test)]

@@ -2163,7 +2163,7 @@ mod checks {
             me.friend me.block me.unblockAll me.enterCode me.confirmCode clipboard.code outfits outfits.get avatar.get avatar.wear avatar.buy log
             instances instances.do instances.grid instances.join afk.now discord.set discord.test discord.report accounts.window accounts.undoRemove accounts.undos me.private me.setPrivate \
             accounts.addGroup accounts.saveTag accounts.deleteTag accounts.tag history history.clear friends.list friends.requests friends.accept friends.decline friends.remove friends.faces inventory inventory.pictures \
-            backup.save backup.pick backup.restore";
+            backup.save backup.pick backup.restore proxies.list proxies.find proxies.check proxies.stop proxies.close proxies.save proxies.add proxies.remove proxies.copy cleanup.look cleanup.run";
         // These open a dialog or are asked with real arguments elsewhere.
         const DIALOGS: [&str; 6] = ["uninstall", "settings.clientFile", "theme.import", "accounts.import", "backup.save", "backup.pick"];
 

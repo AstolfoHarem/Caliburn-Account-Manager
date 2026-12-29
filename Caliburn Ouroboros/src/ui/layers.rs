@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use std::{cell::RefCell, collections::{HashMap, HashSet}, rc::Rc};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
-pub enum Sheet { Settings, Servers, Control, Avatars, Friends, Items }
+pub enum Sheet { Settings, Servers, Control, Avatars, Friends, Items, Proxies }
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Layer { Library, Sheet(Sheet), Finder, Popup, Viewer, /// Ctrl K
     Search }
@@ -38,7 +38,7 @@ impl App {
     pub fn open_layer(&mut self, layer: Layer) {
         self.close_menu(true);
         if self.set.leaving.remove(&layer) { self.layers.retain(|l| *l != layer) }
-        if let Layer::Sheet(_) = layer { for old in self.layers.clone() { if matches!(old, Layer::Sheet(_)) && old != layer { self.layers.retain(|l| *l != old); self.set.leaving.remove(&old); } } }
+        if let Layer::Sheet(_) = layer { for old in self.layers.clone() { if matches!(old, Layer::Sheet(_)) && old != layer { self.layers.retain(|l| *l != old); self.set.leaving.remove(&old); if old == Layer::Sheet(Sheet::Proxies) { self.leave_proxies() } } } }
         if self.layers.contains(&layer) { return }
         self.layers.push(layer);
         motion::start(in_id(layer));
@@ -65,6 +65,7 @@ impl App {
             Some(Layer::Popup) => if self.dialog.as_ref().is_none_or(|d| d.closable) { self.close_dialog() },
             Some(Layer::Finder) => self.close_finder(),
             Some(Layer::Sheet(Sheet::Servers)) => self.close_servers(),
+            Some(Layer::Sheet(Sheet::Proxies)) => self.close_proxies(),
             Some(l) => self.close_layer(l),
             None => {}
         }
@@ -79,6 +80,7 @@ impl App {
                 self.layers.retain(|l| *l != layer);
                 self.set.leaving.remove(&layer);
                 if layer == Layer::Popup { self.dialog = None }
+                if layer == Layer::Sheet(Sheet::Proxies) { self.leave_proxies() }
                 forget(&ctx, layer);
                 continue
             }
@@ -116,6 +118,7 @@ impl App {
                         Layer::Sheet(Sheet::Avatars) => self.draw_avatars(ui, section),
                         Layer::Sheet(Sheet::Friends) => self.draw_friends(ui, section),
                         Layer::Sheet(Sheet::Items) => self.draw_items(ui, section),
+                        Layer::Sheet(Sheet::Proxies) => self.draw_proxies(ui, section),
                     }
                 });
                 if back.clicked() && layer != Layer::Popup && self.top() == Some(layer) { self.close_top() }

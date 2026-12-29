@@ -1142,3 +1142,41 @@ Ctrl K	Ctrl K
 Ctrl A	Ctrl A
 Ctrl Z	Ctrl Z
 Del	Del
+My proxies	Proxy saya
+Find proxies	Cari proxy
+Proxy list	Daftar proxy
+Add proxies	Tambah proxy
+Proxies, one per line	Proxy, satu per baris
+Add working	Tambah yang aktif
+Remove failed	Hapus yang gagal
+Remove proxy	Hapus proxy
+All countries	Semua negara
+Check	Periksa
+Address	Alamat
+Country	Negara
+Speed	Kecepatan
+Working	Aktif
+Testing	Menguji
+Not tested	Belum diuji
+Added	Ditambahkan
+Has a login	Dengan nama pengguna dan sandi
+No proxies yet	Belum ada proxy
+No proxy works	Tidak ada proxy yang aktif
+{n} working	{n} aktif
+{n} saved	{n} tersimpan
+{n} working, {n} failed	{n} aktif, {n} gagal
+{n} of {n} tested	{n} dari {n} diuji
+{n} added, {n} not readable	{n} ditambahkan, {n} tidak terbaca
+Failed proxies: {n}	Proxy gagal: {n}
+No proxy list could be loaded	Daftar proxy tidak dapat dimuat
+There is no proxy in this text	Tidak ada proxy dalam teks ini
+proxies.txt could not be read	proxies.txt tidak dapat dibaca
+Roblox cleanup	Pembersihan Roblox
+Clean up	Bersihkan
+Cache	Cache
+Old versions	Versi lama
+Logs and crash reports	Log dan laporan kerusakan
+Login browsers	Browser login
+Roblox is open	Roblox sedang terbuka
+Nothing is selected	Tidak ada yang dipilih
+{t} freed	{t} dikosongkan

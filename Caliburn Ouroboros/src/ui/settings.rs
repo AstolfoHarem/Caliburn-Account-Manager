@@ -155,6 +155,7 @@ impl App {
             app.toggle_row(col, "Interface", "AlwaysOnTop", "Always on top", "");
             app.toggle_row(col, "General", "CheckForUpdates", "Check for updates", "");
             if app.button_row(col, "Data folder", "", vec![Btn::new("Open folder", "folder")]).is_some() { app.tell("settings.folder", json!({})) }
+            if app.button_row(col, "Roblox cleanup", "", vec![Btn::new("Clean up", "trash")]).is_some() { app.clean_up() }
         });
         panel(self, col, "g2", |app, col| {
             app.toggle_row(col, "General", "ShowPresence", "Online status", "");
@@ -164,6 +165,49 @@ impl App {
         panel(self, col, "g3", |app, col| {
             app.toggle_row(col, "General", "ConfirmBatch", "Confirm bulk actions", "");
             if app.button_row(col, "Hidden questions", "", vec![Btn::new("Reset", "refresh")]).is_some() { app.call_ok("settings.prompts", json!({}), "All questions are asked again") }
+        })
+    }
+
+    /// What Roblox leaves on the disk, with sizes. Everything is picked at first.
+    fn clean_up(&mut self) {
+        const ROWS: [(&str, &str); 4] = [("cache", "Cache"), ("versions", "Old versions"), ("logs", "Logs and crash reports"), ("browsers", "Login browsers")];
+        let mut d = Dialog::new("Roblox cleanup", "General");
+        for (name, label) in ROWS {
+            d = d.value(name, "true").part(move |_, col, form| {
+                let c = pal();
+                let r = col.next(42.0);
+                col.y -= 5.0;
+                let size_ = form.get(&format!("{name} size")).to_owned();
+                let bytes: u64 = size_.parse().unwrap_or(0);
+                let blocked = name == "cache" && form.yes("open");
+                let p = col.ui.painter().clone();
+                p.rect_filled(r, 12.0, rgb(0x1c131e));
+                border(&p, r, 12.0, 1.0, c.edge);
+                let right = if blocked { "Roblox is open".into() } else if size_.is_empty() { "…".into() } else { size((bytes as f64 / 1048576.0).ceil() as i64) };
+                text_right(&p, Rect::from_min_max(pos2(r.center().x, r.top()), pos2(r.right() - 14.0, r.bottom())), &right, outfit(13.0, 560), if blocked { c.warn } else { c.text });
+                let mut on = form.yes(name) && !blocked;
+                let was = on;
+                faded(col.ui, if blocked { 0.5 } else { 1.0 }, |ui| { scope(ui, pos2(r.left() + 11.0, r.top()), r.height(), form.id(name), &mut on, label, 14.0); });
+                if on != was && !blocked { form.set(name, on.to_string()) }
+            })
+        }
+        self.modal(d.submit("Clean up", |app, form| {
+            let ids: Vec<&str> = ROWS.iter().map(|row| row.0).filter(|name| form.yes(name) && !(*name == "cache" && form.yes("open"))).collect();
+            if ids.is_empty() { return app.form_error("Nothing is selected") }
+            let serial = form.serial;
+            app.dialog_busy(true);
+            app.ask("cleanup.run", json!({"ids": ids}), move |app, v| match v {
+                Ok(v) => { app.finish_dialog(serial); app.ok(format!("{} freed", size((int(&v, "freed") as f64 / 1048576.0).round() as i64))) }
+                Err(e) => if app.dialog.as_ref().is_some_and(|d| d.form.serial == serial) { app.form_error(e); } else { app.bad(&e) },
+            });
+            false
+        }));
+        let serial = self.dialog.as_ref().map_or(0, |d| d.form.serial);
+        self.ask("cleanup.look", json!({}), move |app, v| {
+            let Some(d) = app.dialog.as_mut().filter(|d| d.form.serial == serial) else { return };
+            let Ok(v) = v else { return };
+            d.form.set("open", flag(&v, "open").to_string());
+            for (name, _) in ROWS { d.form.set(&format!("{name} size"), int(&v["sizes"], name).to_string()) }
         })
     }
 
@@ -271,6 +315,7 @@ impl App {
         panel(self, col, "b2", |app, col| {
             app.toggle_row(col, "General", "Stealth", "Stealth mode", "Hides automation");
             app.toggle_row(col, "General", "UseProxies", "Proxies", "proxies.txt");
+            if app.button_row(col, "Proxy list", "", vec![Btn::new("Open", "list")]).is_some() { app.open_proxies(None, true) }
             app.number_row(col, "General", "ProxyTimeout", "Proxy timeout", 100.0, 120_000.0, 500.0, "ms");
             app.number_row(col, "General", "ProxyTestLimit", "Proxies tested", 1.0, 1000.0, 1.0, "")
         });

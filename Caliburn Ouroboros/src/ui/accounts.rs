@@ -820,7 +820,7 @@ impl App {
             if top == Layer::Finder && self.finder_keys() { return }
             if top == Layer::Viewer { if hit(plain, Key::ArrowRight) { return self.turn_photo(1) } if hit(plain, Key::ArrowLeft) { return self.turn_photo(-1) } }
             if hit(Modifiers::COMMAND, Key::F) {
-                let box_ = match top { Layer::Library => "slot query", Layer::Sheet(Sheet::Servers) => self.server_search(), Layer::Sheet(Sheet::Avatars) => "outfit user", Layer::Sheet(Sheet::Friends) => "friend query", Layer::Sheet(Sheet::Items) => "item query", _ => "" };
+                let box_ = match top { Layer::Library => "slot query", Layer::Sheet(Sheet::Servers) => self.server_search(), Layer::Sheet(Sheet::Avatars) => "outfit user", Layer::Sheet(Sheet::Friends) => "friend query", Layer::Sheet(Sheet::Items) => "item query", Layer::Sheet(Sheet::Proxies) => "proxy query", _ => "" };
                 if !box_.is_empty() { self.focus_text(Id::new(box_)) }
             }
             if hit(plain, Key::Escape) { if top == Layer::Library && !self.store.filter.is_empty() { self.store.filter.clear() } else { self.close_top() } }

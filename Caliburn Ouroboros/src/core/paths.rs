@@ -57,6 +57,9 @@ pub fn start_menu() -> PathBuf { known(&FOLDERID_Programs) }
 /// Where Roblox keeps its logs and versions.
 pub fn roblox_data() -> PathBuf { lock(&ROBLOX).clone().unwrap_or_else(|| known(&FOLDERID_LocalAppData).join("Roblox")) }
 
+/// Whether another folder than the real one is used.
+pub fn own_roblox() -> bool { lock(&ROBLOX).is_some() }
+
 /// The folders Roblox is installed in.
 pub fn roblox_versions() -> Vec<PathBuf> {
     let mut folders = vec![roblox_data().join("Versions")];

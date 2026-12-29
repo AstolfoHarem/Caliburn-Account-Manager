@@ -1142,3 +1142,41 @@ Ctrl K	Ctrl K
 Ctrl A	Ctrl A
 Ctrl Z	Ctrl Z
 Del	Supr
+My proxies	Mis proxies
+Find proxies	Buscar proxies
+Proxy list	Lista de proxies
+Add proxies	Añadir proxies
+Proxies, one per line	Proxies, uno por línea
+Add working	Añadir los que funcionan
+Remove failed	Quitar los fallidos
+Remove proxy	Quitar proxy
+All countries	Todos los países
+Check	Comprobar
+Address	Dirección
+Country	País
+Speed	Velocidad
+Working	Funciona
+Testing	Probando
+Not tested	Sin probar
+Added	Añadido
+Has a login	Con usuario y contraseña
+No proxies yet	Aún no hay proxies
+No proxy works	Ningún proxy funciona
+{n} working	{n} funcionan
+{n} saved	{n} guardados
+{n} working, {n} failed	{n} funcionan, {n} fallidos
+{n} of {n} tested	{n} de {n} probados
+{n} added, {n} not readable	{n} añadidos, {n} ilegibles
+Failed proxies: {n}	Proxies fallidos: {n}
+No proxy list could be loaded	No se pudo cargar ninguna lista de proxies
+There is no proxy in this text	No hay ningún proxy en este texto
+proxies.txt could not be read	No se pudo leer proxies.txt
+Roblox cleanup	Limpieza de Roblox
+Clean up	Limpiar
+Cache	Caché
+Old versions	Versiones antiguas
+Logs and crash reports	Registros e informes de fallos
+Login browsers	Navegadores de inicio de sesión
+Roblox is open	Roblox está abierto
+Nothing is selected	No hay nada seleccionado
+{t} freed	{t} liberados

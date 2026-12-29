@@ -11,11 +11,18 @@ static GATE: Mutex<()> = Mutex::new(());
 static REGISTERED: Mutex<fn() -> Vec<PathBuf>> = Mutex::new(registered);
 
 fn registered() -> Vec<PathBuf> {
-    let folder = |key: &str| Some(Path::new(regex!("(?i)\"?([^\"]+?\\.exe)").captures(&shell::class_text(key)?)?.get(1)?.as_str()).parent()?.to_path_buf());
-    [r"roblox-player\shell\open\command", r"roblox\DefaultIcon"].into_iter().filter_map(folder).collect()
+    [r"roblox-player\shell\open\command", r"roblox\DefaultIcon"].into_iter().filter_map(folder_of).collect()
 }
+fn folder_of(key: &str) -> Option<PathBuf> { Some(Path::new(regex!("(?i)\"?([^\"]+?\\.exe)").captures(&shell::class_text(key)?)?.get(1)?.as_str()).parent()?.to_path_buf()) }
 
 pub fn register_with(folders: fn() -> Vec<PathBuf>) { *lock(&REGISTERED) = folders }
+
+/// The folders of the player and of Studio that Windows starts.
+pub fn registered_folders() -> Vec<PathBuf> {
+    let mut all = (*lock(&REGISTERED))();
+    if !paths::own_roblox() { all.extend(folder_of(r"roblox-studio\shell\open\command")) }
+    all
+}
 
 /// The folder of the installed player. An empty version means any.
 pub fn roblox_folder(version: Option<&str>) -> Option<PathBuf> {

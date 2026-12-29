@@ -203,6 +203,30 @@ mod tests {
         }
         assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
     }
+    /// Everything the window for proxies says has its own translation.
+    #[test]
+    fn proxies_are_translated() {
+        let written = include_str!("proxies.rs");
+        let texts = regex::Regex::new(r#""((?:[A-Z][A-Za-z ,]*|\{\})[^"]*)""#).unwrap();
+        let shown = texts.captures_iter(written).map(|text| text[1].to_owned()).filter(|text| !["{}", "#", "Browser"].contains(&text.as_str()));
+        let all: Vec<String> = shown.chain(["Proxy list", "No proxy list could be loaded", "There is no proxy in this text", "proxies.txt could not be read"].map(String::from)).map(|text| text.replace("{}", "7")).collect();
+        assert!(all.len() > 40 && all.iter().any(|text| text == "7 of 7 tested"), "{all:?}");
+        for language in &LANGUAGES[1..] {
+            let table = Table::new(language.0);
+            let missing: Vec<&String> = all.iter().filter(|text| table.find(text).is_none()).collect();
+            assert!(missing.is_empty(), "{}: {missing:?}", language.0)
+        }
+    }
+    #[test]
+    fn cleanup_is_translated() {
+        for language in &LANGUAGES[1..] {
+            let table = Table::new(language.0);
+            for text in ["Roblox cleanup", "Clean up", "Cache", "Old versions", "Logs and crash reports", "Login browsers", "Roblox is open", "Nothing is selected", "412 MB", "3.7 GB", "3.7 GB freed", "412 MB freed"] {
+                let found = table.find(text);
+                assert!(found.as_ref().is_some_and(|found| !found.contains("freed")), "{}: {text} => {found:?}", language.0)
+            }
+        }
+    }
     #[test]
     fn names_stay() {
         NOW.with_borrow_mut(|now| { *now = Table { code: "de", ..Default::default() }; now.whole.insert("Main", "Haupt"); now.patterns.push(Pattern::read("Joined {}", "{} beigetreten")) });

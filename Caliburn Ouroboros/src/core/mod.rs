@@ -16,6 +16,7 @@ pub mod afk;
 pub mod avatars;
 pub mod backup;
 mod bridge;
+pub mod cleanup;
 pub mod client_settings;
 pub mod cryptography;
 pub mod destination;

@@ -33,9 +33,10 @@ If you turn encryption off with the `NoEncryption` file, anyone who can read the
 - **storage.googleapis.com**: Chromium, only if you pick it.
 - **api.nuget.org**: CefSharp, only if you pick it.
 - **discord.com**: only with your own webhook link. It gets the messages and screenshots you turned on.
+- **raw.githubusercontent.com**: public lists of free proxies, only when you press Find proxies.
 - **api.nopecha.com**: only with your own NopeCHA key. It gets that key and the captcha.
 
-Links such as Discord open in your browser. Proxies from `proxies.txt` are only used when you turn them on.
+Links such as Discord open in your browser. Proxies from `proxies.txt` are only used when you turn them on. A login through a proxy goes through the PC of whoever runs it. The connection to Roblox stays encrypted. Testing a proxy opens a page of Roblox through it, without a cookie.
 
 There is no telemetry, no remote control and no way for another program to ask this app for cookies.
 
@@ -43,5 +44,6 @@ There is no telemetry, no remote control and no way for another program to ask t
 
 - Roblox logs in `%LOCALAPPDATA%\Roblox\logs` for Server Sync and the watcher. They stay on your PC.
 - `GlobalBasicSettings` of Roblox, if you change the frame rate limit, and `ClientAppSettings.json` in the Roblox folder, if you use your own file.
+- With Roblox cleanup, only what you picked: the cache of Roblox (`rbx-storage` and its folder for temporary files), versions of Roblox that are not in use and leftover installer files, logs and crash reports of Roblox, and leftover profiles of login browsers. Accounts, the Roblox login and settings are not touched.
 - The Windows startup entry, if you turn on "Start with Windows".
 - With the installer: its shortcuts and the entry in the list of installed apps. Removing the app removes them. Accounts and settings stay in the folder unless you choose to delete them.

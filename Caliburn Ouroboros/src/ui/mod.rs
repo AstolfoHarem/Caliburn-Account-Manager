@@ -18,6 +18,7 @@ pub mod loading;
 pub mod menu;
 pub mod motion;
 pub mod paint;
+pub mod proxies;
 pub mod run;
 pub mod screen;
 pub mod servers;

@@ -3,8 +3,8 @@ use super::account::{Account, SAVED_JOB, SAVED_PLACE};
 use super::accounts::{self, Login, State};
 use super::destination::{Destination, place_in};
 use super::tools::{Json, Stop, lock, together};
-use super::{Fail, Out, account_control, afk, avatars, backup, client_settings, discord, engine, friends, game_store, history, inventory, launcher, live, local, log, multi_roblox, paths, places, players, presence, private_servers, problem, program, servers, settings, setup, shell, stage, theme, ui, updater, watcher};
-use crate::browsers::{self, Job};
+use super::{Fail, Out, account_control, afk, avatars, backup, cleanup, client_settings, discord, engine, friends, game_store, history, inventory, launcher, live, local, log, multi_roblox, paths, places, players, presence, private_servers, problem, program, servers, settings, setup, shell, stage, theme, ui, updater, watcher};
+use crate::browsers::{self, Job, scraper};
 use base64::Engine;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -47,9 +47,9 @@ fn done(result: Out) -> Out<Value> { result.map(|_| Value::Null) }
 
 fn answer(op: &str, a: &Arguments) -> Out<Value> {
     match op.split('.').next().unwrap_or_default() {
-        "answer" | "start" | "backup" | "settings" | "theme" | "update" | "uninstall" | "link" | "log" | "copy" | "faces" | "clipboard" => app(op, a),
+        "answer" | "start" | "backup" | "settings" | "theme" | "update" | "uninstall" | "link" | "log" | "copy" | "faces" | "clipboard" | "cleanup" => app(op, a),
         "accounts" => account_list(op, a),
-        "browsers" | "login" | "browse" => logins(op, a),
+        "browsers" | "login" | "browse" | "proxies" => logins(op, a),
         "launch" | "players" | "multi" | "version" | "control" | "watcher" => launching(op, a),
         "instances" | "afk" | "discord" | "history" => windows(op, a),
         "places" | "favorites" | "servers" | "store" => games(op, a),
@@ -95,6 +95,8 @@ fn app(op: &str, a: &Arguments) -> Out<Value> {
 
         "settings.prompts" => settings::clear("Prompts")?,
         "settings.startup" => engine::run_at_startup(a.flag("on"))?,
+        "cleanup.look" => return cleanup::look(),
+        "cleanup.run" => return cleanup::run(&a.ids()),
         "settings.folder" => shell::open(&paths::data().to_string_lossy())?,
         "settings.log" => { if !paths::log().exists() { return problem("The log is empty") } shell::open(&paths::log().to_string_lossy())? }
 
@@ -277,6 +279,16 @@ fn logins(op: &str, a: &Arguments) -> Out<Value> {
             settings::set("General", "Browser", &id);
             browsers::prepare(&id)?;
         }
+
+        "proxies.list" => return scraper::list(),
+        "proxies.find" => return scraper::find(),
+        "proxies.check" => return scraper::check(),
+        "proxies.stop" => scraper::cancel(),
+        "proxies.close" => scraper::close(),
+        "proxies.save" => return scraper::save(&a.ids()),
+        "proxies.add" => return scraper::add(&a.raw("text")),
+        "proxies.remove" => return scraper::remove(&a.ids()),
+        "proxies.copy" => scraper::copy(&a.ids())?,
 
         "browsers.stop" => browsers::stop_download(),
         "browsers.reinstall" => browsers::reinstall(&a.text("id"))?,

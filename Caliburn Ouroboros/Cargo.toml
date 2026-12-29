@@ -1,6 +1,6 @@
 [package]
 name = "caliburn-ouroboros"
-version = "5.1.4"
+version = "5.1.5"
 edition = "2024"
 license = "GPL-3.0-or-later"
 build = "build.rs"
@@ -17,6 +17,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 webview2-com = "0.39"
 tungstenite = "0.30"
 ureq = { version = "3", default-features = false, features = ["native-tls", "gzip"] }
+native-tls = "0.2"
 cpal = "0.18"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 crypto_secretbox = "0.1"

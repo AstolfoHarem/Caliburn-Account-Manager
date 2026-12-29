@@ -29,6 +29,7 @@ fn settings() -> Value {
     v
 }
 fn theme() -> Value { json!({"AccountsBG": "#1E141F", "AccountsFG": "#FFF8FB", "ButtonsBG": "#2B202C", "ButtonsFG": "#FFF8FB", "ButtonsBC": "#FF95B9", "ButtonStyle": "Flat", "FormsBG": "#120C14", "FormsFG": "#FFF8FB", "DarkTopBar": "False", "ShowHeaders": "True", "TextBoxesBG": "#110C15", "TextBoxesFG": "#FFFFFF", "TextBoxesBC": "#4A3341", "LabelsBC": "#211721", "LabelsFC": "#CEBECD", "LabelsTransparent": "True", "LightImages": "True"}) }
+fn proxy(i: usize) -> Value { json!({"id": format!("p{i}"), "type": (["HTTP", "SOCKS4", "SOCKS5"][i % 3]), "address": format!("203.0.{}.{}:{}", i % 113, 1 + i * 7 % 250, [8080, 4145, 1080][i % 3]), "login": false, "country": (["DE", "US", "FR", "ID", "BR", "US"][i % 6])}) }
 fn slot(name: &str, note: &str, photos: &[&str]) -> Value { json!({"id": new_id(), "name": name, "note": note, "photos": photos}) }
 fn games() -> Value {
     json!({"1000": [{"id": "g1", "name": "A Universal Time", "place": "5130598377", "note": "Event stands stay here. Extra arrows go to SakuraVault.", "slots": [slot("Main loadout", "Equipped for raids. Keep the spare blade here.", &["assets/Chibi.png", "assets/Spark.png"]), slot("Event storage", "18 crystals saved for the next event.", &["assets/Spark.png"]), slot("Trade offers", "Fox mask is for Rider.", &[]), slot("Consumables", "6 potions left.", &[])]}, {"id": "g2", "name": "Blox Fruits", "place": "2753915549", "note": "", "slots": [slot("Fruit storage", "Light, ice and flame", &[])]}],
@@ -127,6 +128,23 @@ fn answer(state: &Mutex<Demo>, op: &str, a: &Value) -> Result<Value, String> {
         "players.closeAll" => { let open: Vec<String> = state.lock().unwrap().accounts.iter().filter(|x| text(x, "state") == "running").map(|x| text(x, "id")).collect(); for id in &open { change(id, &|x| x["state"] = json!("idle")) } json!({"windows": open.len(), "left": 1, "still": 0}) }
         "players" => { if text(a, "do") == "close" { for id in &ids { change(id, &|x| x["state"] = json!("idle")) } } json!(if ids.is_empty() { 3 } else { ids.len() }) }
         "servers.list" => { let all = state.lock().unwrap().servers.clone(); for part in all.chunks(20) { push("servers", json!({"place": a["place"], "add": part})); wait(150) } json!({"count": 140}) }
+        "cleanup.look" => { wait(400); json!({"open": std::env::var("CALIBURN_DEMO").is_ok_and(|v| v.contains("robloxopen")), "sizes": {"cache": 3_390_000_000u64, "versions": 436_000_000u64, "logs": 181_000_000u64, "browsers": 12_400_000u64}}) }
+        "cleanup.run" => { wait(1500); json!({"freed": 4_019_400_000u64}) }
+        "proxies.list" | "proxies.save" | "proxies.remove" | "proxies.add" => {
+            static MINE: Mutex<Vec<Value>> = Mutex::new(vec![]);
+            static ONCE: std::sync::Once = std::sync::Once::new();
+            let mut mine = MINE.lock().unwrap();
+            ONCE.call_once(|| if !std::env::var("CALIBURN_DEMO").is_ok_and(|v| v.contains("noproxies")) { *mine = vec![json!({"id": "m1", "type": "SOCKS5", "address": "proxy.example.com:1080", "login": true, "country": ""}), json!({"id": "m2", "type": "HTTP", "address": "203.0.113.7:8080", "login": false, "country": ""}), json!({"id": "m3", "type": "SOCKS4", "address": "198.51.100.24:4145", "login": false, "country": ""})] });
+            match op { "proxies.save" => for i in 0..400 { let p = proxy(i); if ids.contains(&text(&p, "id")) && !mine.iter().any(|x| x["id"] == p["id"]) { mine.push(p) } }, "proxies.remove" => mine.retain(|x| !ids.contains(&text(x, "id"))), "proxies.add" => { let n = mine.len(); mine.push(json!({"id": format!("t{n}"), "type": "HTTP", "address": text(a, "text").lines().next().unwrap_or(""), "login": false, "country": ""})) } _ => {} }
+            json!({"saved": *mine, "here": "DE", "added": 1, "wrong": 0})
+        }
+        "proxies.find" | "proxies.check" => {
+            let all: Vec<Value> = if op == "proxies.check" { ["m1", "m2", "m3"].iter().map(|id| json!({"id": id})).collect() } else { (0..400).map(proxy).collect() };
+            wait(500);
+            if op == "proxies.find" { push("proxies", json!({"found": all, "countries": {"DE": "Germany", "US": "United States", "FR": "France", "ID": "Indonesia", "BR": "Brazil"}})) }
+            for (n, part) in all.chunks(20).enumerate() { wait(220); push("proxies", json!({"tested": part.iter().enumerate().map(|(i, p)| json!([p["id"], if (n * 20 + i) % 9 == 1 { json!(180 + (n * 37 + i * 61) % 900) } else { Value::Null }])).collect::<Vec<_>>(), "done": n * 20 + part.len(), "total": all.len()})) }
+            json!({"working": all.len().div_ceil(9)})
+        }
         "servers.find" => state.lock().unwrap().servers[7].clone(),
         "servers.regions" => { for (i, id) in ids.iter().enumerate() { let mut s = state.lock().unwrap(); if let Some(x) = s.servers.iter_mut().find(|x| text(x, "id") == *id) { x["region"] = json!((["Frankfurt, DE", "Ashburn, US", "Singapore, SG"][i % 3])); let x = x.clone(); drop(s); push("servers", json!({"update": [x]})) } wait(60) } Value::Null }
         "places.search" => json!({"games": (["Blox Fruits", "Blade Ball", "A Universal Time", "Brookhaven RP", "Pet Simulator", "Tower of Hell", "Arsenal", "Doors"].iter().filter(|n| n.to_lowercase().contains(&text(a, "term").to_lowercase())).enumerate().map(|(i, name)| json!({"placeId": 100 + i, "name": name, "playing": 90000 >> i, "likes": 95 - i})).collect::<Vec<_>>()), "next": null}),

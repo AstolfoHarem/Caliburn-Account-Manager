@@ -19,6 +19,7 @@ mod firefox;
 mod nopecha;
 mod process;
 mod proxies;
+pub mod scraper;
 mod webview;
 mod window;
 mod wire;

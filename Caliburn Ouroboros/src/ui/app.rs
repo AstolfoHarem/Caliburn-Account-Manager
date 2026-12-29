@@ -142,7 +142,7 @@ pub struct App {
     drawn: (f64, std::time::Instant),
     pub shell: Rect, pub open: bool, pub pill: bool, pub leaving: bool, pub exiting: bool,
     pub menu: Option<OpenMenu>, pub layers: Vec<Layer>, pub dialog: Option<Dialog>, pub toasts: Vec<Toast>, pub toast_count: u64,
-    pub loading: Option<Loading>, pub servers: ServerView, pub avatars: AvatarView, pub friends: super::friends::FriendView, pub items: super::items::ItemView, pub find: super::find::FindView, pub icons: Icons, pub control: ControlView, pub set: SettingsView, pub store: Store,
+    pub loading: Option<Loading>, pub servers: ServerView, pub avatars: AvatarView, pub friends: super::friends::FriendView, pub items: super::items::ItemView, pub proxies: super::proxies::ProxyView, pub find: super::find::FindView, pub icons: Icons, pub control: ControlView, pub set: SettingsView, pub store: Store,
     pub look_from: Pal, pub look_to: Pal, pub look_key: String, pub inputs: HashMap<Id, String>,
     remember_at: f64, had_focus: bool, saved_bounds: Option<[i32; 4]>, /** The screens changed, until when it adapts */ screens: f64, pub dropped: Arc<Mutex<Vec<super::drop::Dropped>>>, pub shots: Vec<(f64, String)>, pub steps: Vec<(f64, String)>, pub swap_way: f32, pub keep_count: u64,
 }
@@ -197,7 +197,7 @@ impl App {
             search: String::new(), undos: 0, facts: HashMap::new(), news: 1, drag: None, fresh: String::new(), rows_top: false, show_row: String::new(),
             drawn: (0.0, std::time::Instant::now()),
             shell: Rect::NOTHING, open: false, pill: false, leaving: false, exiting: false, menu: None, layers: vec![], dialog: None, toasts: vec![], toast_count: 0,
-            loading: None, servers: Default::default(), avatars: Default::default(), friends: Default::default(), items: Default::default(), find: Default::default(), icons: Default::default(), control: Default::default(), set: Default::default(), store: Default::default(),
+            loading: None, servers: Default::default(), avatars: Default::default(), friends: Default::default(), items: Default::default(), proxies: Default::default(), find: Default::default(), icons: Default::default(), control: Default::default(), set: Default::default(), store: Default::default(),
             look_from: Pal::day(), look_to: Pal::day(), look_key: String::new(), inputs: HashMap::new(), remember_at: 0.0, had_focus: false, saved_bounds: None, screens: 0.0, dropped: Default::default(), shots: vec![], steps: vec![], swap_way: 1.0, keep_count: 0,
         }
     }
@@ -250,6 +250,7 @@ impl App {
             "multi" => self.blocker = text(&data, "blocker"),
             "places" => self.read_places(&data),
             "servers" => self.servers_news(data),
+            "proxies" => self.proxies_news(data),
             "control" => for (key, place) in [("status", &mut self.control.status), ("relaunch", &mut self.control.relaunch), ("rejoin", &mut self.control.rejoin), ("afk", &mut self.control.afk), ("afkWaits", &mut self.control.afk_waits)] { if let Some(now) = data[key].as_str() { *place = now.to_owned() } },
             "toast" => { let kind = match text(&data, "kind").as_str() { "ok" => "ok", "warn" => "warn", "bad" => "bad", _ => "info" }; self.toast(Toast::new(kind, text(&data, "text")).title(text(&data, "title"))) }
             "history" => self.history_news(&data),

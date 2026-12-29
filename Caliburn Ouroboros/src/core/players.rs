@@ -85,6 +85,21 @@ impl Handle {
     }
 }
 
+/// Everything of Roblox that runs now, also Studio.
+fn all_open() -> Vec<String> {
+    let (player, helper, _) = names();
+    let mut all = vec![player, helper];
+    if !cfg!(test) && lock(&NAMES).is_none() { all.push("RobloxStudioBeta".into()) }
+    all
+}
+/// Whether a player or Studio is open, also without a window. What only reports crashes doesn't count.
+pub fn any_open() -> bool { let helper = names().1; all_open().iter().any(|name| *name != helper && !processes(name).is_empty()) }
+/// The folders of the versions that run now.
+pub fn folders_in_use() -> Vec<PathBuf> {
+    let ids = all_open().into_iter().flat_map(|name| processes(&name));
+    ids.filter_map(|id| Handle::open(id, PROCESS_QUERY_LIMITED_INFORMATION).ok()?.file()?.parent().map(PathBuf::from)).collect()
+}
+
 /// The numbers of all running programs with this name.
 /// This runs every second, so it uses the short list of Windows 11. The long one also describes every thread and takes a hundred times longer.
 pub fn processes(name: &str) -> Vec<u32> {
