@@ -22,6 +22,8 @@ static FOLLOWING: AtomicBool = AtomicBool::new(false);
 static RELAUNCHING: AtomicBool = AtomicBool::new(false);
 /// The next time for the limits and for following.
 static NEXT: Mutex<[Option<Instant>; 2]> = Mutex::new([None; 2]);
+/// Windows that were minimized after joining, or were open before that was turned on. Each one only once, so it can be opened again.
+static MINIMIZED: Mutex<Vec<u32>> = Mutex::new(vec![]);
 /// The account that is followed and the server it was in.
 static FOLLOWED: Mutex<(String, Option<Presence>)> = Mutex::new((String::new(), None));
 /// When Roblox can be asked about the followed account again.
@@ -237,6 +239,7 @@ fn send(targets: &[Login], server: &Presence) -> Out<Value> {
 /// Called every second.
 pub fn tick(players: &[Arc<Player>]) {
     if due(0, 2) { limit(players) }
+    minimize_joined(players);
 
     if due(1, 2) {
         if !on("PersistenceFollow") { lock(&FOLLOWED).1 = None } else { alone("Follow", &FOLLOWING, follow) }
@@ -256,6 +259,18 @@ fn due(which: usize, seconds: u64) -> bool {
 fn alone(name: &str, busy: &'static AtomicBool, work: impl FnOnce() -> Out + Send + 'static) {
     if busy.swap(true, Ordering::AcqRel) { return }
     ui::background(name, move || { let result = ui::guarded(work); busy.store(false, Ordering::Release); result });
+}
+
+/// Minimizes a Roblox once it is in its game. Without a log to read it waits a minute.
+fn minimize_joined(players: &[Arc<Player>]) {
+    let mut done = lock(&MINIMIZED);
+    done.retain(|id| players.iter().any(|player| player.id == *id));
+    for player in players.iter().filter(|player| !player.tray) {
+        if done.contains(&player.id) { continue }
+        if !on("MinimizeJoined") { done.push(player.id); continue }
+        let joined = match live::phase_of(player.id) { Some(live::Phase::Playing) => true, Some(live::Phase::Starting) | None => player.seconds() > 60.0, _ => false };
+        if joined && player.window().is_some() { player.minimize(); done.push(player.id) }
+    }
 }
 
 pub fn limit(players: &[Arc<Player>]) {

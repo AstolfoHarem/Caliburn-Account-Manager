@@ -3,7 +3,7 @@ use super::http::{self, Ask};
 use super::shell::{self, Program};
 use super::tools::{Json, lock, pause};
 use super::setup::PROGRAM;
-use super::{Fail, Out, log, paths, players, problem, ui};
+use super::{Fail, Out, log, paths, players, problem, signature, ui};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -14,8 +14,10 @@ use std::sync::atomic::AtomicBool;
 pub const PROJECT: &str = "https://github.com/AstolfoHarem/Caliburn-Account-Manager";
 const LATEST: &str = "https://api.github.com/repos/AstolfoHarem/Caliburn-Account-Manager/releases/latest";
 
-/// The file of the release that was found last.
-static PACKAGE: Mutex<Option<Value>> = Mutex::new(None);
+/// The release that was found last: its version, its file, and the address of the signature.
+static PACKAGE: Mutex<Option<(String, Value, String)>> = Mutex::new(None);
+
+const NOT_SIGNED: &str = "This update is not signed by the maker of the app, so it was not installed";
 
 pub fn version() -> &'static str { env!("CARGO_PKG_VERSION") }
 
@@ -31,8 +33,9 @@ pub fn check() -> Out<Option<Value>> {
     if !reply.ok() { return problem("GitHub could not be reached") }
 
     let release = reply.json();
-    let package = release["assets"].items().iter().find(|asset| asset["name"].words().ends_with(".zip")).cloned();
-    *lock(&PACKAGE) = package.clone();
+    let assets = release["assets"].items();
+    let package = assets.iter().find(|asset| asset["name"].words().ends_with(".zip")).cloned();
+    *lock(&PACKAGE) = None;
 
     let tag = release["tag_name"].words();
     let new = parts(tag.trim_start_matches('v'));
@@ -40,16 +43,21 @@ pub fn check() -> Out<Option<Value>> {
     if Some(&new) <= parts(version()).as_ref() { return Ok(None) }
 
     let text = new.iter().map(u32::to_string).collect::<Vec<_>>().join(".");
+    let signature = format!("{}.sig", package["name"].words());
+    let signature = assets.iter().find(|asset| asset["name"] == signature).map(|asset| asset["browser_download_url"].words()).unwrap_or_default();
+    *lock(&PACKAGE) = Some((text.clone(), package.clone(), signature));
     Ok(Some(json!({ "version": text, "notes": release["body"].text(), "size": package["size"].whole().unwrap_or(0) })))
 }
 
 /// Downloads the release and starts it. The new version then copies itself over this one.
 pub fn install() -> Out {
     if lock(&PACKAGE).is_none() && check()?.is_none() { return problem("This is already the latest version") }
-    let package = lock(&PACKAGE).clone().unwrap_or_default();
+    let Some((version, package, signature)) = lock(&PACKAGE).clone() else { return problem("This is already the latest version") };
 
     let link = package["browser_download_url"].words();
-    if !link.to_lowercase().starts_with(&format!("{PROJECT}/releases/download/").to_lowercase()) { return problem("The update has an unexpected address") }
+    let expected = |link: &str| link.to_lowercase().starts_with(&format!("{PROJECT}/releases/download/").to_lowercase());
+    if signature.is_empty() { return problem(NOT_SIGNED) }
+    if !expected(&link) || !expected(&signature) { return problem("The update has an unexpected address") }
 
     let folder = paths::update();
     paths::delete_folder(&folder)?;
@@ -59,7 +67,15 @@ pub fn install() -> Out {
     http::download(&link, &file, &|share| ui::push("progress", json!({ "name": "update", "done": share, "total": 1 })), &AtomicBool::new(false))?;
 
     // GitHub lists the checksum of every file.
-    if let Some(wanted) = package["digest"].words().strip_prefix("sha256:") && wanted != hash(&file)? { return problem("The download is damaged. Try again") }
+    let digest = hash(&file)?;
+    if let Some(wanted) = package["digest"].words().strip_prefix("sha256:") && wanted != digest { return problem("The download is damaged. Try again") }
+
+    let small = paths::with(&file, ".sig");
+    http::download(&signature, &small, &|_| {}, &AtomicBool::new(false))?;
+    if !signature::valid(&version, &digest, &fs::read_to_string(&small).unwrap_or_default())? {
+        paths::delete_folder(&folder)?;
+        return problem(NOT_SIGNED);
+    }
 
     unpack(&file, &unpacked)?;
     let Some(program) = files(&unpacked)?.into_iter().find(|file| paths::file_name(file).eq_ignore_ascii_case(PROGRAM)) else { return problem("The update does not contain the app") };

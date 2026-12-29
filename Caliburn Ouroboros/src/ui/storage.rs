@@ -208,14 +208,14 @@ impl App {
             mark(&p, pos2(q.left() + 16.0, q.center().y), "image", 14.0, c.rose);
             text_in(&p, Rect::from_min_max(pos2(q.left() + 28.0, q.top()), q.max), &text, outfit(12.0, 580), Color32::WHITE);
         }
-        if resp.on_hover_text(if some { "View pictures" } else { "Add pictures" }).clicked() { sound::play("press", 1.0); act = Some(if some { 2 } else { 0 }) }
+        if resp.on_hover_text(tr(if some { "View pictures" } else { "Add pictures" })).clicked() { sound::play("press", 1.0); act = Some(if some { 2 } else { 0 }) }
 
         // Name and buttons
         let y = pic.bottom() + 7.0;
         let name = Rect::from_min_max(pos2(r.left() + 15.0, y), pos2(r.right() - 73.0, y + 30.0));
         let resp = ui.interact(name, id.with("name"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
         hot(&resp);
-        text_in(&p, name, &s.name, outfit(17.0, 680), mix(c.text, c.rose, motion::on(id.with("named"), resp.hovered())));
+        text_in(&p, name, &own(&s.name), outfit(17.0, 680), mix(c.text, c.rose, motion::on(id.with("named"), resp.hovered())));
         if resp.clicked() { sound::play("press", 1.0); act = Some(0) }
         if Ic::new("edit", "Edit").color(c.rose).show(ui, at(r.right() - 71.0, y, 30.0, 30.0), id.with("edit")) { act = Some(0) }
         if Ic::new("trash", "Remove").color(rgb(0xc5aebe)).show(ui, at(r.right() - 40.0, y, 30.0, 30.0), id.with("remove")) { act = Some(1) }
@@ -228,8 +228,8 @@ impl App {
         let resp = ui.interact(Rect::from_min_max(view.min, r.max), id.with("note"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
         hot(&resp);
         let color = mix(rgb(0xdecfdf), Color32::WHITE, motion::on(id.with("noted"), resp.hovered()));
-        if h <= view.height() + 1.0 { text_block(&p, pos2(r.left() + 16.0, view.top()), r.width() - 32.0, note, font, color); } else {
-            Col::scroll(ui, view, id.with("scroll"), vec2(15.0, 0.0), 0.0, |col| { let h = text_block(col.ui.painter(), pos2(col.x, col.y), col.w, note, font, color); col.next(h); });
+        if h <= view.height() + 1.0 { text_block(&p, pos2(r.left() + 16.0, view.top()), r.width() - 32.0, &note, font, color); } else {
+            Col::scroll(ui, view, id.with("scroll"), vec2(15.0, 0.0), 0.0, |col| { let h = text_block(col.ui.painter(), pos2(col.x, col.y), col.w, &note, font, color); col.next(h); });
         }
         if resp.clicked() { sound::play("press", 1.0); act = Some(0) }
         border(&p, r, 16.0, 1.0, mix(c.edge, rgba(0xff97be9e), was));
@@ -318,7 +318,7 @@ impl App {
         d = d.part(move |app, col, form| app.photo_part(col, form, &title));
         if let Some(s) = &old {
             let (a, b) = (s.id.clone(), s.id.clone());
-            d = d.extra_icon("Remove", "trash", true, move |app| app.remove_slot(&a)).extra_icon("Duplicate", "copy", false, move |app| app.copy_slot(&b))
+            d = d.extra_icon("Remove", "trash", true, move |app| app.remove_slot(&a)).extra_icon("Duplicate slot", "copy", false, move |app| app.copy_slot(&b))
         }
         self.modal(d.submit(if old.is_some() { "Save" } else { "Add" }, move |app, form| {
             let new = old.is_none();
@@ -359,7 +359,7 @@ impl App {
                 moved(col.ui, r.center(), s, Vec2::ZERO, |ui| { let p = ui.painter(); p.rect_filled(r, 10.0, rgb(0x170f1a)); if let Some((t, size)) = shown { cover(p, r, 10.0, t, size, Color32::WHITE) } border(p, r, 10.0, 1.0, c.edge) });
                 let s = press_scale(&gone, 1.12, 0.85);
                 moved(col.ui, x.center(), s, Vec2::ZERO, |ui| { let p = ui.painter(); p.circle_filled(x.center(), 10.0, rgb(0x231420)); p.circle_stroke(x.center(), 9.5, (1.0, c.pink)); mark(p, x.center(), "x", 14.0, c.rose) });
-                if gone.on_hover_text("Remove").clicked() { sound::play("delete", 1.0); remove = Some(i) } else if resp.clicked() { sound::play("press", 1.0); let all = photos.clone(); let title = title_.to_owned(); self.later(0.0, move |app| app.open_gallery(&title, "", all, i)) }
+                if gone.on_hover_text(tr("Remove")).clicked() { sound::play("delete", 1.0); remove = Some(i) } else if resp.clicked() { sound::play("press", 1.0); let all = photos.clone(); let title = title_.to_owned(); self.later(0.0, move |app| app.open_gallery(&title, "", all, i)) }
             }
             col.y = y + photos.len().div_ceil(n) as f32 * 80.0
         }
@@ -457,7 +457,7 @@ impl App {
         let text = format!("{} / {n}", index + 1);
         let w = badge_width(&p, &text);
         badge(&p, pos2(r.right() - 57.0 - w, r.top() + 17.0), &text, "", 100.0);
-        text_in(&p, at(r.left() + 18.0, r.top(), r.width() - 90.0 - w, 54.0), &name, outfit(17.0, 680), c.text);
+        text_in(&p, at(r.left() + 18.0, r.top(), r.width() - 90.0 - w, 54.0), &own(&name), outfit(17.0, 680), c.text);
         let light = at(r.left() + 1.0, r.top() + 54.0, r.width() - 2.0, self.shell.height() * 0.69);
         p.rect_filled(light, 0.0, rgb(0x0f0810));
         let t = motion::part(Id::new("photo"), 0.38);
@@ -471,12 +471,12 @@ impl App {
                 hot(&resp);
                 let s = press_scale(&resp, 1.08, 0.88);
                 moved(ui, q.center(), s, Vec2::ZERO, |ui| { let p = ui.painter(); p.circle_filled(q.center(), 21.0, rgba(0x2c182af0)); p.circle_stroke(q.center(), 20.5, (1.0, c.edge)); mark(p, q.center(), icon, 18.0, c.rose) });
-                if resp.on_hover_text(tip).clicked() { self.turn_photo(step) }
+                if resp.on_hover_text(tr(tip)).clicked() { self.turn_photo(step) }
             }
         }
         if !note.is_empty() {
             let view = Rect::from_min_max(pos2(r.left(), light.bottom()), r.max);
-            Col::scroll(ui, view, Id::new("photo note"), vec2(18.0, 12.0), 0.0, |col| { let h = text_block(col.ui.painter(), pos2(col.x, col.y), col.w, &note, outfit(14.0, 430), c.dim); col.next(h); });
+            Col::scroll(ui, view, Id::new("photo note"), vec2(18.0, 12.0), 0.0, |col| { let h = text_block(col.ui.painter(), pos2(col.x, col.y), col.w, &own(&note), outfit(14.0, 430), c.dim); col.next(h); });
         }
         border(&p, r, 16.0, 1.0, c.edge)
     }
@@ -609,10 +609,10 @@ impl App {
                     let [(x0, w0), (x1, w1), (x2, w2), (x3, w3)] = cols(Rect::from_min_max(r.min + vec2(16.0, 0.0), r.max - vec2(16.0, 0.0)));
                     let two = |x: f32, w: f32| (at(x, r.center().y - 19.0, w, 20.0), at(x, r.center().y + 2.0, w, 17.0));
                     let (a, b) = two(x0, w0);
-                    text_in(&p, a, &name, outfit(15.0, 670), c.text);
+                    text_in(&p, a, &own(&name), outfit(15.0, 670), c.text);
                     text_in(&p, b, &format!("@{shown}"), outfit(12.0, 450), c.dim);
                     mark(&p, pos2(x1 + 9.0, r.center().y), "game", 18.0, c.pink);
-                    text_in(&p, at(x1 + 28.0, r.top(), w1 - 28.0, r.height()), &h.game_name, outfit(14.0, 510), rgb(0xf8e5f0));
+                    text_in(&p, at(x1 + 28.0, r.top(), w1 - 28.0, r.height()), &own(&h.game_name), outfit(14.0, 510), rgb(0xf8e5f0));
                     let pic = at(x2, r.center().y - 22.0, 44.0, 44.0);
                     p.rect_filled(pic, 10.0, rgb(0x150c17));
                     if h.slot.photos.is_empty() { mark(&p, pic.center(), "box", 18.0, c.pink) } else { contained(&p, pic.shrink(1.0), 9.0, photo) }

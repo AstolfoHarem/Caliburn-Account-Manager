@@ -1,18 +1,22 @@
 //! Account control: open windows, joining the same server, relaunching and the watcher.
-use super::{app::*, kit::*, layers::{Col, Layer, Sheet, warn_box}, menu::{Menu, Opt, ROW}, motion, paint::*, servers::{Bar, table_back}, settings::{panel, panels, row, row_buttons, side_back}, sound};
+use super::{app::*, kit::*, layers::{Col, Layer, Sheet}, menu::{Menu, Opt, ROW}, motion, paint::*, servers::{Bar, table_back}, settings::{panel, panels, row, row_buttons, side_back}, sound};
 use egui::{Color32, CursorIcon, Id, Rect, Sense, Ui, Vec2, pos2, vec2};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
-const TABS: [(&str, &str); 8] = [("Instances", "shrink"), ("Anti-AFK", "clock"), ("Rejoin", "refresh"), ("Relaunch", "play"), ("Performance", "bolt"), ("Discord", "bell"), ("Server sync", "users"), ("Watcher", "eye")];
-const INSTANCES: usize = 0;
-const SYNC: usize = 6;
+pub const TABS: [(&str, &str); 9] = [("Instances", "shrink"), ("History", "history"), ("Anti-AFK", "clock"), ("Auto Rejoin", "refresh"), ("Relaunch", "play"), ("Performance", "bolt"), ("Discord", "bell"), ("Server sync", "users"), ("Watcher", "eye")];
+pub const INSTANCES: usize = 0;
+pub const HISTORY: usize = 1;
+pub const RELAUNCH: usize = 4;
+pub const DISCORD: usize = 6;
+pub const SYNC: usize = 7;
+pub const WATCHER: usize = 8;
 
 #[derive(Default)]
 pub struct ControlView {
     tab: usize, way: f32, pub status: String, pub relaunch: String, pub rejoin: String, pub afk: String, pub afk_waits: String, live: HashSet<String>,
     rows: Option<Vec<Window>>, /// When the open windows were asked for, and whether the answer is still on its way
-    asked: f64, asking: bool,
+    asked: f64, asking: bool, history: bool,
 }
 
 /// An open Roblox window.
@@ -35,7 +39,7 @@ impl Window {
             "rejoining" => (match self.next { Some(n) if n > 0 => format!("Rejoining in {n} s"), _ => "Rejoining".into() } + &if self.tries > 1 { format!(", try {}", self.tries) } else { String::new() }, c.warn),
             "lost" => (if self.reason.is_empty() { "Disconnected".into() } else { self.reason.clone() }, c.bad),
             "menu" => ("Home menu".into(), c.dim),
-            "open" => ("Open".into(), c.dim),
+            "open" => ("Opened".into(), c.dim),
             _ => ("Starting".into(), c.warn),
         }
     }
@@ -94,12 +98,13 @@ impl App {
             text_in(ui.painter(), Rect::from_min_max(pos2(line.left() + 18.0, line.top()), line.max), &format!("{running} running"), outfit(13.0, 500), Color32::WHITE) - line.left()
         });
         let side = side_back(ui, room);
-        if let Some(i) = seg(ui, at(side.left() + 16.0, side.top() + 16.0, 172.0, 330.0), Id::new("control tabs"), &TABS, self.control.tab, Tabs::Side) { self.control.way = if i > self.control.tab { 1.0 } else { -1.0 }; self.control.tab = i; self.control.asked = 0.0; motion::start(Id::new("control swap")); self.live_sources() }
+        if let Some(i) = seg(ui, at(side.left() + 16.0, side.top() + 16.0, 172.0, 330.0_f32.max(9.0 * 41.0).min(side.height() - 32.0)), Id::new("control tabs"), &TABS, self.control.tab, Tabs::Side) { self.control.way = if i > self.control.tab { 1.0 } else { -1.0 }; self.control.tab = i; self.control.asked = 0.0; motion::start(Id::new("control swap")); self.live_sources() }
         let pane = Rect::from_min_max(pos2(side.right() + 1.0, room.top()), room.max - vec2(1.0, 1.0));
         let (tab, way) = (self.control.tab, self.control.way);
         if tab == INSTANCES { self.follow_windows() }
+        if tab == HISTORY && !self.control.history { self.control.history = true; self.load_history() }
         App::swapped(ui, Id::new("control swap"), way, pane, |ui| {
-            Col::scroll(ui, pane, Id::new(("control", tab)), vec2(22.0, 14.0), 12.0, |col| match tab { INSTANCES => self.instances_tab(col), 1 => self.afk_tab(col), 2 => self.rejoin_tab(col), 3 => self.relaunch_tab(col), 4 => self.power_tab(col), 5 => self.discord_tab(col), SYNC => self.sync_tab(col), _ => self.watcher_tab(col) });
+            Col::scroll(ui, pane, Id::new(("control", tab)), vec2(22.0, 14.0), 12.0, |col| match tab { INSTANCES => self.instances_tab(col), HISTORY => self.history_tab(col, pane), 2 => self.afk_tab(col), 3 => self.rejoin_tab(col), 4 => self.relaunch_tab(col), 5 => self.power_tab(col), 6 => self.discord_tab(col), SYNC => self.sync_tab(col), _ => self.watcher_tab(col) });
         })
     }
 
@@ -131,12 +136,13 @@ impl App {
             }
         }
         panel(self, col, "c1", |app, col| {
-            app.toggle_row(col, "AccountControl", "AutoGrid", "Arrange windows again when one opens or closes", "");
-            app.toggle_row(col, "General", "WindowNames", "Account name in the window title", "");
-            app.toggle_row(col, "AccountControl", "AutoMinimize", "Keep windows minimized", "");
-            app.toggle_row(col, "AccountControl", "AutoCloseExcess", "Close the newest windows over the limit", "");
+            app.toggle_row(col, "AccountControl", "AutoGrid", "Auto Arrange", "");
+            app.toggle_row(col, "General", "WindowNames", "Name in title", "");
+            app.toggle_row(col, "AccountControl", "AutoMinimize", "Keep minimized", "");
+            app.toggle_row(col, "AccountControl", "AutoCloseExcess", "Close over limit", "");
+            app.opacity_row(col);
             app.number_row(col, "AccountControl", "MaximumInstances", "Window limit", 0.0, 100.0, 1.0, "0 = off");
-            app.toggle_row(col, "AccountControl", "StartOnLaunch", "Open this when the app starts", "")
+            app.toggle_row(col, "AccountControl", "StartOnLaunch", "Open on start", "")
         })
     }
     /// One open window. Returns the number of the button that was clicked, counted from the right.
@@ -165,7 +171,7 @@ impl App {
         if !w.limit.is_empty() { chips.push((format!("Limit {}%", w.limit), "warn", "CPU limit")) }
         if let Some(n) = w.afk { chips.push((format!("AFK {n} min"), "good", "Next key press")) }
         let wide = width(&p, &name, outfit(14.0, 670)).min((right - left) * 0.6);
-        let mut x = text_in(&p, Rect::from_min_max(pos2(left, r.top() + 9.0), pos2(left + wide + 1.0, r.top() + 29.0)), &name, outfit(14.0, 670), c.text) + 8.0;
+        let mut x = text_in(&p, Rect::from_min_max(pos2(left, r.top() + 9.0), pos2(left + wide + 1.0, r.top() + 29.0)), &own(&name), outfit(14.0, 670), c.text) + 8.0;
         for (text, kind, tip) in chips { if x + flag_width(ui, &text) > right { break } x += chip(ui, pos2(x, r.top() + 9.0), &text, kind, tip) + 5.0 }
         dot(&p, pos2(left + 4.0, r.top() + 39.0), color, false, 0.0);
         text_in(&p, Rect::from_min_max(pos2(left + 14.0, r.top() + 29.0), pos2(right, r.top() + 48.0)), &doing, outfit(12.0, 450), c.dim);
@@ -174,7 +180,7 @@ impl App {
     fn window_menu(&mut self, w: Window) {
         let account = self.account(&w.account);
         let others: Vec<String> = self.targets().iter().filter(|a| a.id != w.account).map(|a| a.id.clone()).collect();
-        let mut o = vec![Opt::title(account.as_ref().map_or("Other account".into(), |a| self.name(a)))];
+        let mut o = vec![Opt::title(account.as_ref().map_or("Other account".into(), |a| own(&self.name(a))))];
         if matches!(w.state.as_str(), "playing" | "joining" | "lost") {
             if !others.is_empty() { let id = w.id; let n = others.len(); o.push(Opt::new(if n > 1 { format!("Send {n} accounts here") } else { format!("Send {} here", self.account(&others[0]).map(|a| self.name(&a)).unwrap_or_default()) }, "users").run(move |app| app.call("instances.join", json!({"window": id, "ids": others}), |app, v| app.report_launch(&v)))) }
             if !w.job.is_empty() { let job = w.job.clone(); o.push(Opt::new("Copy Job ID", "copy").run(move |app| { app.ctx.copy_text(job.clone()); app.ok("Copied") })) }
@@ -184,31 +190,47 @@ impl App {
         self.point_menu(o)
     }
 
-    fn afk_tab(&mut self, col: &mut Col) {
+    pub fn afk_tab(&mut self, col: &mut Col) {
         let presses = self.setting("AntiAfk", "Way") != "rejoin";
         panel(self, col, "a1", |app, col| {
-            app.toggle_row(col, "AntiAfk", "Enabled", "Anti-AFK", "Roblox kicks after 20 minutes without a key");
-            app.pick_row(col, "AntiAfk", "Way", "How", &[("press", "Press a key", "clock"), ("rejoin", "Let it kick, then rejoin", "refresh")])
+            app.toggle_row(col, "AntiAfk", "Enabled", "Anti-AFK", "");
+            app.pick_row(col, "AntiAfk", "Way", "Method", &[("press", "Press a key", "clock"), ("rejoin", "Rejoin after kick", "refresh")])
         });
         if presses {
             panel(self, col, "a2", |app, col| {
                 app.pick_row(col, "AntiAfk", "Key", "Key", &[("zoom", "Zoom", "search"), ("jump", "Jump", "up"), ("walk", "Walk", "move")]);
-                app.number_row(col, "AntiAfk", "Minutes", "Press after", 3.0, 18.0, 1.0, "min");
-                app.toggle_row(col, "AntiAfk", "NotFullScreen", "Wait while a full screen game is open", "");
-                let r = row(col, "Try it", "");
+                app.number_row(col, "AntiAfk", "Minutes", "Interval", 3.0, 18.0, 1.0, "min");
+                app.toggle_row(col, "AntiAfk", "Reset", "Reset character", "Every round: Esc, R, Enter");
+                app.toggle_row(col, "AntiAfk", "NotFullScreen", "Pause in full screen", "");
+                let r = row(col, "Test", "");
                 if row_buttons(col, r, "press now", vec![Btn::new("Press now", "play")]).is_some() { app.call_ok("afk.now", json!({}), "The keys are pressed when you stop typing") }
             })
-        } else if !self.on("Rejoin", "Enabled") { warn_box(col, "alert", "Rejoin is off, so kicked accounts stay offline.") }
+        }
         self.target_list(col, "afk", Who::Afk);
         let text = if self.control.afk_waits.is_empty() { if self.control.afk.is_empty() { String::new() } else { format!("Last press: {}", self.control.afk) } } else { self.control.afk_waits.clone() };
         note(col, &text)
     }
 
+    /// Everything for accounts nobody plays with right now, in one place.
+    pub fn away_tab(&mut self, col: &mut Col) {
+        self.afk_tab(col);
+        self.rejoin_tab(col);
+        panel(self, col, "w9", |app, col| {
+            app.toggle_row(col, "Performance", "MuteBackground", "Mute in background", "");
+            app.toggle_row(col, "Performance", "SavePower", "Efficiency mode in background", "");
+            app.toggle_row(col, "AccountControl", "MinimizeJoined", "Auto Minimize", "With efficiency mode");
+            app.toggle_row(col, "AccountControl", "AutoMinimize", "Keep minimized", "");
+            app.toggle_row(col, "AccountControl", "AutoGrid", "Auto Arrange", "");
+            app.opacity_row(col)
+        })
+    }
+    fn opacity_row(&mut self, col: &mut Col) { self.slider_row(col, "AccountControl", "Opacity", "Window opacity", 20.0, 100.0, 5.0, |v| format!("{v}%"), false) }
+
     fn rejoin_tab(&mut self, col: &mut Col) {
         panel(self, col, "r1", |app, col| {
-            app.toggle_row(col, "Rejoin", "Enabled", "Rejoin after a disconnect or kick", "Not when you leave yourself, or after a ban");
-            app.toggle_row(col, "Rejoin", "SameServer", "Same server first", "");
-            app.number_row(col, "Rejoin", "Wait", "Wait before joining", 2.0, 3600.0, 1.0, "sec");
+            app.toggle_row(col, "Rejoin", "Enabled", "Auto Rejoin", "");
+            app.toggle_row(col, "Rejoin", "SameServer", "Same server", "");
+            app.number_row(col, "Rejoin", "Wait", "Delay", 2.0, 3600.0, 1.0, "sec");
             app.number_row(col, "Rejoin", "Tries", "Tries", 1.0, 100.0, 1.0, "")
         });
         self.target_list(col, "rejoin", Who::Rejoin);
@@ -216,10 +238,12 @@ impl App {
         note(col, &text)
     }
 
-    fn power_tab(&mut self, col: &mut Col) {
+    pub fn power_tab(&mut self, col: &mut Col) {
         panel(self, col, "p1", |app, col| {
-            app.toggle_row(col, "Performance", "MuteBackground", "Mute windows you don't look at", "");
-            app.toggle_row(col, "Performance", "SavePower", "Efficiency mode for windows you don't look at", "")
+            app.toggle_row(col, "AccountControl", "MinimizeJoined", "Auto Minimize", "With efficiency mode");
+            app.toggle_row(col, "AccountControl", "AutoMinimize", "Keep minimized", "");
+            app.toggle_row(col, "Performance", "MuteBackground", "Mute in background", "");
+            app.toggle_row(col, "Performance", "SavePower", "Efficiency mode in background", "")
         });
         panel(self, col, "p2", |app, col| {
             let c = pal();
@@ -233,7 +257,7 @@ impl App {
             if app.accounts.len() > 8 { r.max.x -= 14.0 }
             let right = r.right();
             text_mid(col.ui.painter(), Rect::from_min_max(pos2(r.right() - limit - 12.0 - start, r.top()), pos2(r.right() - limit - 12.0, r.bottom())), "Start in background", outfit(12.0, 450), c.dim);
-            text_mid(col.ui.painter(), Rect::from_min_max(pos2(r.right() - limit, r.top()), r.max), "CPU limit, whole PC", outfit(12.0, 450), c.dim);
+            text_mid(col.ui.painter(), Rect::from_min_max(pos2(r.right() - limit, r.top()), r.max), "CPU limit", outfit(12.0, 450), c.dim);
             let all = app.accounts.clone();
             let r = col.next((all.len() as f32 * 44.0).clamp(44.0, 352.0));
             Col::scroll(col.ui, r, Id::new("limits"), Vec2::ZERO, 0.0, |col| for a in &all {
@@ -244,7 +268,7 @@ impl App {
                 p.hline(r.x_range(), r.top(), (1.0, rgba(0xffe6f30f)));
                 let face = app.face(a);
                 avatar(&p, at(r.left(), r.center().y - 14.0, 28.0, 28.0), face);
-                text_in(&p, Rect::from_min_max(pos2(r.left() + 38.0, r.top()), pos2(r.right() - limit - start - 20.0, r.bottom())), &app.name(a), outfit(14.0, 560), c.text);
+                text_in(&p, Rect::from_min_max(pos2(r.left() + 38.0, r.top()), pos2(r.right() - limit - start - 20.0, r.bottom())), &own(&app.name(a)), outfit(14.0, 560), c.text);
                 if toggle(col.ui, pos2(r.right() - limit - 12.0 - start / 2.0, r.center().y), Id::new(("start away", &a.id)), a.start_away) { app.window_value(a, "startAway", json!(!a.start_away)) }
                 let options = super::dialogs::limits(&a.limit);
                 let now = if a.limit.is_empty() { "0".to_owned() } else { a.limit.clone() };
@@ -258,7 +282,7 @@ impl App {
 
     fn discord_tab(&mut self, col: &mut Col) {
         panel(self, col, "d1", |app, col| {
-            let r = row(col, "Webhook link", "Discord: channel settings, Integrations");
+            let r = row(col, "Webhook", "Channel settings > Integrations");
             let saved = app.setting("Discord", "Webhook").to_owned();
             if let Some(link) = app.row_text(col, r, Id::new("webhook"), &saved, "Paste the link", true) {
                 app.call("discord.set", json!({"link": link}), move |app, v| {
@@ -267,18 +291,18 @@ impl App {
                     app.ok(if link.is_empty() { "Webhook removed" } else { "Webhook saved" })
                 })
             }
-            let r = row(col, "Test message", "");
+            let r = row(col, "Test", "");
             if row_buttons(col, r, "discord test", vec![Btn::new("Send", "play").off(saved.is_empty())]).is_some() { app.call_ok("discord.test", json!({}), "Sent") }
         });
         panels(self, col, |app, col| panel(app, col, "d2", |app, col| {
-            head(col, "bell", "Send a message when");
-            for (name, label) in [("Joined", "An account is in a game"), ("Lost", "It is disconnected or kicked"), ("Rejoined", "It is back in the game"), ("Failed", "It could not rejoin"), ("Opened", "Roblox opens"), ("Closed", "Roblox closes")] { app.toggle_row(col, "Discord", name, label, "") }
+            head(col, "bell", "Messages");
+            for (name, label) in [("Joined", "Joined"), ("Lost", "Disconnected"), ("Rejoined", "Rejoined"), ("Failed", "Rejoin failed"), ("Opened", "Roblox opened"), ("Closed", "Roblox closed")] { app.toggle_row(col, "Discord", name, label, "") }
         }), |app, col| panel(app, col, "d3", |app, col| {
-            head(col, "clock", "Regular messages");
-            app.toggle_row(col, "Discord", "Report", "What every account is doing", "");
-            app.toggle_row(col, "Discord", "Pictures", "Screenshots of the windows", "");
+            head(col, "clock", "Reports");
+            app.toggle_row(col, "Discord", "Report", "Status", "");
+            app.toggle_row(col, "Discord", "Pictures", "Screenshots", "");
             app.number_row(col, "Discord", "Minutes", "Every", 1.0, 10_080.0, 5.0, "min");
-            let r = row(col, "Both, right now", "");
+            let r = row(col, "Send now", "");
             let none = app.setting("Discord", "Webhook").is_empty();
             if row_buttons(col, r, "discord report", vec![Btn::new("Send", "play").off(none)]).is_some() { app.call_ok("discord.report", json!({}), "Sent") }
         }))
@@ -294,12 +318,14 @@ impl App {
     }
 
     fn picked(&self, who: Who) -> HashSet<String> {
-        match who { Who::Targets => self.sync_targets(), Who::Afk => self.accounts.iter().filter(|a| !a.no_afk).map(|a| a.id.clone()).collect(), Who::Rejoin => self.accounts.iter().filter(|a| !a.no_rejoin).map(|a| a.id.clone()).collect() }
+        match who { Who::Targets => self.sync_targets(), Who::Afk => self.accounts.iter().filter(|a| !a.no_afk).map(|a| a.id.clone()).collect(), Who::Rejoin => self.accounts.iter().filter(|a| a.rejoin).map(|a| a.id.clone()).collect() }
     }
     fn pick(&mut self, who: Who, ids: HashSet<String>) {
-        let name = match who { Who::Targets => return self.set_targets(ids), Who::Afk => "noAfk", Who::Rejoin => "noRejoin" };
+        let name = match who { Who::Targets => return self.set_targets(ids), Who::Afk => "noAfk", Who::Rejoin => "rejoin" };
+        let leaves = who == Who::Afk;
         let before = self.picked(who);
-        for (out, changed) in [(true, before.difference(&ids).cloned().collect::<Vec<_>>()), (false, ids.difference(&before).cloned().collect())] { if !changed.is_empty() { self.tell("accounts.window", json!({"ids": changed, "values": {name: out}})) } }
+        for (value, changed) in [(leaves, before.difference(&ids).cloned().collect::<Vec<_>>()), (!leaves, ids.difference(&before).cloned().collect())] { if !changed.is_empty() { self.tell("accounts.window", json!({"ids": changed, "values": {name: value}})) } }
+        if who == Who::Rejoin && !ids.is_empty() { self.put("Rejoin", "Enabled", true) }
     }
     fn sync_targets(&self) -> HashSet<String> { self.setting("AccountControl", "SyncTargets").split(',').filter(|x| !x.is_empty()).map(str::to_owned).collect() }
     fn set_targets(&mut self, ids: impl IntoIterator<Item = String>) { let mut ids: Vec<String> = ids.into_iter().collect(); ids.sort(); self.put("AccountControl", "SyncTargets", ids.join(",")) }
@@ -340,7 +366,7 @@ impl App {
                         border(p, r, 11.0, 1.0, mix(mix(c.edge, rgba(0xff9dc290), was), rgba(0xff95b9a0), t));
                         check_mark(p, at(r.left() + 10.0, r.center().y - 8.5, 17.0, 17.0), key, on);
                         avatar(p, at(r.left() + 35.0, r.center().y - 13.0, 26.0, 26.0), face);
-                        text_in(p, Rect::from_min_max(pos2(r.left() + 69.0, r.top()), pos2(r.right() - 9.0, r.bottom())), &name, outfit(13.5, 560), c.text);
+                        text_in(p, Rect::from_min_max(pos2(r.left() + 69.0, r.top()), pos2(r.right() - 9.0, r.bottom())), &own(&name), outfit(13.5, 560), c.text);
                     });
                     if resp.clicked() { sound::play("switch", if on { 0.88 } else { 1.12 }); let mut next = picked.clone(); if !next.remove(&a.id) { next.insert(a.id.clone()); } app.pick(who, next) }
                 }
@@ -351,14 +377,14 @@ impl App {
 
     fn sync_tab(&mut self, col: &mut Col) {
         panel(self, col, "c2", |app, col| {
-            let r = row(col, "Main account", "Everyone else joins its server");
+            let r = row(col, "Main account", "");
             let source = app.account(app.setting("AccountControl", "SyncSource"));
             let label = source.map_or("Pick an account".into(), |a| app.name(&a));
             app.dd(col.ui, at(r.right() - 260.0, r.center().y - 17.0, 260.0, 34.0), Id::new("sync source"), "user", &label, ROW, |app| {
                 let options = app.accounts.iter().map(|a| Opt::new(app.name(a), "user").note(if app.control.live.contains(&a.id) { "In a server now".into() } else if a.presence == 2 { if a.playing.is_empty() { "In game".into() } else { a.playing.clone() } } else { String::new() }).image(app.faces.get(&a.id).cloned().unwrap_or_default()).value(a.id.clone())).collect();
                 Menu { search: Some(true), ..Menu::new(options, app.setting("AccountControl", "SyncSource"), |app, o| app.put("AccountControl", "SyncSource", &o.value)) }
             });
-            app.toggle_row(col, "AccountControl", "PersistenceFollow", "Follow when it changes servers", "")
+            app.toggle_row(col, "AccountControl", "PersistenceFollow", "Follow server changes", "")
         });
         self.target_list(col, "sync", Who::Targets);
         let mut bar = Bar::new(col.next(38.0));
@@ -368,7 +394,7 @@ impl App {
 
     fn relaunch_tab(&mut self, col: &mut Col) {
         panel(self, col, "c3", |app, col| {
-            app.toggle_row(col, "AccountControl", "AutoRelaunch", "Start accounts again when they leave", "");
+            app.toggle_row(col, "AccountControl", "AutoRelaunch", "Auto Relaunch", "");
             let r = row(col, "Place ID", "");
             let saved = app.setting("AccountControl", "RelaunchPlaceId").to_owned();
             if let Some(typed) = app.row_text(col, r, Id::new("relaunch place"), &saved, "Place ID or link", false) {
@@ -377,8 +403,8 @@ impl App {
             }
             let r = row(col, "Job ID or private server", "");
             app.relaunch_box(col.ui, at(r.right() - 260.0, r.center().y - 17.0, 260.0, 34.0));
-            app.number_row(col, "AccountControl", "RelaunchWait", "Wait before starting again", 5.0, 3600.0, 5.0, "sec");
-            app.number_row(col, "AccountControl", "RelaunchDelay", "Wait between tries", 10.0, 3600.0, 5.0, "sec")
+            app.number_row(col, "AccountControl", "RelaunchWait", "Delay", 5.0, 3600.0, 5.0, "sec");
+            app.number_row(col, "AccountControl", "RelaunchDelay", "Retry delay", 10.0, 3600.0, 5.0, "sec")
         });
         self.target_list(col, "relaunch", Who::Targets);
         let r = col.next(24.0);
@@ -387,29 +413,29 @@ impl App {
 
     fn watcher_tab(&mut self, col: &mut Col) {
         panel(self, col, "w1", |app, col| {
-            app.toggle_row(col, "Watcher", "Enabled", "Watch Roblox windows", "");
-            app.toggle_row(col, "Watcher", "IgnoreExistingProcesses", "Leave windows alone that were already open", "");
-            app.toggle_row(col, "Watcher", "SaveWindowPositions", "Remember window positions", "")
+            app.toggle_row(col, "Watcher", "Enabled", "Watcher", "");
+            app.toggle_row(col, "Watcher", "IgnoreExistingProcesses", "Ignore open windows", "");
+            app.toggle_row(col, "Watcher", "SaveWindowPositions", "Save positions", "")
         });
         panels(self, col, |app, col| panel(app, col, "w2", |app, col| {
             head(col, "x", "Close a window when");
-            app.toggle_row(col, "Watcher", "ExitOnBeta", "It is back in the home menu", "");
+            app.toggle_row(col, "Watcher", "ExitOnBeta", "Home menu", "");
             app.toggle_row(col, "Watcher", "VerifyDataModel", "Ignore teleports", "");
-            app.toggle_row(col, "Watcher", "ExitIfNoConnection", "It is not connected", "");
+            app.toggle_row(col, "Watcher", "ExitIfNoConnection", "No connection", "");
             app.number_row(col, "Watcher", "NoConnectionTimeout", "After", 1.0, 100_000.0, 5.0, "sec")
         }), |app, col| panel(app, col, "w3", |app, col| {
             head(col, "x", "Or when");
-            app.toggle_row(col, "Watcher", "CloseRbxMemory", "It uses too little memory", "");
+            app.toggle_row(col, "Watcher", "CloseRbxMemory", "Low memory", "");
             app.number_row(col, "Watcher", "MemoryLowValue", "Less than", 1.0, 100_000.0, 50.0, "MB");
-            app.toggle_row(col, "Watcher", "CloseRbxWindowTitle", "Its title is different", "");
+            app.toggle_row(col, "Watcher", "CloseRbxWindowTitle", "Other title", "");
             app.text_row(col, "Watcher", "ExpectedWindowTitle", "Expected title", "", false)
         }));
         panel(self, col, "w4", |app, col| {
-            app.number_row(col, "Watcher", "ScanInterval", "Check windows every", 1.0, 3600.0, 1.0, "sec");
-            app.number_row(col, "Watcher", "ReadInterval", "Read logs every", 50.0, 60_000.0, 50.0, "ms");
+            app.number_row(col, "Watcher", "ScanInterval", "Check windows", 1.0, 3600.0, 1.0, "sec");
+            app.number_row(col, "Watcher", "ReadInterval", "Read logs", 50.0, 60_000.0, 50.0, "ms");
             let r = row(col, "Roblox logs", "");
             if row_buttons(col, r, "logs", vec![Btn::new("Open", "folder")]).is_some() { app.call("watcher.logs", json!({}), |app, v| if let Some(n) = v.as_u64().filter(|n| *n > 0) { app.ok(format!("{} opened", plural(n as usize, "log"))) }) }
-            let r = row(col, "Handle by Sysinternals", "Finds logs that can't be matched by time");
+            let r = row(col, "Handle by Sysinternals", "");
             if row_buttons(col, r, "handle", vec![Btn::new("Terms", "note")]).is_some() { app.call("watcher.handle", json!({"open": true}), |app, v| if v.as_bool().unwrap_or(false) { app.ok("Its terms are accepted") }) }
         })
     }

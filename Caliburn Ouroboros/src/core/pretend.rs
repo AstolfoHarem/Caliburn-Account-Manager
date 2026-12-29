@@ -21,6 +21,9 @@ pub struct Person {
     pub cookie: String,
     pub password: String,
     pub pin: Option<String>,
+    pub friends: Vec<i64>,
+    /// Who asked to be a friend.
+    pub wanted: Vec<i64>,
     pub privacy: String,
     pub display: Option<String>,
     pub robux: i64,
@@ -159,6 +162,11 @@ fn answer(url: &str, query: &str, body: &str, me: Option<usize>) -> Option<Answe
         return Some(reply(json!({ "data": found })));
     }
 
+    if is("POST users.roblox.com/v1/users") {
+        let found: Vec<_> = sent["userIds"].items().iter().filter_map(Json::whole).map(|id| { let name = people.iter().find(|person| person.id == id).map_or_else(|| format!("User{id}"), |person| person.name.clone()); json!({ "id": id, "name": name, "displayName": format!("{name} D") }) }).collect();
+        return Some(reply(json!({ "data": found })));
+    }
+
     if let Some(id) = asked.is(r"GET users.roblox.com/v1/users/(\d+)") { return Some(reply(json!({ "id": id, "created": (chrono::Utc::now() - chrono::Duration::days(100)).to_rfc3339() }))) }
 
     if is("POST presence.roblox.com/v1/presence/users") {
@@ -260,6 +268,28 @@ fn answer(url: &str, query: &str, body: &str, me: Option<usize>) -> Option<Answe
     if is("POST apis.roblox.com/user-settings-api/v1/user-settings") { me.privacy = sent.as_object()?.values().next()?.words(); return Some(reply(json!({}))) }
     if is("POST apis.roblox.com/auth-token-service/v1/login/enterCode") { return Some(if sent["code"] == "ABC123" { reply(json!({ "deviceInfo": "Pretend PC", "location": "Nowhere" })) } else { error(400, "This code is not valid") }) }
     if is("POST apis.roblox.com/auth-token-service/v1/login/validateCode") { return Some(reply(json!({}))) }
+
+    if is(r"GET friends.roblox.com/v1/users/(\d+)/friends") { return Some(reply(json!({ "data": me.friends.iter().map(|id| json!({ "id": id, "name": "", "displayName": "" })).collect::<Vec<_>>() }))) }
+    if is("GET friends.roblox.com/v1/user/friend-requests/count") { return Some(reply(json!({ "count": me.wanted.len() }))) }
+    if is("GET friends.roblox.com/v1/my/friends/requests") { return Some(reply(json!({ "nextPageCursor": null, "data": me.wanted.iter().map(|id| json!({ "id": id, "name": "", "displayName": "", "friendRequest": { "sentAt": "2026-12-20T10:00:00.123Z" } })).collect::<Vec<_>>() }))) }
+    if let Some(user) = asked.is(r"POST friends.roblox.com/v1/users/(\d+)/accept-friend-request") {
+        if !me.wanted.contains(&user) { return Some(error(400, "The friend request does not exist")) }
+        me.wanted.retain(|id| *id != user);
+        me.friends.push(user);
+        return Some(reply(json!({})));
+    }
+    if let Some(user) = asked.is(r"POST friends.roblox.com/v1/users/(\d+)/decline-friend-request") { me.wanted.retain(|id| *id != user); return Some(reply(json!({}))) }
+    if is("POST friends.roblox.com/v1/user/friend-requests/decline-all") { me.wanted.clear(); return Some(reply(json!({}))) }
+    if let Some(user) = asked.is(r"POST friends.roblox.com/v1/users/(\d+)/unfriend") { me.friends.retain(|id| *id != user); return Some(reply(json!({}))) }
+
+    // Everyone owns item 1, and one with the own number. The second page has the rest.
+    if is(r"GET inventory.roblox.com/v2/users/(\d+)/inventory") {
+        let first = query_of("cursor").is_empty();
+        let item = |id: i64| json!({ "assetId": id, "name": format!("Item {id}"), "assetType": "Hat" });
+        return Some(reply(if first { json!({ "data": [item(1), item(me.id)], "nextPageCursor": "more" }) } else { json!({ "data": [item(2)], "nextPageCursor": null }) }));
+    }
+    if is(r"GET inventory.roblox.com/v1/users/(\d+)/assets/collectibles") { return Some(reply(json!({ "nextPageCursor": null, "data": [{ "assetId": 50, "name": "Crown", "recentAveragePrice": 900, "serialNumber": 7 }, { "assetId": 50, "name": "Crown", "recentAveragePrice": 900, "serialNumber": 8 }] }))) }
+    if is(r"GET apis.roblox.com/game-passes/v1/users/(\d+)/game-passes") { return Some(reply(json!({ "gamePasses": [{ "gamePassId": 77, "iconAssetId": 78, "name": "VIP", "price": 100 }] }))) }
 
     if let Some(user) = asked.is(r"POST friends.roblox.com/v1/users/(\d+)/request-friendship") { return Some(if user == me.id { error(400, "You can't add yourself") } else { reply(json!({ "success": true })) }) }
     if is("GET apis.roblox.com/user-blocking-api/v1/users/get-blocked-users") { return Some(reply(json!({ "data": { "blockedUserIds": me.blocked, "cursor": null } }))) }

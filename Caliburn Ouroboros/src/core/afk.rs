@@ -5,13 +5,13 @@ use super::account::Account;
 use super::players::{self, Player};
 use super::tools::{lock, pause};
 use crate::cover::covered;
-use super::{live, local, log, settings, ui};
+use super::{live, local, log, settings, stage, ui};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{COLORREF, HWND, POINT};
+use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::System::StationsAndDesktops::{CloseDesktop, DESKTOP_ACCESS_FLAGS, DESKTOP_CONTROL_FLAGS, OpenInputDesktop};
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
@@ -168,8 +168,14 @@ fn key(code: VIRTUAL_KEY, up: bool) -> INPUT {
     INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: code, wScan: scan, dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) }, ..Default::default() } } }
 }
 
-/// The keys of one round. One is enough; the other direction comes the next time, so nothing changes for long.
-fn keys() -> Vec<VIRTUAL_KEY> {
+/// The keys of one round, each with the time to wait after it. One is enough; the other direction comes the next time, so nothing changes for long.
+fn keys() -> Vec<(VIRTUAL_KEY, u64)> {
+    let mut keys: Vec<_> = moving().into_iter().map(|key| (key, 15)).collect();
+    // The menu of Roblox needs a moment to open and to ask.
+    if on("Reset") { keys.extend([(VK_ESCAPE, 350), (VK_R, 250), (VK_RETURN, 60)]) }
+    keys
+}
+fn moving() -> Vec<VIRTUAL_KEY> {
     let odd = ROUND.fetch_add(1, Ordering::Relaxed) % 2 == 1;
     let pair = match settings::get("AntiAfk", "Key").as_str() { "jump" => return vec![VK_SPACE], "walk" => [VK_W, VK_S], _ => [VK_O, VK_I] };
     if on("Slow") { pair.to_vec() } else { vec![pair[odd as usize]] }
@@ -207,7 +213,7 @@ fn round(players: &[Arc<Player>]) -> Vec<u32> {
         // The person is back. The others get their turn a little later.
         if quiet().1 != start { break }
         let Some(window) = player.window() else { continue };
-        if visit(window, before, super::stage::is_away(player), &keys) { done.push(player.id) }
+        if visit(window, before, stage::is_away(player), &keys) { done.push(player.id) }
     }
 
     if !before.is_invalid() && players::focused() != before && unsafe { IsWindow(Some(before)) }.as_bool() { focus(before); }
@@ -217,48 +223,42 @@ fn round(players: &[Arc<Player>]) -> Vec<u32> {
 }
 
 /// Gives one window the focus, presses the keys and puts it back exactly as it was.
-fn visit(window: HWND, before: HWND, away: bool, keys: &[VIRTUAL_KEY]) -> bool {
+fn visit(window: HWND, before: HWND, away: bool, keys: &[(VIRTUAL_KEY, u64)]) -> bool {
     let (settle, hold) = if on("Slow") { (150, 80) } else { (40, 35) };
 
     unsafe {
         let own = window == before;
         let minimized = IsIconic(window).as_bool();
         let above = GetWindow(window, GW_HWNDPREV).ok().filter(|above| !above.is_invalid());
-        let style = GetWindowLongW(window, GWL_EXSTYLE);
+        let glass = stage::see_through(window);
 
         // One that can't be seen now must not show up for that moment: it is made see-through.
         // One that is partly seen stays behind the window in use, which is kept on top meanwhile.
-        let hide = !own && !away && style as u32 & WS_EX_LAYERED.0 == 0 && (minimized || covered(window));
+        let hide = !own && !away && (glass.is_some() || GetWindowLongW(window, GWL_EXSTYLE) as u32 & WS_EX_LAYERED.0 == 0) && (minimized || covered(window));
         let raise = !own && !away && !hide && !before.is_invalid() && GetWindowLongW(before, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 == 0;
         const STILL: SET_WINDOW_POS_FLAGS = SET_WINDOW_POS_FLAGS(SWP_NOACTIVATE.0 | SWP_NOMOVE.0 | SWP_NOSIZE.0 | SWP_NOOWNERZORDER.0 | SWP_ASYNCWINDOWPOS.0);
 
-        if hide {
-            SetWindowLongW(window, GWL_EXSTYLE, style | WS_EX_LAYERED.0 as i32);
-            let _ = SetLayeredWindowAttributes(window, COLORREF(0), 0, LWA_ALPHA);
-        }
+        if hide { stage::show_through(window, 0) }
         if raise { let _ = SetWindowPos(before, Some(HWND_TOPMOST), 0, 0, 0, 0, STILL); }
         if minimized { let _ = ShowWindow(window, SW_SHOWNOACTIVATE); }
 
         let mut good = focus(window);
         if good {
             pause(settle);
-            for code in keys {
+            for (code, rest) in keys {
                 // Never into another window.
                 if players::focused() != window { good = false; break }
                 send(&[key(*code, false)]);
                 pause(hold);
                 send(&[key(*code, true)]);
-                pause(15);
+                pause(*rest);
             }
         }
 
         // Back behind the window it was behind
         if minimized { let _ = ShowWindow(window, SW_SHOWMINNOACTIVE); } else if !own { let _ = SetWindowPos(window, Some(above.unwrap_or(HWND_TOP)), 0, 0, 0, 0, STILL); }
         if raise { let _ = SetWindowPos(before, Some(HWND_NOTOPMOST), 0, 0, 0, 0, STILL); }
-        if hide {
-            let _ = SetLayeredWindowAttributes(window, COLORREF(0), 255, LWA_ALPHA);
-            SetWindowLongW(window, GWL_EXSTYLE, style);
-        }
+        if hide { stage::show_through(window, glass.unwrap_or(255)) }
         good
     }
 }
@@ -266,13 +266,7 @@ fn visit(window: HWND, before: HWND, away: bool, keys: &[VIRTUAL_KEY]) -> bool {
 /// Shows a window again that was left see-through because the app was ended in that tenth of a second.
 pub fn repair(player: &Player) {
     let Some(window) = player.window() else { return };
-    unsafe {
-        let style = GetWindowLongW(window, GWL_EXSTYLE);
-        let (mut alpha, mut flags) = (255, LAYERED_WINDOW_ATTRIBUTES_FLAGS(0));
-        if pressing() || style as u32 & WS_EX_LAYERED.0 == 0 || GetLayeredWindowAttributes(window, None, Some(&mut alpha), Some(&mut flags)).is_err() || alpha != 0 || flags != LWA_ALPHA { return }
-        let _ = SetLayeredWindowAttributes(window, COLORREF(0), 255, LWA_ALPHA);
-        SetWindowLongW(window, GWL_EXSTYLE, style & !(WS_EX_LAYERED.0 as i32));
-    }
+    if !pressing() && stage::see_through(window) == Some(0) { stage::show_through(window, 255) }
 }
 
 pub fn view() -> Value { json!({ "waits": lock(&STATE).as_ref().map(|state| state.told.clone()) }) }

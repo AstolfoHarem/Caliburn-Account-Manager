@@ -1,0 +1,1142 @@
+The download is not the expected file	Unduhan ini bukan file yang diharapkan
+The CefSharp files are incomplete	File CefSharp tidak lengkap
+CefSharp is in use. Restart the app and try again	CefSharp sedang digunakan. Mulai ulang aplikasi lalu coba lagi
+Chromium is in use. Close its windows and try again	Chromium sedang digunakan. Tutup jendelanya lalu coba lagi
+Firefox opened no tab	Firefox tidak membuka tab
+Downloaded	Diunduh
+Built-in	Bawaan
+Nothing to download	Tidak ada yang perlu diunduh
+Installed	Terinstal
+This browser is no longer installed	Browser ini sudah tidak terinstal
+Only downloaded browsers can be installed again	Hanya browser yang diunduh yang bisa diinstal ulang
+None of the proxies worked	Tidak ada proxy yang berfungsi
+The Microsoft Edge WebView2 Runtime is missing. Install it or pick another browser	Microsoft Edge WebView2 Runtime tidak ada. Instal dulu atau pilih browser lain
+Default	Default
+Valid	Valid
+A PIN has 4 digits	PIN terdiri dari 4 angka
+Roblox did not accept this PIN	Roblox tidak menerima PIN ini
+Enter the current and the new password	Masukkan password saat ini dan password baru
+Password changed. Log in again with the new one	Password diubah. Login ulang dengan yang baru
+Enter the password and the new email	Masukkan password dan email baru
+Enter a display name	Masukkan nama tampilan
+Roblox no longer offers this setting	Roblox sudah tidak menyediakan pengaturan ini
+An answer is missing	Ada jawaban yang kosong
+Enter a username	Masukkan username
+Pick the accounts that should join	Pilih akun yang akan gabung
+Turn on Multi Roblox in Settings first	Aktifkan Multi Roblox di Pengaturan dulu
+Pick an account to follow	Pilih akun untuk diikuti
+No accounts are picked to follow	Tidak ada akun yang dipilih untuk mengikuti
+Enter a Place ID to relaunch into	Masukkan Place ID untuk buka ulang
+Pick the accounts to relaunch	Pilih akun yang akan dibuka ulang
+Everyone is in a game	Semua sudah dalam game
+Roblox does not answer	Roblox tidak merespons
+Pick an account first	Pilih akun dulu
+The saved accounts could not be read	Akun tersimpan tidak bisa dibaca
+AccountData.json is in use by another program. Try again in a moment	AccountData.json sedang digunakan program lain. Tunggu sebentar lalu coba lagi
+The accounts are already open	Akun sudah terbuka
+Wrong password	Password salah
+This is not a list of accounts	Ini bukan daftar akun
+The accounts could not be saved. Check that the folder is not read-only	Akun tidak bisa disimpan. Pastikan foldernya tidak baca-saja
+The password needs 4 or more characters	Password minimal 4 karakter
+Open the accounts first	Buka akunnya dulu
+There is no backup	Tidak ada cadangan
+There is no AccountData.json in that folder	Tidak ada AccountData.json di folder itu
+These accounts are already open	Akun ini sudah terbuka
+Unlock the accounts first	Buka kunci akun dulu
+These accounts were saved by another Windows user or PC, so they can't be opened here	Akun ini disimpan oleh pengguna Windows atau PC lain, jadi tidak bisa dibuka di sini
+There is no Roblox cookie in this text	Tidak ada cookie Roblox di teks ini
+There is nothing to undo	Tidak ada yang bisa diurungkan
+Enter a limit from 1 to 100	Masukkan batas dari 1 sampai 100
+Enter a name	Masukkan nama
+This is too long. The limit is 60 characters	Ini terlalu panjang. Batasnya 60 karakter
+This group already exists	Grup ini sudah ada
+This is too long. The limit is 24 characters	Ini terlalu panjang. Batasnya 24 karakter
+This is not a color	Ini bukan warna
+This tag already exists	Tag ini sudah ada
+This tag does not exist anymore	Tag ini sudah tidak ada
+Slow	Lambat
+Waits until the PC is unlocked	Menunggu sampai kunci PC dibuka
+Waits for the full screen game	Menunggu game layar penuh
+Waits until you stop typing	Menunggu sampai kamu berhenti mengetik
+Reset	Reset
+Pick an outfit	Pilih outfit
+This is not avatar JSON	Ini bukan JSON avatar
+This item does not exist	Item ini tidak ada
+This item can't be bought here. Open its page instead	Item ini tidak bisa dibeli di sini. Buka halamannya saja
+Buy item	Beli item
+Cancel	Batal
+Roblox did not sell this item	Roblox tidak menjual item ini
+Saving	Menyimpan
+This backup is damaged	Cadangan ini rusak
+Save backup	Simpan cadangan
+The backup could not be opened	Cadangan tidak bisa dibuka
+This is not a Caliburn backup	Ini bukan cadangan Caliburn
+Wrong password, or the file is damaged	Password salah atau file rusak
+Something went wrong. Details are in log.txt	Terjadi kesalahan. Detailnya ada di log.txt
+Unknown setting	Pengaturan tidak dikenal
+The log is empty	Log kosong
+Pick a ClientAppSettings.json	Pilih ClientAppSettings.json
+All files	Semua file
+Pick a backup	Pilih cadangan
+Pick a RAMTheme.ini	Pilih RAMTheme.ini
+Unknown link	Link tidak dikenal
+This page does not exist	Halaman ini tidak ada
+Pick AccountData.json of the other account manager	Pilih AccountData.json dari manajer akun lain
+Turn on developer mode first	Aktifkan mode pengembang dulu
+No password is saved for this account	Tidak ada password tersimpan untuk akun ini
+Nothing to copy	Tidak ada yang bisa disalin
+Enter a group link or its ID	Masukkan link grup atau ID-nya
+Enter one login per line, as User:Password	Masukkan satu login per baris, sebagai User:Password
+Roblox is not running	Roblox tidak berjalan
+Unknown request	Permintaan tidak dikenal
+This window is closed already	Jendela ini sudah ditutup
+Turn on Anti-AFK with key presses first	Aktifkan Anti-AFK dengan tekan tombol dulu
+Enter a Place ID	Masukkan Place ID
+Recent game	Game terakhir
+Enter a Place ID or a game link	Masukkan Place ID atau link game
+Roblox does not know this game	Roblox tidak mengenal game ini
+Enter a Universe ID	Masukkan Universe ID
+This picture could not be read	Gambar ini tidak bisa dibaca
+A request stopped	Sebuah permintaan berhenti
+Something went wrong	Terjadi kesalahan
+The code has 6 letters or digits	Kode terdiri dari 6 huruf atau angka
+This file is not valid JSON	File ini bukan JSON yang valid
+The data could not be locked	Data tidak bisa dikunci
+Share links need a signed in account	Link berbagi perlu akun yang sudah login
+This is not a Job ID or a private server link	Ini bukan Job ID atau link server privat
+Expired	Kedaluwarsa
+This private server is inactive	Server privat ini tidak aktif
+Invalid	Tidak valid
+This private server link is invalid	Link server privat ini tidak valid
+This share link has expired or is not for a game	Link berbagi ini kedaluwarsa atau bukan untuk game
+Update	Perbarui
+Multi Roblox is not on	Multi Roblox nonaktif
+Roblox is already open	Roblox sudah terbuka
+Multi Roblox turns on when this Roblox is closed. Close it now?	Multi Roblox aktif setelah Roblox ini ditutup. Tutup sekarang?
+Close Roblox	Tutup Roblox
+Later	Nanti
+Enter a game name	Masukkan nama game
+The game storage could not be saved	Penyimpanan game tidak bisa disimpan
+A picture can be up to 5 MB	Ukuran gambar maksimal 5 MB
+Use a PNG, JPG, WEBP or GIF picture	Gunakan gambar PNG, JPG, WEBP, atau GIF
+No connection to Roblox	Tidak ada koneksi ke Roblox
+Roblox is limiting requests. Try again in a minute	Roblox membatasi permintaan. Tunggu sebentar lalu coba lagi
+This address can't be used	Alamat ini tidak bisa digunakan
+Accept	Terima
+Cookies are only sent to roblox.com	Cookie hanya dikirim ke roblox.com
+Roblox took too long to answer	Roblox terlalu lama merespons
+the request failed	permintaan gagal
+The server took too long to answer	Server terlalu lama merespons
+No connection	Tidak ada koneksi
+The server answered 404	Server merespons 404
+The download failed	Unduhan gagal
+The download stopped early	Unduhan berhenti sebelum selesai
+Pick what to compare	Pilih yang akan dibandingkan
+Roblox was not found. Install it first	Roblox tidak ditemukan. Instal dulu
+Roblox could not be started. Try installing it again	Roblox tidak bisa dibuka. Coba instal ulang
+Window position	Posisi jendela
+Private servers	Server privat
+Change	Ubah
+Not in a game	Tidak dalam game
+Roblox crashed	Roblox crash
+The account joined from another device	Akun ini gabung dari perangkat lain
+The server stopped answering	Server berhenti merespons
+Kicked by the game	Di-kick oleh game
+Down for maintenance	Sedang pemeliharaan
+Lost the connection	Koneksi terputus
+Kicked for being idle	Di-kick karena AFK
+Roblox needs an update	Roblox perlu diperbarui
+This connection is blocked	Koneksi ini diblokir
+Left the game	Keluar dari game
+Removed from the private server	Dikeluarkan dari server privat
+The game was taken down	Game ini sudah ditutup
+The server shut down	Server dimatikan
+The server ran out of memory	Server kehabisan memori
+different device	perangkat berbeda
+another device	perangkat lain
+internet connection	koneksi internet
+timed out	waktu habis
+user left	pengguna keluar
+Roblox was started	Roblox dibuka
+Game name	Nama game
+a game	sebuah game
+Roblox was closed	Roblox ditutup
+An account	Sebuah akun
+Rejoin stopped	Gabung ulang dihentikan
+The game did not load	Game tidak termuat
+It needs a new login	Perlu login ulang
+joins again	gabung ulang
+Game names	Nama game
+This window is not in a game	Jendela ini tidak dalam game
+No account	Tidak ada akun
+Disconnected	Terputus
+In the menu	Di menu
+Open	Buka
+It turns on when Roblox is closed	Aktif setelah Roblox ditutup
+Another program is blocking it	Diblokir program lain
+Multi Roblox is on	Multi Roblox aktif
+Multi Roblox is off	Multi Roblox nonaktif
+This picture is gone	Gambar ini sudah tidak ada
+Pictures only come from Roblox	Gambar hanya bisa berasal dari Roblox
+This picture can't be shown	Gambar ini tidak bisa ditampilkan
+This game is already a favorite	Game ini sudah ada di favorit
+Private server check	Cek server privat
+This favorite is gone	Favorit ini sudah tidak ada
+Private servers can only be checked with a signed in account	Server privat hanya bisa dicek dengan akun yang sudah login
+Roblox did not say whether the link works	Roblox tidak memberi tahu apakah link ini berfungsi
+Private	Privat
+The picture of this user could not be loaded	Gambar pengguna ini tidak bisa dimuat
+Regions need a signed in account	Wilayah perlu akun yang sudah login
+Loading	Memuat
+Failed	Gagal
+Server full	Server penuh
+Server closed	Server ditutup
+No access	Tidak ada akses
+Lookup failed	Pencarian gagal
+Joined	Sudah gabung
+Rejoined	Sudah gabung ulang
+Closed	Ditutup
+The installer is damaged. Download it again	Penginstal rusak. Unduh lagi
+The installer holds a path that leads outside	Penginstal berisi path yang mengarah ke luar
+Enter a whole path, like C:\Games	Masukkan path lengkap, seperti C:\Games
+Windows empties this folder from time to time. Pick another one	Windows sesekali mengosongkan folder ini. Pilih yang lain
+This is a file. Pick a folder	Ini file. Pilih folder
+Windows does not allow writing to this folder. Pick another one	Windows tidak mengizinkan menulis ke folder ini. Pilih yang lain
+The app was not found in this folder	Aplikasi tidak ditemukan di folder ini
+The thread stopped	Thread berhenti
+The clipboard is in use	Clipboard sedang digunakan
+There is nothing to copy	Tidak ada yang bisa disalin
+The clipboard has no room	Clipboard penuh
+There is no Roblox window to arrange	Tidak ada jendela Roblox untuk disusun
+This screen could not be read	Layar ini tidak bisa dibaca
+Yes	Ya
+No	Tidak
+It stopped without a reason	Berhenti tanpa alasan
+This update is not signed by the maker of the app, so it was not installed	Pembaruan ini tidak ditandatangani pembuat aplikasi, jadi tidak diinstal
+GitHub could not be reached	GitHub tidak bisa dihubungi
+This is already the latest version	Ini sudah versi terbaru
+The update has an unexpected address	Alamat pembaruan tidak sesuai
+The download is damaged. Try again	Unduhan rusak. Coba lagi
+The update does not contain the app	Pembaruan tidak berisi aplikasinya
+The update holds a path that leads outside	Pembaruan berisi path yang mengarah ke luar
+The folder to update was not found	Folder yang akan diperbarui tidak ditemukan
+Roblox has no logs yet	Roblox belum punya log
+back in the home menu	kembali di menu utama
+Your order	Urutanmu
+Running first	Yang berjalan dulu
+Favorites first	Favorit dulu
+Expired first	Kedaluwarsa dulu
+Last used	Terakhir digunakan
+Queued	Antre
+Starting	Memulai
+Running	Berjalan
+Idle	Siaga
+Check all logins	Cek semua login
+Refresh online status	Segarkan status online
+Online status refreshed	Status online disegarkan
+Sort list by name	Urutkan daftar menurut nama
+Sort by name	Urutkan menurut nama
+Your own order will be replaced.	Urutanmu sendiri akan diganti.
+Select all	Pilih semua
+Clear saved games	Hapus game tersimpan
+Import from another manager	Impor dari manajer lain
+Undo remove	Urungkan hapus
+The login works	Login berfungsi
+All logins work	Semua login berfungsi
+Roblox closed	Roblox ditutup
+Close all Roblox	Tutup semua Roblox
+Close all	Tutup semua
+Close	Tutup
+Minimize	Minimalkan
+Small window	Jendela kecil
+Settings	Pengaturan
+Sakura theme	Tema Sakura
+Midnight theme	Tema Midnight
+All groups	Semua grup
+Manage groups	Kelola grup
+Manage tags	Kelola tag
+Add account	Tambah akun
+Account control	Kontrol akun
+Servers	Server
+Search names, descriptions, games…	Cari nama, deskripsi, game…
+Clear	Bersihkan
+Saved on this PC	Tersimpan di PC ini
+Accounts	Akun
+More	Lainnya
+Show usernames	Tampilkan username
+Hide usernames	Sembunyikan username
+Favorites only	Hanya favorit
+Search all slots	Cari di semua slot
+Account	Akun
+Status	Status
+Hide group headings	Sembunyikan judul grup
+Show group headings	Tampilkan judul grup
+This group is empty	Grup ini kosong
+No accounts found	Akun tidak ditemukan
+Show all groups	Tampilkan semua grup
+Clear search	Bersihkan pencarian
+No accounts yet	Belum ada akun
+Online	Online
+In game	Dalam game
+In Studio	Di Studio
+Not used for more than 20 days	Tidak digunakan lebih dari 20 hari
+Login not checked yet	Login belum dicek
+Log in again to use this account	Login ulang untuk menggunakan akun ini
+Stop	Hentikan
+Move to	Pindah ke
+Actions	Aksi
+Clear selection	Batalkan pilihan
+Edit	Edit
+Never used	Belum pernah digunakan
+Just now	Baru saja
+Anti-AFK	Anti-AFK
+Auto Rejoin	Gabung ulang otomatis
+Server sync	Sinkron server
+In a game	Dalam game
+Rejoining	Gabung ulang
+Home menu	Menu utama
+just joined	baru gabung
+Minimize all	Minimalkan semua
+Grid	Grid
+Put all windows next to each other	Jajarkan semua jendela
+No window to arrange	Tidak ada jendela untuk disusun
+Open windows	Jendela terbuka
+Auto Arrange	Susun otomatis
+Name in title	Nama di judul
+Keep minimized	Tetap diminimalkan
+Close over limit	Tutup jika lewat batas
+Window limit	Batas jendela
+0 = off	0 = nonaktif
+Open on start	Buka saat mulai
+Bring back	Munculkan lagi
+Move to the background	Pindah ke latar belakang
+Show	Tampilkan
+Other account	Akun lain
+Background	Latar belakang
+Off the screen, but still running	Di luar layar, tapi tetap berjalan
+Minimized	Diminimalkan
+In a private server	Di server privat
+CPU limit	Batas CPU
+Copy Job ID	Salin Job ID
+Copied	Disalin
+Window settings	Pengaturan jendela
+This window belongs to no account in the list	Jendela ini bukan milik akun di daftar
+Method	Metode
+Press a key	Tekan tombol
+Rejoin after kick	Gabung ulang setelah di-kick
+Zoom	Zoom
+Jump	Lompat
+Walk	Jalan
+Interval	Interval
+Reset character	Reset karakter
+Every round: Esc, R, Enter	Setiap putaran: Esc, R, Enter
+Pause in full screen	Tunda saat layar penuh
+Test	Tes
+Press now	Tekan sekarang
+The keys are pressed when you stop typing	Tombol ditekan setelah kamu berhenti mengetik
+Mute in background	Bisukan di latar belakang
+Efficiency mode in background	Mode efisiensi di latar belakang
+Auto Minimize	Minimalkan otomatis
+With efficiency mode	Dengan mode efisiensi
+Window opacity	Opasitas jendela
+Same server	Server yang sama
+Delay	Jeda
+Set for selected	Terapkan ke yang dipilih
+Start in background	Mulai di latar belakang
+Channel settings > Integrations	Pengaturan channel > Integrasi
+Paste the link	Tempel link
+Webhook removed	Webhook dihapus
+Webhook saved	Webhook disimpan
+Send	Kirim
+Sent	Terkirim
+Messages	Pesan
+Rejoin failed	Gagal gabung ulang
+Roblox opened	Roblox dibuka
+Reports	Laporan
+Screenshots	Screenshot
+Every	Setiap
+Send now	Kirim sekarang
+None	Tidak ada
+All	Semua
+Use selected	Gunakan yang dipilih
+No accounts are selected in the list	Tidak ada akun yang dipilih di daftar
+Main account	Akun utama
+Pick an account	Pilih akun
+In a server now	Sedang di server
+Follow server changes	Ikuti pindah server
+Join its server	Gabung ke servernya
+Auto Relaunch	Buka ulang otomatis
+Place ID	Place ID
+Place ID or link	Place ID atau link
+Job ID or private server	Job ID atau server privat
+Retry delay	Jeda coba lagi
+Ignore open windows	Abaikan jendela terbuka
+Save positions	Simpan posisi
+Close a window when	Tutup jendela jika
+Ignore teleports	Abaikan teleport
+After	Setelah
+Or when	Atau jika
+Low memory	Memori rendah
+Less than	Kurang dari
+Other title	Judul lain
+Expected title	Judul seharusnya
+Check windows	Cek jendela
+Read logs	Baca log
+Roblox logs	Log Roblox
+Terms	Ketentuan
+Its terms are accepted	Ketentuannya diterima
+Only run scripts you trust. They can use the account.	Jalankan hanya skrip yang kamu percaya. Skrip bisa menggunakan akun ini.
+Off	Nonaktif
+Opens a browser	Membuka browser
+One or many	Satu atau banyak
+User:Password list	Daftar User:Password
+Logs in one by one	Login satu per satu
+Link and script	Link dan skrip
+Your own page	Halamanmu sendiri
+Another manager	Manajer lain
+Copies its accounts	Menyalin akunnya
+Log in to Roblox in the window that opens	Login ke Roblox di jendela yang terbuka
+Add cookies	Tambah cookie
+Cookies, one per line	Cookie, satu per baris
+Add	Tambah
+These cookies do not work	Cookie ini tidak berfungsi
+Log in a list	Login dari daftar
+User:Password, one per line	User:Password, satu per baris
+Username:Password	Username:Password
+Start	Mulai
+Link	Link
+Open a link	Buka link
+Join a group	Gabung ke grup
+Group link or ID	Link atau ID grup
+Password needed	Perlu password
+Import	Impor
+These accounts are locked with a password.	Akun ini dikunci dengan password.
+Security	Keamanan
+Anyone with this file and the password gets into the accounts.	Siapa pun yang punya file ini dan passwordnya bisa masuk ke akunmu.
+Password again	Ulangi password
+Save	Simpan
+The passwords are not the same	Password tidak sama
+Backup saved	Cadangan disimpan
+Restore backup	Pulihkan cadangan
+Settings too	Pengaturan juga
+Restore	Pulihkan
+Everything was already here	Semuanya sudah ada di sini
+Finished	Selesai
+Edit account	Edit akun
+Saved password	Password tersimpan
+Keep the saved one	Biarkan yang tersimpan
+Keep this login	Pertahankan login ini
+Remove	Hapus
+Saved	Disimpan
+Their logins	Semua loginnya
+The login	Loginnya
+Remove account	Hapus akun
+Undo	Urungkan
+Already in the list	Sudah ada di daftar
+Who can add the account to private servers	Siapa yang bisa menambahkan akun ini ke server privat
+Pick one	Pilih satu
+CPU limit, of the whole PC	Batas CPU, dari seluruh PC
+Different	Berbeda
+No Anti-AFK	Tanpa Anti-AFK
+Move to group	Pindah ke grup
+Move	Pindah
+New group	Grup baru
+Rename	Ganti nama
+Delete	Hapus
+Groups are sorted by name. Start a name with a number to choose its place, like "1 Main". The number is hidden.	Grup diurutkan menurut nama. Awali nama dengan angka untuk menentukan urutannya, seperti "1 Utama". Angkanya disembunyikan.
+Rename group	Ganti nama grup
+Delete group	Hapus grup
+Pick a single account for this	Pilih satu akun saja untuk ini
+Log in again first	Login ulang dulu
+Quick Log In	Login Cepat
+Only enter a code you asked for yourself. Anyone whose code you enter gets into this account.	Masukkan hanya kode yang kamu minta sendiri. Pemilik kode yang kamu masukkan akan masuk ke akun ini.
+Code from the other device	Kode dari perangkat lain
+Next	Berikutnya
+Is this you?	Ini kamu?
+Device	Perangkat
+Location	Lokasi
+Yes, log in	Ya, login
+The other device is signed in	Perangkat lain sudah login
+Use the saved one	Gunakan yang tersimpan
+Change password	Ubah password
+Current password	Password saat ini
+New password	Password baru
+New password again	Ulangi password baru
+The new passwords are not the same	Password baru tidak sama
+Password changed	Password diubah
+Change email	Ubah email
+New email	Email baru
+Roblox sent an email to confirm it	Roblox mengirim email untuk konfirmasi
+Display name	Nama tampilan
+New display name	Nama tampilan baru
+Display name changed	Nama tampilan diubah
+Unlock PIN	Buka kunci PIN
+Account PIN	PIN akun
+Unlock	Buka kunci
+Unlocked for 5 minutes	Kunci terbuka selama 5 menit
+Sign out others	Logout perangkat lain
+Sign out	Logout
+Other devices are signed out	Perangkat lain sudah logout
+Add friend	Tambah teman
+Username or ID	Username atau ID
+Block or unblock	Blokir atau buka blokir
+Unblock everyone	Buka semua blokir
+Open profile	Buka profil
+Unblock	Buka blokir
+Enter the user ID to open a profile	Masukkan ID pengguna untuk membuka profil
+Who can join this account	Siapa yang bisa gabung ke akun ini
+No fields yet	Belum ada kolom
+Value	Nilai
+Empty removes the field	Kosongkan untuk menghapus kolom
+Set	Terapkan
+Unlock accounts	Buka kunci akun
+Use backup	Gunakan cadangan
+Accounts not readable	Akun tidak terbaca
+Problem	Masalah
+Start empty	Mulai kosong
+The unreadable file is kept as AccountData.json.bak.	File yang tidak terbaca disimpan sebagai AccountData.json.bak.
+The saved accounts could not be read.	Akun tersimpan tidak bisa dibaca.
+Shortcuts	Pintasan
+Help	Bantuan
+Search anything	Cari apa saja
+Search accounts, games and slots	Cari akun, game, dan slot
+Move through the list	Berpindah di daftar
+Join with the open account	Gabung dengan akun yang terbuka
+Select the open account	Pilih akun yang terbuka
+Select every account	Pilih semua akun
+Close or clear	Tutup atau bersihkan
+Open the account menu	Buka menu akun
+Select a range	Pilih rentang
+Change the order or group	Ubah urutan atau grup
+Start with Windows	Mulai bersama Windows
+Always on top	Selalu di atas
+Check for updates	Cek pembaruan
+Data folder	Folder data
+Online status	Status online
+Refresh	Segarkan
+Check logins on start	Cek login saat mulai
+Renew old logins	Perbarui login lama
+Save passwords	Simpan password
+Hide unused dot	Sembunyikan titik akun tak digunakan
+Hide pictures	Sembunyikan gambar
+Confirm bulk actions	Konfirmasi aksi massal
+Hidden questions	Pertanyaan tersembunyi
+Launch	Peluncuran
+Close leftover Roblox	Tutup sisa Roblox
+Hide Roblox warning	Sembunyikan peringatan Roblox
+Delay between accounts	Jeda antar akun
+Skip delay when ready	Lewati jeda jika siap
+Replace old window	Ganti jendela lama
+Recent games	Game terakhir
+Random server	Server acak
+Emptiest server	Server tersepi
+Server pages	Halaman server
+Unlock FPS	Buka batas FPS
+FPS limit	Batas FPS
+Old join method	Metode gabung lama
+Teleport join	Gabung lewat teleport
+Roblox version	Versi Roblox
+Region format	Format wilayah
+Region lookup	Pencarian wilayah
+Stealth mode	Mode siluman
+Proxies	Proxy
+Proxy timeout	Batas waktu proxy
+Proxies tested	Proxy yang dites
+NopeCHA key	Kunci NopeCHA
+Auto solve	Selesaikan otomatis
+Extensions and proxies	Ekstensi dan proxy
+Look	Tampilan
+Window size	Ukuran jendela
+Scale text	Skalakan teks
+Loading screen	Layar pemuatan
+Volume	Volume
+Protection	Perlindungan
+Hide from screenshots	Sembunyikan dari screenshot
+Developer mode	Mode pengembang
+Log	Log
+Save history	Simpan riwayat
+Join server	Gabung ke server
+Friends	Teman
+Compare items	Bandingkan item
+Avatar	Avatar
+Open in browser	Buka di browser
+Log in again	Login ulang
+Show window	Tampilkan jendela
+Minimize window	Minimalkan jendela
+Arrange windows	Susun jendela
+Press Anti-AFK now	Tekan Anti-AFK sekarang
+Fix Multi Roblox	Perbaiki Multi Roblox
+Import accounts	Impor akun
+Light or dark	Terang atau gelap
+Open data folder	Buka folder data
+Open log	Buka log
+Recent	Terakhir
+Nothing found	Tidak ditemukan
+Add an account first	Tambah akun dulu
+Friend added	Teman ditambahkan
+Request declined	Permintaan ditolak
+Unfriend	Hapus teman
+Friend removed	Teman dihapus
+Copy username	Salin username
+Copy user ID	Salin ID pengguna
+Block	Blokir
+Blocked	Diblokir
+No longer blocked	Tidak diblokir lagi
+Search	Cari
+Requests	Permintaan
+Accept all	Terima semua
+Decline all	Tolak semua
+Decline	Tolak
+No requests	Tidak ada permintaan
+No friends yet	Belum ada teman
+Offline	Offline
+Job ID	Job ID
+Private server	Server privat
+Games	Game
+Game	Game
+Pick a game	Pilih game
+Join by	Gabung lewat
+Place ID or game link	Place ID atau link game
+Remove favorite	Hapus favorit
+Add to favorites	Tambah ke favorit
+Saved for this account	Disimpan untuk akun ini
+Save for this account	Simpan untuk akun ini
+No longer saved	Tidak disimpan lagi
+Who to follow	Siapa yang diikuti
+Server Job ID	Job ID server
+Login expired	Login kedaluwarsa
+Log in again to join	Login ulang untuk gabung
+Log in	Login
+Minimize this app	Minimalkan aplikasi ini
+Stop launching	Hentikan peluncuran
+Favorite added	Favorit ditambahkan
+Stopped	Dihentikan
+PIN locked	Terkunci PIN
+Window	Jendela
+Email	Email
+Copy	Salin
+Details	Detail
+Check login	Cek login
+User:Password	User:Password
+User ID	ID pengguna
+Profile link	Link profil
+Security token	Token keamanan
+Auth ticket	Tiket auth
+App link	Link aplikasi
+Open Roblox app	Buka aplikasi Roblox
+Save current game	Simpan game saat ini
+Enter a Place ID first	Masukkan Place ID dulu
+No account has a saved game	Tidak ada akun dengan game tersimpan
+Saved games cleared	Game tersimpan dihapus
+Home page	Beranda
+Join group	Gabung ke grup
+Pick browser	Pilih browser
+Favorites	Favorit
+Find games	Cari game
+Accessories	Aksesori
+Hair	Rambut
+Clothing	Pakaian
+Heads and faces	Kepala dan wajah
+Emotes	Emote
+Limiteds	Limited
+Game passes	Game pass
+No more accounts	Tidak ada akun lagi
+Shared	Bersama
+Add an account	Tambah akun
+No items	Tidak ada item
+Open on Roblox	Buka di Roblox
+Copy name	Salin nama
+Copy ID	Salin ID
+Done	Selesai
+Don't ask again	Jangan tanya lagi
+Starting Caliburn…	Memulai Caliburn…
+Restoring settings…	Memulihkan pengaturan…
+Loading artwork…	Memuat gambar…
+Building interface…	Menyiapkan antarmuka…
+Ready	Siap
+The game storage could not be read. A copy was kept as games.json.bak	Penyimpanan game tidak bisa dibaca. Salinannya disimpan sebagai games.json.bak
+Caliburn could not start	Caliburn tidak bisa dimulai
+Try again	Coba lagi
+Back	Kembali
+Cut	Potong
+Paste	Tempel
+Universe	Universe
+Active	Aktif
+It can be joined	Bisa dimasuki
+Inactive	Tidak aktif
+The server or its link was turned off	Server atau linknya dinonaktifkan
+Roblox does not know this link	Roblox tidak mengenal link ini
+Asking Roblox	Bertanya ke Roblox
+Not checked	Belum dicek
+Roblox gave no answer yet	Roblox belum merespons
+Duplicate	Duplikat
+Saved servers	Server tersimpan
+This game	Game ini
+Other games	Game lain
+Saved for accounts	Disimpan untuk akun
+Save this server	Simpan server ini
+Add server	Tambah server
+Manage servers	Kelola server
+Paste a private server link	Tempel link server privat
+Paste a link or pick a server	Tempel link atau pilih server
+Save server	Simpan server
+Optional	Opsional
+This is not a private server link	Ini bukan link server privat
+Name of the game	Nama game
+Private server link	Link server privat
+Server saved	Server disimpan
+Rename server	Ganti nama server
+Rename favorite	Ganti nama favorit
+Renamed	Nama diganti
+The server is active	Server aktif
+All servers are active	Semua server aktif
+Remove duplicates	Hapus duplikat
+No game	Tidak ada game
+Servers & games	Server & game
+Regions	Wilayah
+Find	Cari
+Find a player	Cari pemain
+Load	Muat
+Turn the order around	Balik urutan
+Region	Wilayah
+Players	Pemain
+Type	Jenis
+Loading…	Memuat…
+No servers loaded	Belum ada server yang dimuat
+Load region	Muat wilayah
+Job ID copied	Job ID disalin
+Roblox asks to wait a moment…	Roblox minta tunggu sebentar…
+Load the servers first	Muat server dulu
+All regions are loaded	Semua wilayah sudah dimuat
+Pick	Pilih
+Game picked	Game dipilih
+Join now	Gabung sekarang
+Check again	Cek lagi
+Copy link	Salin link
+Link copied	Link disalin
+Copy Place ID	Salin Place ID
+Open its page	Buka halamannya
+Remove server	Hapus server
+Search Roblox games	Cari game Roblox
+No games found	Game tidak ditemukan
+More games	Game lainnya
+Add game	Tambah game
+No favorites yet	Belum ada favorit
+Check all	Cek semua
+No private servers saved	Tidak ada server privat tersimpan
+Search servers	Cari server
+No servers found	Server tidak ditemukan
+Never checked	Belum pernah dicek
+No recent games	Tidak ada game terakhir
+Show places	Tampilkan place
+Copy universe ID	Salin Universe ID
+No places found	Place tidak ditemukan
+Wear JSON	Pakai JSON
+Copy own avatar	Salin avatar sendiri
+Avatar JSON copied	JSON avatar disalin
+Show outfits	Tampilkan outfit
+No outfits	Tidak ada outfit
+Wear	Pakai
+Avatar changed	Avatar diubah
+Wear avatar JSON	Pakai JSON avatar
+Missing items	Item yang kurang
+Buy	Beli
+Get	Ambil
+Item added	Item ditambahkan
+Not for sale	Tidak dijual
+Free	Gratis
+About	Tentang
+Open folder	Buka folder
+All questions are asked again	Semua pertanyaan akan muncul lagi
+Waits until Roblox is closed	Menunggu sampai Roblox ditutup
+Kept on by the old account manager	Tetap diaktifkan oleh manajer akun lama
+Pick file	Pilih file
+In use	Digunakan
+Newest	Terbaru
+Look again	Cari lagi
+Install again	Instal ulang
+Stealth, extensions, proxies and NopeCHA need Chromium, Edge, Chrome or Opera.	Mode siluman, ekstensi, proxy, dan NopeCHA perlu Chromium, Edge, Chrome, atau Opera.
+Hides automation	Menyembunyikan otomatisasi
+Website	Situs web
+Close its other windows and try again, or pick another browser.	Tutup jendela lainnya lalu coba lagi, atau pilih browser lain.
+Download	Unduh
+Own colors	Warna sendiri
+Colors	Warna
+Play	Putar
+Set password	Atur password
+Also streams and recordings	Juga stream dan rekaman
+Backup	Cadangan
+Accounts, games and settings	Akun, game, dan pengaturan
+License	Lisensi
+Button style	Gaya tombol
+Flat	Datar
+Popup	Popup
+Raised on hover	Timbul saat disorot
+Standard	Standar
+System	Sistem
+Square	Kotak
+Open theme	Buka tema
+Theme loaded	Tema dimuat
+Colors saved	Warna disimpan
+Remove password	Hapus password
+Your accounts will be protected by Windows again.	Akunmu akan dilindungi Windows lagi.
+Without this password the accounts can't be opened.	Tanpa password ini, akun tidak bisa dibuka.
+Password removed	Password dihapus
+Password saved	Password disimpan
+Update available	Pembaruan tersedia
+This is the latest version	Ini versi terbaru
+No notes	Tidak ada catatan
+Downloading update	Mengunduh pembaruan
+Adding accounts	Menambahkan akun
+Logging in	Sedang login
+Window text	Teks jendela
+Lists and panels	Daftar dan panel
+List text	Teks daftar
+Buttons	Tombol
+Button text	Teks tombol
+Accent and borders	Aksen dan garis tepi
+Text boxes	Kotak teks
+Text box text	Isi kotak teks
+Text box borders	Garis tepi kotak teks
+Label background	Latar label
+Label text	Teks label
+Labels without background	Label tanpa latar
+Dark header	Header gelap
+Show column names	Tampilkan nama kolom
+Light icons	Ikon terang
+Install into	Instal ke
+Folder	Folder
+Browse	Telusuri
+Desktop shortcut	Pintasan desktop
+Remove the app?	Hapus aplikasi?
+Delete accounts and settings too	Hapus juga akun dan pengaturan
+Saved accounts, settings and game storage are deleted. This cannot be undone.	Akun tersimpan, pengaturan, dan penyimpanan game akan dihapus. Ini tidak bisa diurungkan.
+Your accounts and settings stay in this folder.	Akun dan pengaturanmu tetap ada di folder ini.
+Installing	Menginstal
+Removing	Menghapus
+Removed	Dihapus
+Updated	Diperbarui
+I accept the license	Saya menyetujui lisensi
+Install	Instal
+Game storage	Penyimpanan game
+No games yet	Belum ada game
+Use for launch	Gunakan untuk peluncuran
+Add notes	Tambah catatan
+Edit game	Edit game
+Add slot	Tambah slot
+Search slots	Cari slot
+Slots	Slot
+No slots found	Slot tidak ditemukan
+Add pictures	Tambah gambar
+View pictures	Lihat gambar
+Pick or type a game	Pilih atau ketik game
+Notes	Catatan
+Enter a game	Masukkan game
+The Place ID only has numbers	Place ID hanya berisi angka
+This game is already here	Game ini sudah ada di sini
+Remove game	Hapus game
+Remove slot	Hapus slot
+Edit slot	Edit slot
+Pick, drop or paste	Pilih, seret, atau tempel
+Up to 6, 5 MB each	Maksimal 6, masing-masing 5 MB
+A slot holds up to 6 pictures	Satu slot memuat maksimal 6 gambar
+Use a PNG, JPG, WebP or GIF of up to 5 MB	Gunakan PNG, JPG, WebP, atau GIF maksimal 5 MB
+Previous	Sebelumnya
+Item search	Pencarian item
+All accounts and games	Semua akun dan game
+Search slot names and notes	Cari nama dan catatan slot
+Find an item	Cari item
+Slot	Slot
+Open a slot to view or edit it	Buka slot untuk melihat atau mengeditnya
+Search every slot	Cari di semua slot
+New tag	Tag baru
+No tags yet	Belum ada tag
+Edit tag	Edit tag
+Delete tag	Hapus tag
+Today	Hari ini
+Yesterday	Kemarin
+Clear history	Hapus riwayat
+Every entry is deleted.	Semua entri akan dihapus.
+All accounts	Semua akun
+Disconnects	Terputus
+Nothing yet	Belum ada apa-apa
+History is off	Riwayat nonaktif
+General	Umum
+AFK	AFK
+Performance	Performa
+Browser	Browser
+Language	Bahasa
+Sounds	Suara
+Developer	Pengembang
+Instances	Instance
+History	Riwayat
+Relaunch	Buka ulang
+Watcher	Pengawas
+Discord	Discord
+Theme	Tema
+Midnight	Midnight
+Sakura	Sakura
+Password	Password
+Group	Grup
+Groups	Grup
+Tag	Tag
+Tags	Tag
+Description	Deskripsi
+Key	Tombol
+Username	Username
+Tries	Percobaan
+Name	Nama
+Raised	Timbul
+Report	Laporan
+Tools	Alat
+Pictures	Gambar
+Gear	Gear
+Animations	Animasi
+Joining	Bergabung
+Stealth	Siluman
+Sort	Urutkan
+Cookies	Cookie
+Join	Gabung
+Public	Publik
+Everyone	Semua orang
+No one	Tidak ada
+All users	Semua pengguna
+Friends and following	Teman dan yang diikuti
+Friends, following and followers	Teman, yang diikuti, dan pengikut
+Following	Mengikuti
+Followers	Pengikut
+Members	Anggota
+Selected	Dipilih
+Custom	Kustom
+Search · Ctrl K	Cari · Ctrl K
+Search (Ctrl K)	Cari (Ctrl K)
+Right click	Klik kanan
+Shift click	Shift klik
+Drag	Seret
+Space	Spasi
+Ping	Ping
+Next key press	Penekanan berikutnya
+Avatar JSON	JSON avatar
+The account manager	Manajer akun
+days	hari
+Window title	Judul jendela
+Unknown	Tidak diketahui
+Light mode	Mode terang
+Failed to load	Gagal dimuat
+account	akun
+login	login
+{n} running	{n} berjalan
+1 account	1 akun
+{n} accounts	{n} akun
+1 window	1 jendela
+{n} windows	{n} jendela
+1 server	1 server
+{n} servers	{n} server
+1 slot	1 slot
+{n} slots	{n} slot
+1 game	1 game
+{n} games	{n} game
+1 item	1 item
+{n} items	{n} item
+1 place	1 place
+{n} places	{n} place
+1 cookie	1 cookie
+{n} cookies	{n} cookie
+1 log	1 log
+{n} logs	{n} log
+1 user	1 pengguna
+{n} users	{n} pengguna
+1 duplicate	1 duplikat
+{n} duplicates	{n} duplikat
+1 picture	1 gambar
+{n} pictures	{n} gambar
+1 stored game	1 game tersimpan
+{n} stored games	{n} game tersimpan
+1 recent game	1 game terakhir
+{n} recent games	{n} game terakhir
+1 favorite game	1 game favorit
+{n} favorite games	{n} game favorit
+1 login	1 login
+{n} logins	{n} login
+1 login updated	1 login diperbarui
+{n} logins updated	{n} login diperbarui
+1 expired account	1 akun kedaluwarsa
+{n} expired accounts	{n} akun kedaluwarsa
+1 account expired	1 akun kedaluwarsa
+{n} accounts expired	{n} akun kedaluwarsa
+1 account added	1 akun ditambahkan
+{n} accounts added	{n} akun ditambahkan
+1 user unblocked	1 blokir dibuka
+{n} users unblocked	{n} blokir dibuka
+1 friend request sent	1 permintaan teman terkirim
+{n} friend requests sent	{n} permintaan teman terkirim
+1 window closed	1 jendela ditutup
+{n} windows closed	{n} jendela ditutup
+1 window minimized	1 jendela diminimalkan
+{n} windows minimized	{n} jendela diminimalkan
+1 window in the background	1 jendela di latar belakang
+{n} windows in the background	{n} jendela di latar belakang
+1 window arranged	1 jendela disusun
+{n} windows arranged	{n} jendela disusun
+1 day ago	1 hari lalu
+{n} days ago	{n} hari lalu
+1 month ago	1 bulan lalu
+{n} months ago	{n} bulan lalu
+{n} min ago	{n} mnt lalu
+{n} h ago	{n} jam lalu
+{n} min	{n} mnt
+{n} h {n} min	{n} jam {n} mnt
+{n} s	{n} dtk
+{n} ms	{n} ms
+{t} will close, also those not started here.	{t} akan ditutup, juga yang tidak dibuka dari sini.
+{n} could not be closed	{n} tidak bisa ditutup
+{n} without a window	{n} tanpa jendela
+{n} selected	{n} dipilih
+{n} copied	{n} disalin
+{n} added	{n} ditambahkan
+{n} of {n} added	{n} dari {n} ditambahkan
+{t} added	{t} ditambahkan
+{t} removed	{t} dihapus
+{t} back	{t} dikembalikan
+{t} opened	{t} dibuka
+{t} missing	{t} kurang
+{t} not checked	{t} belum dicek
+{t} not changed	{t} tidak diubah
+{t} can't be joined	{t} tidak bisa dimasuki
+{t} did not start	{t} gagal dibuka
+{t} did not work	{t} tidak berfungsi
+{t} will be skipped.	{t} akan dilewati.
+{t} will lose this tag.	{t} akan kehilangan tag ini.
+Showing {n} of {n}	Menampilkan {n} dari {n}
+Joining {}	Bergabung ke {}
+Joined {}	Sudah gabung ke {}
+Rejoined {}	Sudah gabung ulang ke {}
+Left {}	Keluar dari {}
+Back in {}	Kembali di {}
+Rejoining in {n} s	Gabung ulang dalam {n} dtk
+try {n}	percobaan {n}
+Limit {n}%	Batas {n}%
+AFK {n} min	AFK {n} mnt
+Send {n} accounts here	Kirim {n} akun ke sini
+Send {} here	Kirim {} ke sini
+Last press: {t}	Terakhir ditekan: {t}
+{} was added	{} ditambahkan
+{} is signed in again	{} sudah login lagi
+{} is ready	{} siap
+Log in as {}	Login sebagai {}
+{t} will be removed from this app.	{t} akan dihapus dari aplikasi ini.
+The login and {t}	Loginnya dan {t}
+Their logins and {t}	Semua loginnya dan {t}
+Remove {n} accounts	Hapus {n} akun
+Saved for {n} accounts	Disimpan untuk {n} akun
+Saved for {t}	Disimpan untuk {t}
+Moved to {}	Dipindahkan ke {}
+The accounts of {} move to Default.	Akun di {} akan dipindahkan ke Default.
+Every other device and app that uses {} is signed out. This app stays signed in.	Semua perangkat dan aplikasi lain yang menggunakan {} akan logout. Aplikasi ini tetap login.
+{} is blocked	{} diblokir
+{} is no longer blocked	{} tidak diblokir lagi
+Everyone {} has blocked is unblocked.	Semua orang yang diblokir {} akan dibuka blokirnya.
+{n} friends added	{n} teman ditambahkan
+{n} requests declined	{n} permintaan ditolak
+Remove {} from the friends?	Hapus {} dari daftar teman?
+Join with {n} accounts	Gabung dengan {n} akun
+Join with {n}	Gabung dengan {n}
+Block {}?	Blokir {}?
+{n} in a game	{n} dalam game
+Accept {n} requests?	Terima {n} permintaan?
+Decline {n} requests?	Tolak {n} permintaan?
+Stopped. {n} started	Dihentikan. {n} dibuka
+{n} started	{n} dibuka
+Close {n} windows	Tutup {n} jendela
+Forget the saved game of {t}?	Hapus game tersimpan untuk {t}?
+Enter {t}	Masukkan {t}
+Updated to {}	Diperbarui ke {}
+Same server as {}	Server yang sama dengan {}
+Same as {}	Sama dengan {}
+Place {}	Place {}
+Universe {}	Universe {}
+{} is not in a public server of this game	{} tidak ada di server publik game ini
+{} was found	{} ditemukan
+Loading… {t}	Memuat… {t}
+Searched {t}	{t} sudah dicari
+{n} playing	{n} bermain
+{n}% like it	{n}% menyukainya
+Checked {t}	Dicek {t}
+Downloading {}	Mengunduh {}
+{} did not open	{} gagal dibuka
+{} did not download	{} gagal diunduh
+Try again, pick another browser, or install it yourself: download it, open the zip and copy what is in {} into this folder.	Coba lagi, pilih browser lain, atau instal sendiri: unduh, buka zip-nya, lalu salin isi {} ke folder ini.
+Version {}	Versi {}
+{} Setup	Instalasi {}
+Remove {}	Hapus {}
+Some files are left in {}	Beberapa file tersisa di {}
+Your accounts are still in {}	Akunmu masih ada di {}
+{} is ready to launch	{} siap dibuka
+{} and its {t} will be removed from {}.	{} dan {t} di dalamnya akan dihapus dari {}.
+{} will be removed.	{} akan dihapus.
+{} and its {t} will be removed.	{} dan {t} di dalamnya akan dihapus.
+Slot {n}	Slot {n}
+{} (copy)	{} (salinan)
+Could not rejoin: {t}	Tidak bisa gabung ulang: {t}
+Could not join again. {t}	Tidak bisa gabung ulang. {t}
+Downloads about {n} MB	Mengunduh sekitar {n} MB
+{} could not be downloaded	{} tidak bisa diunduh
+{} could not be downloaded. Check your connection or pick another browser	{} tidak bisa diunduh. Cek koneksimu atau pilih browser lain
+{} could not be opened	{} tidak bisa dibuka
+{} is signed out. Log in again to use it	{} sudah logout. Login ulang untuk menggunakannya
+Unlock the PIN of {} first	Buka kunci PIN {} dulu
+{} was signed out everywhere. Log in again	{} sudah logout di semua perangkat. Login ulang
+No user is called {}	Tidak ada pengguna bernama {}
+{} is not in a server others can join	{} tidak berada di server yang bisa dimasuki orang lain
+Multi Roblox is not on. {t}	Multi Roblox nonaktif. {t}
+Sent {n} of {n}	Terkirim {n} dari {n}
+Waiting for {} to join a server	Menunggu {} gabung ke server
+Following {}	Mengikuti {}
+{t} moved. Sent {t}	{t} pindah. {t} dikirim
+{} starts again in {n} s	{} dibuka ulang dalam {n} dtk
+{t} start again, the next one in {n} s	{t} dibuka ulang, berikutnya dalam {n} dtk
+next try in {n} s	coba lagi dalam {n} dtk
+Relaunched {t} at {}	{t} dibuka ulang pada {}
+This is too long. The limit is {n} characters	Ini terlalu panjang. Batasnya {n} karakter
+Buy {} for {n} Robux with {}? This can't be undone.	Beli {} seharga {n} Robux dengan {}? Ini tidak bisa diurungkan.
+Buy for {n} R$	Beli seharga {n} R$
+A slot holds up to {n} pictures	Satu slot memuat maksimal {n} gambar
+Roblox answered {}	Roblox merespons {}
+The server answered {}	Server merespons {}
+Error {n}	Kesalahan {n}
+The privacy settings of {} may stop it from joining private servers. Allow everyone to invite it?	Pengaturan privasi {} mungkin mencegahnya gabung ke server privat. Izinkan semua orang mengundangnya?
+{} is not in a game or has joins turned off. Try to join anyway?	{} tidak dalam game atau menonaktifkan gabung. Tetap coba gabung?
+Disconnected ({n})	Terputus ({n})
+Kicked: {}	Di-kick: {}
+{t}. Joining again	{t}. Gabung ulang
+Multi Roblox is waiting: {t}	Multi Roblox menunggu: {t}
+Already saved as {}	Sudah disimpan sebagai {}
+{} is open. Close it first	{} terbuka. Tutup dulu
+{} is still in use. Close it first	{} masih digunakan. Tutup dulu
+The backup could not be packed: {}	Cadangan tidak bisa dikemas: {}
+Opened	Terbuka
+1 account started	1 akun dibuka
+{n} accounts started	{n} akun dibuka
+1 player	1 pemain
+{n} players	{n} pemain
+1 window at {}	1 jendela pukul {}
+{n} windows at {}	{n} jendela pukul {}
+Fields	Kolom
+Checking	Mengecek
+{n} of {n} accounts added	{n} dari {n} akun ditambahkan
+{n} of 1 account added	{n} dari 1 akun ditambahkan
+Favorite	Favorit
+Alias	Alias
+sec	dtk
+FPS	FPS
+min	mnt
+{n} MB	{n} MB
+{n} GB	{n} GB
+{n}% CPU	{n}% CPU
+Keep	Biarkan
+Duplicate slot	Duplikatkan slot
+Ctrl F	Ctrl F
+Ctrl K	Ctrl K
+Ctrl A	Ctrl A
+Ctrl Z	Ctrl Z
+Del	Del

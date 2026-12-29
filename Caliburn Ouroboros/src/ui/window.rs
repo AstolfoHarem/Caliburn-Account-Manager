@@ -90,6 +90,8 @@ impl Window {
     /// Ctrl and V are held in this window.
     pub fn paste_key(&self) -> bool { unsafe { self.in_front() && GetKeyState(0x11) < 0 && GetKeyState(0x56) < 0 } }
     pub fn grow(&self, change: f32, top: bool) { let [x, y, w, h] = self.bounds(); self.place(on_screen([x, y, (w as f32 * change) as i32, (h as f32 * change) as i32]), top) }
+    /// Screenshots, recordings and streams show what is behind the window instead.
+    pub fn hide_from_capture(&self, hide: bool) { unsafe { _ = SetWindowDisplayAffinity(self.handle, if hide { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE }) } }
     pub fn set_top(&self, top: bool) { unsafe { _ = SetWindowPos(self.handle, Some(if top { HWND_TOPMOST } else { HWND_NOTOPMOST }), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) } }
     /// A quick flick may already be over. Without a pressed button the window would stick to the mouse.
     pub fn button_down() -> bool { unsafe { let swapped = GetSystemMetrics(SM_SWAPBUTTON) != 0; GetAsyncKeyState(if swapped { 2 } else { 1 }) < 0 } }

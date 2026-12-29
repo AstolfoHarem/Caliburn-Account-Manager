@@ -31,10 +31,9 @@ impl App {
         if l.visible { l.waiting.push((share, Box::new(act))) } else { act(self) }
     }
     fn restored(&mut self, first: Value) {
-        self.settings = first["settings"].clone();
+        self.use_settings(first["settings"].clone());
         self.theme = first["theme"].clone();
         self.blocker = text(&first["multi"], "blocker");
-        sound::volume(self.number("Interface", "Sounds", 50.0));
         let show = !self.setting("Interface", "LoadingScreen").eq_ignore_ascii_case("false");
         if let Some(l) = &mut self.loading { l.first = first; l.visible = show; l.last = motion::now() }
         if show { motion::start(Id::new("load in")); motion::start(Id::new("load stage")) }

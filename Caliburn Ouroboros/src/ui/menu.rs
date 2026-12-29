@@ -1,5 +1,5 @@
 //! Dropdowns and right-click menus.
-use super::{app::{App, Rep}, kit::*, motion, paint::*, sound};
+use super::{app::{App, Rep}, kit::*, lang::has, motion, paint::*, sound};
 use egui::{Color32, CursorIcon, Id, Key, Modifiers, Order, Pos2, Rect, Sense, Ui, Vec2, pos2, vec2};
 use std::rc::Rc;
 
@@ -9,7 +9,7 @@ pub enum What { #[default] Item, Title, Line }
 pub type Flag = (String, &'static str, String);
 
 #[derive(Clone, Default)]
-pub struct Opt { pub label: String, pub icon: &'static str, pub image: String, pub note: String, pub count: Option<usize>, pub flags: Vec<Flag>, pub value: String, pub danger: bool, pub fill: bool, pub sub: Vec<Opt>, pub run: Option<Rep>, pub what: What, pub added: bool, pub place: String, pub server: String }
+pub struct Opt { pub label: String, pub icon: &'static str, pub image: String, pub note: String, pub count: Option<usize>, pub flags: Vec<Flag>, pub value: String, pub danger: bool, pub fill: bool, pub mine: bool, pub tint: Option<Color32>, pub sub: Vec<Opt>, pub run: Option<Rep>, pub what: What, pub added: bool, pub place: String, pub server: String }
 impl Opt {
     pub fn new(label: impl Into<String>, icon: &'static str) -> Opt { Opt { label: label.into(), icon, ..Default::default() } }
     pub fn title(label: impl Into<String>) -> Opt { Opt { label: label.into(), what: What::Title, ..Default::default() } }
@@ -17,8 +17,11 @@ impl Opt {
     pub fn value(self, value: impl Into<String>) -> Opt { Opt { value: value.into(), ..self } }
     pub fn image(self, image: impl Into<String>) -> Opt { Opt { image: image.into(), ..self } }
     pub fn note(self, note: impl Into<String>) -> Opt { Opt { note: note.into(), ..self } }
+    /// A name of the user, which stays as it is in every language.
+    pub fn mine(self) -> Opt { Opt { mine: true, ..self } }
     pub fn count(self, count: usize) -> Opt { Opt { count: Some(count), ..self } }
     pub fn danger(self) -> Opt { Opt { danger: true, ..self } }
+    pub fn tint(self, color: Color32) -> Opt { Opt { tint: Some(color), ..self } }
     pub fn fill(self) -> Opt { Opt { fill: true, ..self } }
     pub fn sub(self, sub: Vec<Opt>) -> Opt { Opt { sub, ..self } }
     pub fn run(self, run: impl Fn(&mut App) + 'static) -> Opt { Opt { run: Some(Rc::new(run)), ..self } }
@@ -42,7 +45,7 @@ impl Menu {
         let (text, wanted) = (text.trim(), text.trim().to_lowercase());
         if wanted.is_empty() { return self.options.clone() }
         if let Some(same) = self.same.as_ref().and_then(|f| f(text)) { return vec![same] }
-        let mut found: Vec<Opt> = self.options.iter().filter(|o| o.what == What::Item && format!("{} {}", o.label, o.note).to_lowercase().contains(&wanted)).cloned().collect();
+        let mut found: Vec<Opt> = self.options.iter().filter(|o| o.what == What::Item && (has(&o.label, &wanted) || has(&o.note, &wanted))).cloned().collect();
         if self.custom && self.accepts.is_none_or(|f| f(text)) && !found.iter().any(|o| o.label.to_lowercase() == wanted) { found.insert(0, Opt { added: true, ..Opt::new(text, "plus").value(text) }) }
         found
     }
@@ -315,7 +318,7 @@ fn item(app: &mut App, ui: &mut Ui, r: Rect, o: &Opt, n: usize, at_: bool, chose
         let mut x = r.left() + 9.0;
         match app.pic(&o.image) {
             Some((t, size)) => { cover(&p, Rect::from_center_size(pos2(x + 13.0, r.center().y), Vec2::splat(26.0)), 7.0, t, size, Color32::WHITE); x += 35.0 }
-            None if !o.icon.is_empty() => { let inset = if o.image.is_empty() { 0.0 } else { 4.5 }; Mark::new(o.icon, 17.0, if o.danger { color } else { c.pink }).fill(o.fill).draw(&p, pos2(x + 8.5 + inset, r.center().y)); x += 26.0 + inset * 2.0 }
+            None if !o.icon.is_empty() => { let inset = if o.image.is_empty() { 0.0 } else { 4.5 }; Mark::new(o.icon, 17.0, if o.danger { color } else { o.tint.unwrap_or(c.pink) }).fill(o.fill).draw(&p, pos2(x + 8.5 + inset, r.center().y)); x += 26.0 + inset * 2.0 }
             None => {}
         }
         let mut right = r.right() - 9.0;
@@ -323,8 +326,9 @@ fn item(app: &mut App, ui: &mut Ui, r: Rect, o: &Opt, n: usize, at_: bool, chose
         if let Some(n) = o.count { right = text_right(&p, Rect::from_min_max(r.min, pos2(right, r.bottom())), &n.to_string(), outfit(12.0, 430), c.dim) - 9.0 }
         for (text, kind, tip) in o.flags.iter().rev() { let w = flag_width(ui, text); chip(ui, pos2(right - w, r.center().y - 9.5), text, kind, tip); right -= w + 5.0 }
         let inner = Rect::from_min_max(pos2(x, r.top()), pos2(right, r.bottom()));
-        if o.note.is_empty() { text_in(&p, inner, &o.label, outfit(14.0, 500), color); } else {
-            text_in(&p, at(x, r.top() + 5.0, inner.width(), 19.0), &o.label, outfit(14.0, 500), color);
+        let label = if o.mine || !o.image.is_empty() || o.tint.is_some() { own(&o.label) } else { o.label.clone() };
+        if o.note.is_empty() { text_in(&p, inner, &label, outfit(14.0, 500), color); } else {
+            text_in(&p, at(x, r.top() + 5.0, inner.width(), 19.0), &label, outfit(14.0, 500), color);
             text_in(&p, at(x, r.top() + 24.0, inner.width(), 16.0), &o.note, outfit(12.0, 430), c.dim);
         }
     });

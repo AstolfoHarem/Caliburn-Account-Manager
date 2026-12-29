@@ -1,4 +1,5 @@
 //! Drawing: colours, gradients, icons, slanted titles, pictures.
+pub use super::lang::{own, tr};
 use egui::{Color32, Context, FontFamily, FontId, Galley, Id, Mesh, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, TextureHandle, TextureId, TextureOptions, Vec2, epaint::Vertex, pos2, vec2};
 use std::{cell::RefCell, collections::HashMap, sync::Arc};
 
@@ -134,11 +135,19 @@ pub fn install(ctx: &Context) {
         let mut font = egui::FontData::from_static(data);
         font.tweak.coords = egui::epaint::text::VariationCoords::new([(b"wght", weight)]);
         fonts.font_data.insert(name.clone(), Arc::new(font));
-        fonts.families.insert(FontFamily::Name(name.clone().into()), vec![name, "fallback".into(), "symbols".into()]);
+        fonts.families.insert(FontFamily::Name(name.clone().into()), vec![name, format!("w{}", weight as u16), "fallback".into(), "symbols".into()]);
     };
     for w in WEIGHTS { add(format!("o{w}"), include_bytes!("../../assets/outfit.ttf"), w as f32) }
     for w in [700u16, 800, 900] { add(format!("x{w}"), include_bytes!("../../assets/exo-2.ttf"), w as f32) }
-    // Names in other scripts come from fonts Windows has.
+    // Other letters come from fonts Windows has, in the same weight. Windows 10 has one file per weight.
+    for w in WEIGHTS.into_iter().chain([800, 900]) {
+        let soft = windows_font("SegUIVar.ttf").filter(|_| w < 800);
+        let data = soft.or_else(|| windows_font(match w { 0..540 => "segoeui.ttf", 540..670 => "seguisb.ttf", 670..800 => "segoeuib.ttf", _ => "seguibl.ttf" })).unwrap_or(include_bytes!("../../assets/outfit.ttf"));
+        let mut font = egui::FontData::from_static(data);
+        if soft.is_some() { font.tweak.coords = egui::epaint::text::VariationCoords::new([(b"wght", w as f32)]) }
+        fonts.font_data.insert(format!("w{w}"), Arc::new(font));
+    }
+    fonts.font_data.insert("w700".into(), fonts.font_data["w735"].clone());
     for (key, names) in [("fallback", &["segoeui.ttf", "arial.ttf"][..]), ("symbols", &["seguisym.ttf", "segoeui.ttf"][..]), ("code", &["consola.ttf", "cour.ttf"][..])] {
         fonts.font_data.insert(key.into(), Arc::new(egui::FontData::from_static(names.iter().find_map(|n| windows_font(n)).unwrap_or(include_bytes!("../../assets/outfit.ttf")))));
     }
@@ -204,12 +213,13 @@ pub fn exo(size: f32, weight: u16) -> FontId { FontId::new(size * TEXT.get(), Fo
 
 /// One line of text, cut with … when it is wider than `width`.
 pub fn line(p: &Painter, text: &str, font: FontId, color: Color32, width: f32) -> Arc<Galley> {
-    read_letters(text);
-    let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
+    let text = tr(text);
+    read_letters(&text);
+    let mut job = egui::text::LayoutJob::simple_singleline(text.into_owned(), font, color);
     job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(1.0));
     p.layout_job(job)
 }
-pub fn width(p: &Painter, text: &str, font: FontId) -> f32 { p.layout_no_wrap(text.to_owned(), font, Color32::WHITE).size().x }
+pub fn width(p: &Painter, text: &str, font: FontId) -> f32 { p.layout_no_wrap(tr(text).into_owned(), font, Color32::WHITE).size().x }
 /// Text in the middle of the height of a rectangle, from its left edge. Returns where it ends.
 pub fn text_in(p: &Painter, r: Rect, text: &str, font: FontId, color: Color32) -> f32 {
     let g = line(p, text, font, color, r.width());
@@ -228,15 +238,20 @@ pub fn text_right(p: &Painter, r: Rect, text: &str, font: FontId, color: Color32
     p.galley(pos2(x, r.center().y - g.size().y / 2.0), g, color);
     x
 }
+pub fn text_center(p: &Painter, r: Rect, text: &str, font: FontId, color: Color32) {
+    let g = line(p, text, font, color, r.width());
+    p.galley(r.center() - g.size() / 2.0, g, color);
+}
 /// Several lines from a corner. Returns the height.
 pub fn text_block(p: &Painter, at: Pos2, width: f32, text: &str, font: FontId, color: Color32) -> f32 {
-    read_letters(text);
-    let g = p.layout(text.to_owned(), font, color, width);
+    let text = tr(text);
+    read_letters(&text);
+    let g = p.layout(text.into_owned(), font, color, width);
     let h = g.size().y;
     p.galley(at, g, color);
     h
 }
-pub fn block_height(p: &Painter, width: f32, text: &str, font: FontId) -> f32 { p.layout(text.to_owned(), font, Color32::WHITE, width).size().y }
+pub fn block_height(p: &Painter, width: f32, text: &str, font: FontId) -> f32 { p.layout(tr(text).into_owned(), font, Color32::WHITE, width).size().y }
 
 /// Text and lines that are turned and slanted around one point.
 #[derive(Clone, Copy)]
@@ -271,9 +286,10 @@ impl Slant {
 }
 /// Title text in one or more lines, with its letters closer together.
 pub fn title(p: &Painter, text: &str, font: FontId, spacing: f32, width: f32, rows: usize) -> Arc<Galley> {
-    read_letters(text);
+    let text = tr(text);
+    read_letters(&text);
     let mut job = egui::text::LayoutJob::default();
-    job.append(text, 0.0, egui::text::TextFormat { font_id: font, color: Color32::WHITE, extra_letter_spacing: spacing, ..Default::default() });
+    job.append(&text, 0.0, egui::text::TextFormat { font_id: font, color: Color32::WHITE, extra_letter_spacing: spacing, ..Default::default() });
     job.wrap = egui::text::TextWrapping { max_width: width.max(1.0), max_rows: rows, break_anywhere: rows == 1, ..Default::default() };
     p.layout_job(job)
 }

@@ -77,7 +77,7 @@ impl App {
             let w = badge_width(&p, &group).min(row.width() * 0.28);
             badge(&p, pos2(row.right() - 41.0 - w, mid - 10.0), &group, "", w + 1.0);
             let (x, right) = (face.right() + 11.0, row.right() - 52.0 - w);
-            text_in(&p, Rect::from_min_max(pos2(x, mid - 24.0), pos2(right, mid + 2.0)), &self.name(&a), outfit(19.0, 735), c.text);
+            text_in(&p, Rect::from_min_max(pos2(x, mid - 24.0), pos2(right, mid + 2.0)), &own(&self.name(&a)), outfit(19.0, 735), c.text);
             let handle = format!("@{}", self.shown(&a));
             let hw = (width(&p, &handle, outfit(13.0, 430)) + 20.0).min(right - x);
             let hr = at(x, mid + 4.0, hw, 20.0);
@@ -90,7 +90,7 @@ impl App {
                 let end = text_in(ui.painter(), Rect::from_min_max(hr.min, hr.max - vec2(20.0, 0.0)), &handle, outfit(13.0, 430), color);
                 mark(ui.painter(), pos2(end + 13.0, hr.center().y), "copy", 13.0, color)
             });
-            if resp.on_hover_text("Copy username").clicked() { sound::play("press", 1.0); self.copy_of("username", vec![a.clone()]) }
+            if resp.on_hover_text(tr("Copy username")).clicked() { sound::play("press", 1.0); self.copy_of("username", vec![a.clone()]) }
         });
 
         // Tabs
@@ -117,7 +117,7 @@ impl App {
             label(col, "Game");
             let name = self.game_name(&self.place);
             let r = col.next(37.0);
-            self.dd(col.ui, r, Id::new("games"), "game", if name.is_empty() { "Pick a game" } else { &name }, BOX, games_menu);
+            self.dd(col.ui, r, Id::new("games"), "game", if name.is_empty() { "Pick a game".into() } else { own(&name) }.as_str(), BOX, games_menu);
 
             label(col, "Join by");
             let r = col.next(37.0);
@@ -179,7 +179,17 @@ impl App {
                     if toggle(col.ui, pos2(r.right() - 17.0, r.center().y), Id::new(("line", name)), app.on(section, name)) { app.toggle_setting(section, name) }
                 };
                 if self.join_by == PLACE { line(self, "Random server", "General", "ShuffleJobId") }
-                line(self, "Minimize after launch", "Interface", "MinimizeAfterLaunch")
+                line(self, "Auto Minimize", "AccountControl", "MinimizeJoined");
+                line(self, "Minimize this app", "Interface", "MinimizeAfterLaunch");
+                // For every account of its own
+                let all = self.targets();
+                let on = !all.is_empty() && all.iter().all(|a| a.rejoin);
+                let r = col.next(19.0);
+                label_text(col.ui.painter(), r, "Auto Rejoin", 14.0);
+                if toggle(col.ui, pos2(r.right() - 17.0, r.center().y), Id::new("rejoins"), on) {
+                    if !on { self.put("Rejoin", "Enabled", true) }
+                    self.tell("accounts.window", json!({"ids": App::ids(&all), "values": {"rejoin": !on}}))
+                }
             }
             if go { self.join(None) }
         });
@@ -187,13 +197,16 @@ impl App {
         // Buttons stay in sight
         let running = self.targets().iter().any(|t| t.running());
         let y = r.bottom() - 38.0;
-        let wide = (r.width() - 9.0) * 0.585;
+        let stop = Btn::new(if running { "Close Roblox" } else { "Close" }, "stop").white().off(!running);
+        let wide = ((r.width() - 9.0) * 0.585).min(r.width() - 9.0 - stop.width(ui));
         let left = at(r.left(), y, wide, 38.0);
         if self.queue.is_some() { if Btn::new("Stop launching", "stop").pink().show(ui, left, Id::new("join")) { self.tell("launch.cancel", json!({})) } } else {
             let text = if n > 1 { format!("Join with {n}") } else { "Join server".into() };
+            // A short word when the window is small.
+            let text = if Btn::new(&*text, "play").width(ui) > wide + 14.0 { "Join".into() } else { text };
             if Btn::new(text, "play").pink().off(n == 0 && (a.expired || !a.launching.is_empty())).show(ui, left, Id::new("join")) { self.join(None) }
         }
-        if Btn::new(if running { "Close Roblox" } else { "Close" }, "stop").white().off(!running).show(ui, Rect::from_min_max(pos2(left.right() + 9.0, y), r.max), Id::new("close roblox")) { let all = self.targets(); self.players("close", all) }
+        if stop.show(ui, Rect::from_min_max(pos2(left.right() + 9.0, y), r.max), Id::new("close roblox")) { let all = self.targets(); self.players("close", all) }
     }
 
     fn favorite_place(&mut self) {
@@ -202,7 +215,7 @@ impl App {
             sound::play("switch", 0.88);
             return self.tell("favorites.remove", json!({"id": saved.id}))
         }
-        self.call("favorites.add", json!({"place": self.place}), |app, p| { sound::play("sparkle", 1.2); app.toast(Toast::new("ok", text(&p, "name")).title("Favorite added")) })
+        self.call("favorites.add", json!({"place": self.place}), |app, p| { sound::play("sparkle", 1.2); app.toast(Toast::new("ok", own(&text(&p, "name"))).title("Favorite added")) })
     }
 
     // Starting and closing
@@ -277,7 +290,7 @@ impl App {
                 x += w + 7.0;
             }
             col.y = y + 34.0;
-            let mut tools = vec![("Browser", "globe"), ("Quick Log In", "phone"), ("Avatar", "shirt"), ("Friends", "heart"), ("Private servers", "game"), ("Window", "shrink"), ("Password", "key"), ("Email", "mail"), ("Display name", "edit"), ("Account PIN", "lock"), ("Sign out others", "out"), ("Copy", "copy"), ("Details", "list"), ("Check login", "pulse")];
+            let mut tools = vec![("Browser", "globe"), ("Quick Log In", "phone"), ("Avatar", "shirt"), ("Friends", "users"), ("Compare items", "compare"), ("Tags", "tag"), ("Private servers", "game"), ("Window", "shrink"), ("Password", "key"), ("Email", "mail"), ("Display name", "edit"), ("Account PIN", "lock"), ("Sign out others", "out"), ("Copy", "copy"), ("Details", "list"), ("Check login", "pulse")];
             if self.on("Developer", "DevMode") { tools.push(("Fields", "code")) }
             for pair in tools.chunks(2) {
                 let r = col.next(41.0);
@@ -286,12 +299,16 @@ impl App {
             }
         });
     }
+    /// One account has its own page. With several, something is done for all of them.
+    pub fn friends_tool(&mut self) { let all = self.targets(); if all.len() > 1 { self.friends_dialog(all) } else { self.open_friends(None) } }
     fn tool_clicked(&mut self, name: &str) {
         match name {
             "Browser" => { let m = browser_kinds(); self.point_menu(m) }
             "Copy" => { let m = self.copy_kinds(); self.point_menu(m) }
             "Avatar" => self.open_avatars(),
-            "Friends" => self.friends(),
+            "Friends" => self.friends_tool(),
+            "Compare items" => self.open_items(),
+            "Tags" => self.manage_tags(),
             "Private servers" => self.private_servers(),
             "Window" => { let all = self.targets(); self.window_settings(all) }
             "Details" => { let ids: Vec<_> = self.targets().iter().map(|a| a.id.clone()).collect(); self.tell("accounts.dump", json!({"ids": ids})) }
@@ -319,14 +336,14 @@ impl App {
         let running = accounts.iter().any(|a| a.running());
         let all = Rc::new(accounts);
         let with = |act: fn(&mut App, Vec<Rc<Account>>)| { let all = all.clone(); move |app: &mut App| act(app, all.to_vec()) };
-        let mut o = vec![Opt::title(one.as_ref().map(|a| self.name(a)).unwrap_or_else(|| plural(all.len(), "account"))), Opt::new("Join server", "play").fill().run(with(|app, a| app.join(Some(a))))];
+        let mut o = vec![Opt::title(one.as_ref().map(|a| own(&self.name(a))).unwrap_or_else(|| plural(all.len(), "account"))), Opt::new("Join server", "play").fill().run(with(|app, a| app.join(Some(a))))];
         if running { o.extend([Opt::new("Show window", "maximize").run(with(|app, a| app.players("show", a))), Opt::new("Minimize window", "minus").run(with(|app, a| app.players("minimize", a))), Opt::new("Close Roblox", "stop").run(with(|app, a| app.players("close", a)))]) }
         else { o.push(Opt::new("Open Roblox app", "phone").run(with(|app, a| app.tell("launch.app", json!({"ids": a.iter().map(|a| &a.id).collect::<Vec<_>>()}))))) }
-        o.extend([Opt::line(), Opt::new("Copy", "copy").sub(self.copy_kinds()), Opt::new("Browser", "globe").sub(browser_kinds()), Opt::new("Avatar", "shirt").run(|app| app.open_avatars()), Opt::new("Friends", "heart").run(|app| app.friends()), Opt::new("Private servers", "game").run(|app| app.private_servers()), Opt::new("Window settings", "shrink").run(with(|app, a| app.window_settings(a)))]);
+        o.extend([Opt::line(), Opt::new("Copy", "copy").sub(self.copy_kinds()), Opt::new("Browser", "globe").sub(browser_kinds()), Opt::new("Avatar", "shirt").run(|app| app.open_avatars()), Opt::new("Friends", "users").run(|app| app.friends_tool()), Opt::new("Compare items", "compare").run(|app| app.open_items()), Opt::new("Private servers", "game").run(|app| app.private_servers()), Opt::new("Window settings", "shrink").run(with(|app, a| app.window_settings(a)))]);
         if one.is_some() { o.push(Opt::new("Quick Log In", "phone").run(|app| app.tool_clicked("Quick Log In"))) }
         o.push(Opt::line());
         if one.is_some() { o.push(Opt::new("Edit", "edit").run(|app| app.edit_account())) } else { o.push(Opt::new("Description", "note").run(with(|app, a| app.describe_many(a)))) }
-        o.extend([Opt::new("Move to group", "move").run(|app| app.move_accounts()), Opt::new("Save current game", "bookmark").run(with(|app, a| app.save_place(a))), Opt::new("Check login", "pulse").run(with(|app, a| app.check_logins(a)))]);
+        o.extend([Opt::new("Move to group", "move").run(|app| app.move_accounts()), Opt::new("Tags", "tag").sub(self.tag_options()), Opt::new("Save current game", "bookmark").run(with(|app, a| app.save_place(a))), Opt::new("Check login", "pulse").run(with(|app, a| app.check_logins(a)))]);
         if one.is_some() { o.push(Opt::new("Log in again", "user").run(with(|app, a| app.login_again(a[0].clone())))) }
         o.extend([Opt::line(), Opt::new("Remove", "trash").danger().run(with(|app, a| app.remove_accounts(a)))]);
         self.point_menu(o)
@@ -360,7 +377,7 @@ fn games_menu(app: &App) -> Menu {
         let list: Vec<Opt> = games.into_iter().filter(|g| !g.value.is_empty() && seen.insert(g.value.clone())).collect();
         if !list.is_empty() { options.push(Opt::title(title)); options.extend(list) }
     };
-    if let Some(a) = app.current() { add(app.name(&a), app.games_of(&a.id).iter().map(|g| Opt::new(g.name.clone(), "game").image(g.icon.clone()).value(g.place.clone())).collect()) }
+    if let Some(a) = app.current() { add(own(&app.name(&a)), app.games_of(&a.id).iter().map(|g| Opt::new(g.name.clone(), "game").image(g.icon.clone()).value(g.place.clone())).collect()) }
     add("Favorites".into(), app.favorites.iter().filter(|p| p.server.is_empty()).map(|p| Opt::new(p.name.clone(), "star").image(p.icon.clone()).value(p.place.to_string())).collect());
     add("Private servers".into(), app.favorites.iter().filter(|p| !p.server.is_empty()).map(|p| Opt { place: p.place.to_string(), server: p.server.clone(), flags: app.flags_of(p, true), ..Opt::new(p.name.clone(), "lock").image(p.icon.clone()).value(p.id.clone()) }).collect());
     add("Recent".into(), app.recent.iter().map(|p| Opt::new(p.name.clone(), "clock").image(p.icon.clone()).value(p.place.to_string())).collect());

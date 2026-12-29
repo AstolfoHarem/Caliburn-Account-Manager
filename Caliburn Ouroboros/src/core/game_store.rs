@@ -86,6 +86,37 @@ pub fn give_back(taken: Map<String, Value>) {
     SAVE.after(300)
 }
 
+/// Every picture that is used.
+pub fn used_photos() -> Vec<String> { let mut all: Vec<_> = lock(&GAMES).iter().flat_map(|all| all.values()).flat_map(photos).collect(); all.sort(); all.dedup(); all }
+
+/// Adds the games of a backup. A game that is here already stays as it is. Returns the pictures that belong to the new ones.
+pub fn merge(saved: &Value) -> Vec<String> {
+    let mut wanted = vec![];
+    {
+        let mut all = lock(&GAMES);
+        let all = all.get_or_insert_default();
+        for (account, games) in saved.as_object().into_iter().flatten() {
+            let new: Vec<Value> = { let here = all.get(account).map(Json::items).unwrap_or_default(); games.items().iter().map(game).filter(|game| !here.iter().any(|old| old["id"] == game["id"])).collect() };
+            if new.is_empty() { continue }
+            let new = Value::Array(new);
+            wanted.extend(photos(&new));
+            if let Some(list) = all.entry(account.clone()).or_insert_with(|| json!([])).as_array_mut() { list.extend(new.items().iter().cloned()) }
+        }
+    }
+    if !wanted.is_empty() { lock(&KEPT).extend(wanted.iter().cloned()) }
+    SAVE.after(300);
+    wanted
+}
+
+/// A picture from a backup, under the name it had.
+pub fn restore_photo(name: &str, data: &[u8]) -> Out {
+    let Some(ending) = kind(data).filter(|_| data.len() <= PHOTO_LIMIT) else { return Ok(()) };
+    let plain = name.strip_suffix(ending).and_then(|name| name.strip_suffix('.')).is_some_and(|name| !name.is_empty() && name.chars().all(|letter| letter.is_ascii_alphanumeric() || letter == '-'));
+    let file = paths::photos().join(name);
+    if plain && !file.exists() { paths::write_safely(&file, data)? }
+    Ok(())
+}
+
 /// The names of all pictures in the games of an account.
 fn photos(games: &Value) -> Vec<String> { games.items().iter().flat_map(|game| game["slots"].items()).flat_map(|slot| slot["photos"].items()).map(|name| name.words().to_lowercase()).collect() }
 

@@ -6,9 +6,13 @@ pub mod control;
 pub mod demo;
 pub mod dialogs;
 pub mod drop;
+pub mod find;
+pub mod friends;
 pub mod gallery;
 pub mod inspector;
+pub mod items;
 pub mod kit;
+pub mod lang;
 pub mod layers;
 pub mod loading;
 pub mod menu;
@@ -21,6 +25,7 @@ pub mod settings;
 pub mod setup;
 pub mod sound;
 pub mod storage;
+pub mod tags;
 pub mod window;
 
 /// Where the open account, closed groups and chosen games are kept. Not set in demos.

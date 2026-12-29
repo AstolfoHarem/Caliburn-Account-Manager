@@ -1,5 +1,5 @@
 //! What the window knows, and how it talks to the rest of the program.
-use super::{control::ControlView, layers::{Dialog, Layer, Toast}, loading::Loading, menu::OpenMenu, motion, paint::{self, Pal}, servers::{AvatarView, ServerView}, settings::SettingsView, sound, storage::Store, window::{Mode, Window}};
+use super::{control::ControlView, lang, layers::{Dialog, Layer, Toast}, loading::Loading, menu::OpenMenu, motion, paint::{self, Pal}, servers::{AvatarView, ServerView}, settings::SettingsView, sound, storage::Store, window::{Mode, Window}};
 use egui::{Context, Id, Rect, TextureHandle, TextureId, Vec2, vec2};
 use serde_json::{Value, json};
 use std::{collections::{HashMap, HashSet}, rc::Rc, sync::{Arc, Mutex, mpsc}, time::{SystemTime, UNIX_EPOCH}};
@@ -63,13 +63,13 @@ pub fn natural_key(text: &str) -> (Vec<(u64, String)>, String) {
 }
 
 #[derive(Clone, Default, PartialEq)]
-pub struct Account { pub id: String, pub user: String, pub alias: String, pub desc: String, pub group: String, pub fav: bool, pub used: f64, pub aging: f32, pub state: String, pub expired: bool, pub launching: String, pub presence: i64, pub playing: String, pub has_password: bool, pub limit: String, pub no_afk: bool, pub no_rejoin: bool, pub start_away: bool, pub saved_place: String, pub saved_job: String, pub keep_cookie: bool }
+pub struct Account { pub id: String, pub user: String, pub alias: String, pub desc: String, pub group: String, pub fav: bool, pub tags: Vec<String>, pub used: f64, pub aging: f32, pub state: String, pub expired: bool, pub launching: String, pub presence: i64, pub playing: String, pub has_password: bool, pub limit: String, pub no_afk: bool, pub rejoin: bool, pub start_away: bool, pub saved_place: String, pub saved_job: String, pub keep_cookie: bool }
 impl Account {
     fn read(v: &Value) -> Rc<Account> {
         Rc::new(Account {
             id: text(v, "id"), user: text(v, "user"), alias: text(v, "alias"), desc: text(v, "desc"), group: text(v, "group"), fav: flag(v, "fav"), used: v["used"].as_f64().unwrap_or(0.0), aging: v["aging"].as_f64().unwrap_or(-1.0) as f32,
-            state: text(v, "state"), expired: flag(v, "expired"), launching: text(v, "launching"), presence: int(&v["presence"], "type"), playing: text(&v["presence"], "text"), has_password: flag(v, "hasPassword"), limit: text(v, "limit"), no_afk: flag(v, "noAfk"), no_rejoin: flag(v, "noRejoin"), start_away: flag(v, "startAway"),
-            saved_place: text(v, "savedPlace"), saved_job: text(v, "savedJob"), keep_cookie: flag(v, "keepCookie"),
+            state: text(v, "state"), expired: flag(v, "expired"), launching: text(v, "launching"), presence: int(&v["presence"], "type"), playing: text(&v["presence"], "text"), has_password: flag(v, "hasPassword"), limit: text(v, "limit"), no_afk: flag(v, "noAfk"), rejoin: flag(v, "rejoin"), start_away: flag(v, "startAway"),
+            tags: list(&v["tags"]).iter().filter_map(|x| x.as_str().map(str::to_owned)).collect(), saved_place: text(v, "savedPlace"), saved_job: text(v, "savedJob"), keep_cookie: flag(v, "keepCookie"),
         })
     }
     pub fn running(&self) -> bool { self.state == "running" }
@@ -120,7 +120,8 @@ pub struct App {
     pub pics: HashMap<String, Pic>,
 
     // What it shows
-    pub accounts: Vec<Rc<Account>>, pub faces: HashMap<String, String>, pub settings: Value, pub theme: Value,
+    pub accounts: Vec<Rc<Account>>, /// The groups that were made, also those without accounts
+    pub groups: Vec<String>, pub tags: Vec<super::tags::Tag>, pub history: super::tags::HistoryView, pub faces: HashMap<String, String>, pub settings: Value, pub theme: Value,
     pub recent: Vec<Rc<Place>>, pub favorites: Vec<Rc<Place>>, pub checking: HashSet<String>, pub games: HashMap<String, Vec<Game>>,
     pub active: String, pub group: String, pub stars: bool, pub checked: HashSet<String>, pub last_checked: String, pub closed: HashSet<String>, pub chosen_games: HashMap<String, String>,
     pub tab: usize, pub join_by: usize, pub place: String, pub target: String, pub queue: Option<Queue>, pub version: String, pub blocker: String, pub locked: bool, pub problem: String,
@@ -133,9 +134,35 @@ pub struct App {
     drawn: (f64, std::time::Instant),
     pub shell: Rect, pub open: bool, pub pill: bool, pub leaving: bool, pub exiting: bool,
     pub menu: Option<OpenMenu>, pub layers: Vec<Layer>, pub dialog: Option<Dialog>, pub toasts: Vec<Toast>, pub toast_count: u64,
-    pub loading: Option<Loading>, pub servers: ServerView, pub avatars: AvatarView, pub control: ControlView, pub set: SettingsView, pub store: Store,
+    pub loading: Option<Loading>, pub servers: ServerView, pub avatars: AvatarView, pub friends: super::friends::FriendView, pub items: super::items::ItemView, pub find: super::find::FindView, pub icons: Icons, pub control: ControlView, pub set: SettingsView, pub store: Store,
     pub look_from: Pal, pub look_to: Pal, pub look_key: String, pub inputs: HashMap<Id, String>,
     remember_at: f64, had_focus: bool, saved_bounds: Option<[i32; 4]>, pub dropped: Arc<Mutex<Vec<super::drop::Dropped>>>, pub shots: Vec<(f64, String)>, pub steps: Vec<(f64, String)>, pub swap_way: f32, pub keep_count: u64,
+}
+
+/// Pictures whose address is only asked for when they come into sight, many at once.
+#[derive(Default)]
+pub struct Icons { known: HashMap<(&'static str, String), String>, wanted: Vec<(&'static str, String)>, asked: HashSet<(&'static str, String)> }
+impl App {
+    /// The picture of a user or an item. `op` is the request that knows its address.
+    pub fn icon(&mut self, op: &'static str, id: &str) -> Option<(TextureId, Vec2)> {
+        let key = (op, id.to_owned());
+        if let Some(url) = self.icons.known.get(&key).cloned() { return self.pic(&url) }
+        if !id.is_empty() && id != "0" && self.icons.asked.insert(key.clone()) { self.icons.wanted.push(key) }
+        None
+    }
+    /// Asks for the ones that came into sight.
+    fn ask_icons(&mut self) {
+        for (op, name) in [("friends.faces", "users"), ("inventory.pictures", "items")] {
+            let ids: Vec<String> = self.icons.wanted.iter().filter(|x| x.0 == op).map(|x| x.1.clone()).collect();
+            if ids.is_empty() { continue }
+            self.icons.wanted.retain(|x| x.0 != op);
+            self.ask(op, json!({name: ids}), move |app, v| match v {
+                Ok(v) => for (id, url) in v.as_object().into_iter().flatten() { app.icons.known.insert((op, id.clone()), url.as_str().unwrap_or("").to_owned()); },
+                // Another try when they are shown the next time.
+                Err(_) => for id in ids { app.icons.asked.remove(&(op, id)); },
+            })
+        }
+    }
 }
 
 pub fn read_games(v: &Value) -> HashMap<String, Vec<Game>> { v.as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), list(v).iter().map(Game::read).collect())).collect()).unwrap_or_default() }
@@ -156,13 +183,13 @@ impl App {
         }
         App {
             ctx, window, backend, tx, rx, waiting: HashMap::new(), last_call: 0, timers: vec![], pictures, pics: HashMap::new(),
-            accounts: vec![], faces: HashMap::new(), settings: json!({}), theme: json!({}), recent: vec![], favorites: vec![], checking: HashSet::new(), games: HashMap::new(),
+            accounts: vec![], groups: vec![], tags: vec![], history: Default::default(), faces: HashMap::new(), settings: json!({}), theme: json!({}), recent: vec![], favorites: vec![], checking: HashSet::new(), games: HashMap::new(),
             active: String::new(), group: String::new(), stars: false, checked: HashSet::new(), last_checked: String::new(), closed: HashSet::new(), chosen_games: HashMap::new(),
             tab: 0, join_by: 0, place: String::new(), target: String::new(), queue: None, version: String::new(), blocker: String::new(), locked: false, problem: String::new(),
             search: String::new(), undos: 0, facts: HashMap::new(), news: 1, drag: None, fresh: String::new(), rows_top: false, show_row: String::new(),
             drawn: (0.0, std::time::Instant::now()),
             shell: Rect::NOTHING, open: false, pill: false, leaving: false, exiting: false, menu: None, layers: vec![], dialog: None, toasts: vec![], toast_count: 0,
-            loading: None, servers: Default::default(), avatars: Default::default(), control: Default::default(), set: Default::default(), store: Default::default(),
+            loading: None, servers: Default::default(), avatars: Default::default(), friends: Default::default(), items: Default::default(), find: Default::default(), icons: Default::default(), control: Default::default(), set: Default::default(), store: Default::default(),
             look_from: Pal::day(), look_to: Pal::day(), look_key: String::new(), inputs: HashMap::new(), remember_at: 0.0, had_focus: false, saved_bounds: None, dropped: Default::default(), shots: vec![], steps: vec![], swap_way: 1.0, keep_count: 0,
         }
     }
@@ -217,6 +244,7 @@ impl App {
             "servers" => self.servers_news(data),
             "control" => for (key, place) in [("status", &mut self.control.status), ("relaunch", &mut self.control.relaunch), ("rejoin", &mut self.control.rejoin), ("afk", &mut self.control.afk), ("afkWaits", &mut self.control.afk_waits)] { if let Some(now) = data[key].as_str() { *place = now.to_owned() } },
             "toast" => { let kind = match text(&data, "kind").as_str() { "ok" => "ok", "warn" => "warn", "bad" => "bad", _ => "info" }; self.toast(Toast::new(kind, text(&data, "text")).title(text(&data, "title"))) }
+            "history" => self.history_news(&data),
             "prompt" => self.question(data),
             "progress" => self.progress(&data),
             "update" => self.update_news(data),
@@ -229,7 +257,10 @@ impl App {
     }
 
     pub fn read_accounts(&mut self, v: &Value) { self.accounts = list(v).iter().map(Account::read).collect() }
+    pub fn read_groups(&mut self, v: &Value) { if let Some(all) = v.as_array() { self.groups = all.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect() } }
     fn accounts_news(&mut self, data: Value) {
+        self.read_groups(&data["groups"]);
+        self.read_tags(&data["tags"]);
         if data["all"].is_array() {
             let known: HashSet<String> = self.accounts.iter().map(|a| a.id.clone()).collect();
             self.read_accounts(&data["all"]);
@@ -238,7 +269,7 @@ impl App {
             let ids: HashSet<String> = self.accounts.iter().map(|a| a.id.clone()).collect();
             self.checked.retain(|id| ids.contains(id));
             if !ids.contains(&self.active) { self.active = added.or_else(|| self.visible().first().map(|a| a.id.clone())).or_else(|| self.accounts.first().map(|a| a.id.clone())).unwrap_or_default() }
-            if !self.group.is_empty() && !self.accounts.iter().any(|a| a.group == self.group) { self.group.clear() }
+            if !self.group.is_empty() && !self.group_names().contains(&self.group) { self.group.clear() }
         } else {
             for v in list(&data["changed"]) { let a = Account::read(v); if let Some(old) = self.accounts.iter_mut().find(|b| b.id == a.id) { *old = a } }
         }
@@ -264,9 +295,19 @@ impl App {
         match name {
             "WindowScale" => { let before = self.ctx.zoom_factor(); let now = self.number("General", "WindowScale", 1.0).clamp(0.5, 3.0); if self.window.mode == Mode::Full && self.window.before.is_none() && (now - before).abs() > 0.001 { let top = self.on("Interface", "AlwaysOnTop"); self.window.grow(now / before, top) } }
             "AlwaysOnTop" => self.window.set_top(self.window.mode == Mode::Pill || self.on("Interface", "AlwaysOnTop")),
+            "Language" => lang::choose(self.setting("Interface", "Language")),
             "Sounds" => sound::volume(self.number("Interface", "Sounds", 50.0)),
+            "HideCapture" => self.window.hide_from_capture(self.on("General", "HideCapture")),
             _ => {}
         }
+    }
+    /// All settings at once, at the start and from a backup.
+    pub fn use_settings(&mut self, all: Value) {
+        self.settings = all;
+        self.news += 1;
+        lang::choose(self.setting("Interface", "Language"));
+        sound::volume(self.number("Interface", "Sounds", 50.0));
+        if self.on("General", "HideCapture") { self.window.hide_from_capture(true) }
     }
 
     // Accounts
@@ -277,7 +318,7 @@ impl App {
     pub fn name(&self, a: &Account) -> String { if a.alias.is_empty() { self.shown(a) } else { a.alias.clone() } }
     /// What an action applies to: every checked account, or the open one.
     pub fn targets(&self) -> Vec<Rc<Account>> { if self.checked.is_empty() { self.current().into_iter().collect() } else { self.accounts.iter().filter(|a| self.checked.contains(&a.id)).cloned().collect() } }
-    pub fn group_names(&self) -> Vec<String> { let mut names: Vec<String> = self.accounts.iter().map(|a| a.group.clone()).collect::<HashSet<_>>().into_iter().collect(); names.sort_by(|a, b| natural(a, b)); names }
+    pub fn group_names(&self) -> Vec<String> { let mut names: Vec<String> = self.accounts.iter().map(|a| a.group.clone()).chain(self.groups.iter().cloned()).collect::<HashSet<_>>().into_iter().collect(); names.sort_by(|a, b| natural(a, b)); names }
     pub fn games_of(&self, id: &str) -> &[Game] { self.games.get(id).map_or(&[], |g| g) }
 
     // Pictures
@@ -478,7 +519,7 @@ impl eframe::App for App {
         let there = self.window.settled(screen.size() * ctx.pixels_per_point());
         if !there { ctx.request_repaint() }
         if self.pill && there { self.draw_pill(ui) }
-        if self.open && there && screen.width() > 300.0 { self.draw_shell(ui); self.draw_layers() }
+        if self.open && there && screen.width() > 300.0 { self.draw_shell(ui); self.draw_layers(); self.ask_icons() }
         self.draw_menu();
         self.draw_toasts(screen);
         self.draw_ghost();

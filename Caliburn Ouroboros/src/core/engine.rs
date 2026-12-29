@@ -31,6 +31,7 @@ pub fn start() {
     settings::on_change(|section, name| match (section, name) {
         ("General", "ShowPresence") => ui::background("Presence", || presence::update(&accounts::all(), false)),
         ("General", "EnableMultiRbx") => ui::background("Multi Roblox", || check_multi(false)),
+        ("AccountControl", "Opacity") => stage::fade(&players::all(), stage::opacity()),
         _ => {}
     });
 

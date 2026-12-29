@@ -33,7 +33,7 @@ static QUESTIONS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static BEFORE_ALL: extern "C" fn() = { extern "C" fn before() { if pretend::played() { std::process::exit(0) } } before };
 
 macro_rules! groups { ($($name:ident)*) => { $(#[test] fn $name() { run(stringify!($name), checks::$name) })* } }
-groups! { files logins listing destinations launching games_and_servers saved storage people watching several_windows one_copy control relaunching relaunching_windows no_freeze sound_after_muting fewer_requests names_and_limits coming_back stopping_to_come_back messages undoing own_desktop updates installing requests pictures_and_photos network formats at_once }
+groups! { files logins listing groups_and_tags looking_back friends_and_items backups destinations launching games_and_servers saved storage people watching several_windows one_copy control relaunching relaunching_windows no_freeze sound_after_muting fewer_requests names_and_limits coming_back stopping_to_come_back messages undoing own_desktop updates installing requests pictures_and_photos network formats at_once }
 
 // These need more than this program: the .NET version, a hidden desktop, or the internet. Started by hand with --ignored.
 macro_rules! by_hand { ($($name:ident)*) => { $(#[test] #[ignore] fn $name() { run(stringify!($name), by_hand::$name) })* } }
@@ -298,6 +298,178 @@ mod checks {
         check_with("bundles changes for the window", (1..=3).contains(&events("accounts").len()), events("accounts").len());
     }
 
+    pub fn groups_and_tags() {
+        fresh(&["One", "Two", "Three"]);
+        let names = || { let groups: Vec<String> = serde_json::from_str(&settings::get("General", "Groups")).unwrap_or_default(); groups.join(",") };
+
+        accounts::add_group(" Farm ").unwrap();
+        accounts::add_group("Main").unwrap();
+        check_with("makes groups without accounts", names() == "Farm,Main", names());
+        refused("a group is made once", "already", accounts::add_group("Farm"));
+        refused("it needs a name", "Enter", accounts::add_group("  "));
+        accounts::edit(&strings(&["100"]), &json!({ "group": "Farm" })).unwrap();
+        accounts::rename_group("Farm", "Farming");
+        check_with("a new name goes to the accounts and the empty groups stay", group("100") == "Farming" && names().contains("Farming") && names().contains("Main") && !names().split(',').any(|name| name == "Farm"), names());
+        accounts::edit(&strings(&["100"]), &json!({ "group": "Default" })).unwrap();
+        check_with("a group stays when its last account leaves", names().contains("Farming"), names());
+        accounts::edit(&strings(&["101"]), &json!({ "group": "Farming" })).unwrap();
+        accounts::rename_group("Farming", "");
+        check_with("deleting one moves its accounts to Default", group("101") == "Default" && names() == "Main", names());
+
+        // Tags
+        let tags = |id: &str| one(id).read(|data| data.tags()).join(",");
+        accounts::save_tag("", "Trade", "#FFB65C").unwrap();
+        accounts::save_tag("", "Level 100", "#66C2FF").unwrap();
+        refused("a tag is made once", "already", accounts::save_tag("", "Trade", "#FFB65C"));
+        refused("a tag needs a real color", "color", accounts::save_tag("", "Other", "red"));
+        for id in ["100", "101"] { accounts::tag(&strings(&[id]), "Trade", true).unwrap() }
+        accounts::tag(&strings(&["100"]), "Level 100", true).unwrap();
+        check_with("accounts can have several tags", tags("100") == "Trade,Level 100" && tags("101") == "Trade" && tags("102").is_empty(), tags("100"));
+        accounts::save_tag("Trade", "Trading", "#FF0000").unwrap();
+        check_with("a new name goes to the accounts", tags("100") == "Trading,Level 100" && tags("101") == "Trading", tags("100"));
+        accounts::tag(&strings(&["101"]), "Trading", false).unwrap();
+        check("a tag can be taken off", tags("101").is_empty());
+        accounts::delete_tag("Trading");
+        check_with("a deleted tag is gone everywhere", tags("100") == "Level 100" && !settings::get("General", "Tags").contains("Trading"), tags("100"));
+        accounts::save_now();
+        check("tags are saved with the account", saved_text().contains("Level 100"));
+    }
+
+    pub fn looking_back() {
+        let accounts = fresh(&["One", "Two"]);
+        let kinds = || history::view().items().iter().map(|entry| entry["kind"].words()).collect::<Vec<_>>().join(",");
+        let count = |wanted: usize| until(|| history::view().items().len() == wanted);
+        let before = tools::now();
+
+        history::enter(7);
+        history::joined(&accounts[0], before - 60_000, 1818, "Thing 1818", false);
+        history::ended(7, &accounts[0], 1818, Some("Lost the connection".into()));
+        count(2);
+        history::joined(&accounts[0], tools::now(), 1818, "Thing 1818", true);
+        history::failed(&accounts[1], "The game did not load");
+        check_with("the newest is on top", kinds() == "failed,back,lost,joined", kinds());
+        let lost = history::view()[2].clone();
+        check_with("it knows who, where, why and how long", lost["id"] == "100" && lost["name"] == "One" && lost["place"] == 1818 && lost["text"] == "Lost the connection" && lost["seconds"].whole().is_some(), &lost);
+        history::ended(9, &accounts[1], 1818, None);
+        pause(200);
+        check("a window that was never in a game leaves nothing", history::view().items().len() == 4);
+
+        history::finish();
+        let saved = fs::read_to_string(paths::history()).unwrap();
+        check("it is saved", serde_json::from_str::<Value>(&saved).unwrap().items().len() == 4);
+        set("General", "History", "false");
+        history::failed(&accounts[1], "x");
+        check("nothing is written down when it is off", history::view().items().len() == 4);
+        set("General", "History", "true");
+        for _ in 0..1005 { history::failed(&accounts[1], "x") }
+        check("only the newest 1000 stay", history::view().items().len() == 1000);
+        history::clear().unwrap();
+        history::finish();
+        check_with("clearing empties it", history::view().items().is_empty(), kinds());
+    }
+
+    pub fn friends_and_items() {
+        fresh(&["One", "Two", "Three"]);
+        { let mut roblox = roblox(); let me = &mut roblox.people[0]; me.friends = vec![101, 900, 102]; me.wanted = vec![801, 802, 803]; }
+        let ok = |op: &str, args: Value| call(op, &args).unwrap_or_else(|error| { check_with(op, false, error); Value::Null });
+        let ids = |list: &Value| list.items().iter().map(|friend| friend["id"].words()).collect::<Vec<_>>().join(",");
+
+        let list = ok("friends.list", json!({ "id": "100" }));
+        check_with("lists the friends with their names", list["friends"].items().len() == 3 && list["friends"].items().iter().any(|friend| friend["id"] == "900" && friend["name"] == "User900" && friend["display"] == "User900 D"), &list);
+        check("and tells how many requests wait", list["requests"] == 3);
+        check_with("requests have a time", ok("friends.requests", json!({ "id": "100" }))[0]["sent"].whole().is_some_and(|sent| sent > 1_700_000_000_000), ok("friends.requests", json!({ "id": "100" })));
+
+        let done = ok("friends.accept", json!({ "id": "100", "users": ["801", "555", "802"] }));
+        check_with("accepting stops at the first that fails and says so", done["done"] == json!(["801"]) && done["problem"].is_string(), &done);
+        ok("friends.accept", json!({ "id": "100", "users": ["802"] }));
+        check_with("accepted ones are friends", { let now = ok("friends.list", json!({ "id": "100" })); ids(&now["friends"]).contains("801") && ids(&now["friends"]).contains("802") && now["requests"] == 1 }, "");
+        ok("friends.decline", json!({ "id": "100", "users": ["803"] }));
+        ok("friends.remove", json!({ "id": "100", "users": ["900"] }));
+        let now = ok("friends.list", json!({ "id": "100" }));
+        check_with("declining and unfriending work", now["requests"] == 0 && !ids(&now["friends"]).contains("900"), &now);
+        roblox().people[0].wanted = vec![1, 2];
+        ok("friends.decline", json!({ "id": "100", "users": [], "all": true }));
+        check("declines all at once", roblox().people[0].wanted.is_empty());
+        let names = roblox().asked("users.roblox.com/v1/users");
+        ok("friends.list", json!({ "id": "100" }));
+        check("a name is asked for once", roblox().asked("users.roblox.com/v1/users") == names);
+
+        // Items
+        let all = ok("inventory", json!({ "ids": ["100", "101"], "kind": "accessories" }));
+        let item = |id: &str| all["items"].items().iter().find(|item| item["id"] == id).cloned().unwrap_or_default();
+        check_with("everyone's items are in one list", all["items"].items().len() == 4 && item("1")["have"] == json!({ "100": 1, "101": 1 }) && item("100")["have"] == json!({ "100": 1 }) && item("2")["have"]["101"] == 1, &all);
+        check_with("with how many each has", all["accounts"].items().iter().all(|account| account["count"] == 3 && account["problem"].is_null()), &all["accounts"]);
+        let all = ok("inventory", json!({ "ids": ["100"], "kind": "limiteds" }));
+        check_with("two copies of a limited count twice", all["items"][0]["have"]["100"] == 2 && all["accounts"][0]["worth"] == 1800, &all);
+        check_with("game passes too", ok("inventory", json!({ "ids": ["100"], "kind": "passes" }))["items"][0]["picture"] == "78", "");
+        check("another kind is refused", call("inventory", &json!({ "ids": ["100"], "kind": "x" })).is_err());
+        let limited = { roblox().limit_next = 1; ok("inventory", json!({ "ids": ["100", "101"], "kind": "accessories" })) };
+        check_with("one that fails does not hide the other", limited["accounts"].items().len() == 2 && !limited["items"].items().is_empty(), &limited);
+    }
+
+    pub fn backups() {
+        fresh(&["One", "Two"]);
+        forget_favorites();
+        game_store::load().unwrap();
+        let photo = [b"\x89PNG\r\n\x1a\n".as_slice(), &[1; 50]].concat();
+        let name = game_store::add_photo(&photo).unwrap();
+        accounts::add_group("Farm").unwrap();
+        accounts::save_tag("", "Trade", "#FFB65C").unwrap();
+        accounts::edit(&strings(&["100"]), &json!({ "group": "Farm", "alias": "Boss" })).unwrap();
+        accounts::tag(&strings(&["100"]), "Trade", true).unwrap();
+        game_store::set("100", &json!([{ "id": "g1", "name": "Game", "slots": [{ "id": "s1", "name": "Slot", "photos": [name] }] }])).unwrap();
+        places::add_favorite(1818, None, Some("Mine"), None).unwrap();
+        history::failed(&one("100"), "The game did not load");
+        set("AntiAfk", "Minutes", "9");
+        set("Interface", "Bounds", "1,2,3,4");
+        theme::save(&json!({ "FormsBG": "#123456" })).unwrap();
+        let old_token = token("101");
+
+        let file = pretend::folder().join("test.caliburn");
+        backup::write(&file, "secret").unwrap();
+        let bytes = fs::read(&file).unwrap();
+        let holds = |text: &str| bytes.windows(text.len()).any(|part| part == text.as_bytes());
+        check("nothing can be read without the password", !holds("One") && !holds(&token("100")[..40]) && !holds("games.json") && bytes.starts_with(b"Caliburn Account Manager backup1"));
+
+        refused("the wrong password opens nothing", "Wrong password", backup::restore(&file, "other", true));
+        refused("other files are refused", "not a Caliburn backup", { fs::write(pretend::folder().join("x"), "hello").unwrap(); backup::restore(&pretend::folder().join("x"), "secret", true) });
+        let mut broken = bytes.clone();
+        broken[200] ^= 1;
+        fs::write(pretend::folder().join("y"), broken).unwrap();
+        refused("a damaged one too", "damaged", backup::restore(&pretend::folder().join("y"), "secret", true));
+        check("and nothing was changed", accounts::count() == 2);
+
+        // Another PC: nothing is there.
+        game_store::take(&strings(&["100"]));
+        game_store::save();
+        fs::remove_file(paths::photos().join(&name)).unwrap();
+        accounts::remove(&strings(&["100"]));
+        accounts::rename_group("Farm", "");
+        accounts::delete_tag("Trade");
+        forget_favorites();
+        history::clear().unwrap();
+        theme::reset().unwrap();
+        set("AntiAfk", "Minutes", "17");
+        set("Interface", "Bounds", "5,6,7,8");
+        // This login is newer than the one in the backup.
+        one("101").edit(|data| { data.token = "NEWER".into(); data.last_use = Moment::now(); });
+
+        let result = backup::restore(&file, "secret", true).unwrap();
+        check_with("brings the account back", result["added"] == 1 && result["games"] == 1 && one("100").read(|data| data.alias == "Boss" && data.group == "Farm" && data.tags() == ["Trade"]), format!("{} {}", result["added"], result["games"]));
+        check("a newer login stays", token("101") == "NEWER" && old_token != "NEWER");
+        check_with("with groups and the colors of tags", settings::get("General", "Groups").contains("Farm") && settings::get("General", "Tags").contains("#FFB65C"), settings::get("General", "Tags"));
+        check("with the games and their pictures", game_store::view()["100"][0]["name"] == "Game" && fs::read(paths::photos().join(&name)).unwrap() == photo);
+        check("with favorites and history", favorites().iter().any(|entry| entry["name"] == "Mine") && history::view().items().len() == 1);
+        check("with settings and colors", settings::get("AntiAfk", "Minutes") == "9" && theme::load(None).unwrap()["FormsBG"] == "#123456");
+        check("but not the place of the window", settings::get("Interface", "Bounds") == "5,6,7,8");
+
+        set("AntiAfk", "Minutes", "17");
+        let again = backup::restore(&file, "secret", false).unwrap();
+        check_with("a second time nothing is doubled", again["added"] == 0 && again["games"] == 0 && accounts::count() == 2 && game_store::view()["100"].items().len() == 1 && history::view().items().len() == 1, format!("{} {}", again["added"], again["games"]));
+        check("settings can stay as they are", settings::get("AntiAfk", "Minutes") == "17");
+        refused("a short password is refused", "4 or more", call("backup.save", &json!({ "password": "abc" })).map_err(Fail::Problem));
+    }
+
     pub fn destinations() {
         fresh(&["One"]);
         const JOB: &str = "11111111-2222-3333-4444-555555555555";
@@ -370,10 +542,10 @@ mod checks {
         lock(&QUESTIONS).clear();
         lock(&ANSWERS).clear();
         answer_next("no");
-        check("asks before following someone who is not in a game", matches!(launcher::follow_user("Friend"), Err(Fail::Cancelled)));
+        check("asks before following someone who is not in a game", matches!(launcher::follow_user("Friend", None), Err(Fail::Cancelled)));
         { let mut roblox = roblox(); let friend = roblox.people.last_mut().unwrap(); (friend.presence, friend.place) = (2, 1818); }
-        check("follows a user", launcher::follow_user("friend").unwrap().url("9").contains("RequestFollowUser&browserTrackerId=9&userId=500"));
-        refused("an unknown user", "No user is called", launcher::follow_user("nobody"));
+        check("follows a user", launcher::follow_user("friend", None).unwrap().url("9").contains("RequestFollowUser&browserTrackerId=9&userId=500"));
+        refused("an unknown user", "No user is called", launcher::follow_user("nobody", None));
 
         // Old way of joining
         lock(&STARTED).clear();
@@ -382,8 +554,14 @@ mod checks {
         set("General", "UseOldJoin", "false");
         check_with("old join starts the program itself", started()[0].contains("version-test") && started()[0].contains("RobloxPlayerBeta.exe --app -t TICKET100 -j \"https://assetgame"), &started()[0]);
 
-        // Stopping
+        // One account never waits, whatever the delay between accounts is.
         set("General", "AccountJoinDelay", "20");
+        lock(&STARTED).clear();
+        let watch = Instant::now();
+        launcher::launch_all(&[one("100")], |_| to(1818)).unwrap();
+        check_with("a single account starts without the delay", started().len() == 1 && watch.elapsed().as_secs() < 8, format!("{:.1} s", watch.elapsed().as_secs_f64()));
+
+        // Stopping
         lock(&STARTED).clear();
         let cookie = roblox().people[1].cookie.clone();
         accounts::add(&cookie, None, None).unwrap();
@@ -821,6 +999,8 @@ mod checks {
     pub fn coming_back() {
         let accounts = fresh(&["One", "Two"]);
         for (name, value) in [("Enabled", "true"), ("Wait", "2"), ("Tries", "3")] { set("Rejoin", name, value) }
+        check("no account comes back by itself", accounts::all().iter().all(|account| account.field(live::COMES_BACK).is_empty()));
+        accounts::edit_window(&accounts::all().iter().map(|account| account.id()).collect::<Vec<_>>(), &json!({ "rejoin": true })).unwrap();
         live::tick(&players::all());
 
         launcher::launch(&accounts[0], &to(1818), true).unwrap();
@@ -865,6 +1045,8 @@ mod checks {
     pub fn stopping_to_come_back() {
         let accounts = fresh(&["One", "Two", "Three"]);
         for (name, value) in [("Enabled", "true"), ("Wait", "2"), ("Tries", "1")] { set("Rejoin", name, value) }
+        check("no account comes back by itself", accounts::all().iter().all(|account| account.field(live::COMES_BACK).is_empty()));
+        accounts::edit_window(&accounts::all().iter().map(|account| account.id()).collect::<Vec<_>>(), &json!({ "rejoin": true })).unwrap();
         live::tick(&players::all());
         for account in &accounts { launcher::launch(account, &to(1818), true).unwrap(); pause(300) }
         let mut open: Vec<_> = accounts.iter().enumerate().map(|(index, account)| playing(account, index + 1)).collect();
@@ -882,7 +1064,7 @@ mod checks {
         check("closing the window stops it", quiet(3.0) && !live::coming_back(100));
 
         // An account that is left out
-        accounts::edit_window(&strings(&["101"]), &json!({ "noRejoin": true })).unwrap();
+        accounts::edit_window(&strings(&["101"]), &json!({ "rejoin": false })).unwrap();
         joins(&open[1], &accounts[1], 5);
         ticking(1.0, || false);
         write_log(&open[1], &[DROPPED]);
@@ -1595,11 +1777,12 @@ mod checks {
         let digest: String = <sha2::Sha256 as sha2::Digest>::digest(&zip).iter().map(|byte| format!("{byte:02x}")).collect();
 
         let release = |tag: &str, link: &str, digest: &str| {
-            let body = json!({ "tag_name": tag, "body": "New things", "assets": [{ "name": "source.txt" }, { "name": "App.zip", "size": 7, "browser_download_url": link, "digest": format!("sha256:{digest}") }] }).to_string();
+            let body = json!({ "tag_name": tag, "body": "New things", "assets": [{ "name": "source.txt" }, { "name": "App.zip", "size": 7, "browser_download_url": link, "digest": format!("sha256:{digest}") }, { "name": "App.zip.sig", "browser_download_url": format!("{link}.sig") }] }).to_string();
             http::answer_with(move |_| Ok(http::Answer { status: 200, headers: vec![], body: body.clone().into_bytes() }));
         };
         let good = format!("{}/releases/download/v99.1.0/App.zip", updater::PROJECT);
-        http::download_with(move |_| Some(zip.clone()));
+        let signed = Arc::new(Mutex::new(signature::sign_for_test("99.1.0", &digest)));
+        { let signed = signed.clone(); http::download_with(move |link| Some(if link.ends_with(".sig") { lock(&signed).clone().into_bytes() } else { zip.clone() })) }
 
         release("v99.1.0", &good, &digest);
         let found = updater::check().unwrap();
@@ -1609,6 +1792,21 @@ mod checks {
         check_with("starts the new version", start.contains("files\\App\\Caliburn Account Manager.exe --replace \"") && start.contains(&format!(" {} ", std::process::id())) && events("exit").len() == 1, start);
         updater::clean();
         check("cleans up after an update", !paths::update().exists());
+
+        let begun = started().len();
+        *lock(&signed) = signature::sign_for_test("99.0.0", &digest);
+        updater::check().unwrap();
+        refused("refuses an old update under a new number", "not signed", updater::install());
+        *lock(&signed) = "nothing".into();
+        refused("refuses an update without a real signature", "not signed", updater::install());
+        let real = signature::sign_for_test("99.1.0", &digest);
+        *lock(&signed) = real.clone();
+        *lock(&signature::TEST_KEY) = None;
+        refused("refuses one that was signed with another key", "not signed", updater::install());
+        check("and starts none of them", started().len() == begun && !paths::update().exists());
+        // Made with the script that signs the releases.
+        check("knows a signature of the real key", signature::valid("5.1.0", "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03", "HTUUOVpifcdJc7aOT3J370tUlCi+iKLxzj0ux+IFQMVRHdrptdv+jqS/cTIs9P0DEYuy9jjRPunb+S6iWXmjjw==").unwrap() && !signature::valid("5.1.1", "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03", "HTUUOVpifcdJc7aOT3J370tUlCi+iKLxzj0ux+IFQMVRHdrptdv+jqS/cTIs9P0DEYuy9jjRPunb+S6iWXmjjw==").unwrap());
+        *lock(&signed) = signature::sign_for_test("99.1.0", &digest);
 
         release("v99.1.0", &good, "00");
         updater::check().unwrap();
@@ -1742,9 +1940,11 @@ mod checks {
             launch launch.cancel launch.app players players.windows players.closeAll multi.fix version version.set control.sources control.join watcher.logs watcher.handle places.search places.get places.universe places.inside places.forget \
             favorites.add favorites.rename favorites.check favorites.remove servers.list servers.find servers.stop servers.regions store.set store.photo me.info me.privacy me.setPrivacy me.pin me.password me.email me.displayName me.signOutOthers \
             me.friend me.block me.unblockAll me.enterCode me.confirmCode clipboard.code outfits outfits.get avatar.get avatar.wear avatar.buy log
-            instances instances.do instances.grid instances.join afk.now discord.set discord.test discord.report accounts.window accounts.undoRemove accounts.undos me.private me.setPrivate";
+            instances instances.do instances.grid instances.join afk.now discord.set discord.test discord.report accounts.window accounts.undoRemove accounts.undos me.private me.setPrivate \
+            accounts.addGroup accounts.saveTag accounts.deleteTag accounts.tag history history.clear friends.list friends.requests friends.accept friends.decline friends.remove friends.faces inventory inventory.pictures \
+            backup.save backup.pick backup.restore";
         // These open a dialog or are asked with real arguments below.
-        const DIALOGS: [&str; 3] = ["settings.clientFile", "theme.import", "accounts.import"];
+        const DIALOGS: [&str; 5] = ["settings.clientFile", "theme.import", "accounts.import", "backup.save", "backup.pick"];
 
         let accounts = fresh(&["One", "Two"]);
         let ok = |op: &str, args: Value| call(op, &args).unwrap_or_else(|error| { check_with(op, false, format!("refused: {error}")); Value::Null });
@@ -1767,8 +1967,8 @@ mod checks {
         check_with("start.settings", keys(&start) == "version updated data settings theme places games gamesBroken startup multi" && start["version"] == updater::version() && start["settings"]["General"]["AccountJoinDelay"] == "0" && keys(&start["multi"]) == "active blocker" && keys(&start["places"]) == "recent favorites checking", keys(&start));
         accounts::save_now();
         let door = ok("start.accounts", json!({}));
-        check_with("start.accounts", keys(&door) == "state problem backup password accounts" && door["state"] == "ready" && door["accounts"].items().len() == 2, &door);
-        check_with("what the window sees of an account", keys(&door["accounts"][0]) == "id user alias desc group fav used aging state expired launching presence hasPassword savedPlace savedJob keepCookie limit noAfk noRejoin startAway", &door["accounts"][0]);
+        check_with("start.accounts", keys(&door) == "state problem backup password accounts groups tags" && door["state"] == "ready" && door["accounts"].items().len() == 2, &door);
+        check_with("what the window sees of an account", keys(&door["accounts"][0]) == "id user alias desc group fav used aging state expired launching presence hasPassword savedPlace savedJob keepCookie limit noAfk rejoin tags startAway", &door["accounts"][0]);
 
         ok("settings.set", json!({ "section": "General", "name": "HideUsernames", "value": true }));
         check("a switch can be sent as true", settings::on("General", "HideUsernames"));

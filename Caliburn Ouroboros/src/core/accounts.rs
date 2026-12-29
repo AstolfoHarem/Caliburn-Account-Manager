@@ -1,5 +1,5 @@
 //! The saved accounts: loading, saving, adding, sorting and grouping.
-use super::account::{ALIAS_LIMIT, Account, DESCRIPTION_LIMIT, FAVORITE, ME, NO_REFRESH, SAVED_JOB, SAVED_PLACE, Session};
+use super::account::{ALIAS_LIMIT, Account, DESCRIPTION_LIMIT, FAVORITE, ME, NO_REFRESH, SAVED_JOB, SAVED_PLACE, Session, TAGS};
 use super::tools::{Json, Later, Moment, Stop, lock, pause};
 use super::{Fail, Out, cryptography, http, launcher, log, paths, places, problem, secrets, settings, ui};
 use serde_json::{Map, Value, json};
@@ -81,7 +81,7 @@ fn flush() {
     if !changed.is_empty() { ui::push("accounts", json!({ "changed": changed })) }
 }
 
-pub fn push_all() { ui::push("accounts", json!({ "all": views() })) }
+pub fn push_all() { ui::push("accounts", json!({ "all": views(), "groups": groups(), "tags": tags() })) }
 pub fn views() -> Vec<Value> { all().iter().map(|account| view(account)).collect() }
 
 /// What the window gets to see. Cookies and passwords never leave this side.
@@ -110,7 +110,8 @@ pub fn view(account: &Account) -> Value {
             "keepCookie": data.field(NO_REFRESH) == "true",
             "limit": data.field(super::power::LIMIT),
             "noAfk": !data.field(super::afk::LEFT_OUT).is_empty(),
-            "noRejoin": !data.field(super::live::LEFT_OUT).is_empty(),
+            "rejoin": !data.field(super::live::COMES_BACK).is_empty(),
+            "tags": data.tags(),
             "startAway": !data.field(super::stage::START_AWAY).is_empty(),
         })
     })
@@ -190,7 +191,10 @@ pub fn start_over() -> Out {
 fn open(data: &[u8], hash: &[u8]) -> Out<String> { cryptography::unlock(data, hash)?.map_or_else(|| problem("Wrong password"), Ok) }
 
 fn parse(text: &str) -> Out<Vec<Login>> {
-    let saved: Value = serde_json::from_str(text)?;
+    parse_value(&serde_json::from_str(text)?)
+}
+
+pub fn parse_value(saved: &Value) -> Out<Vec<Login>> {
     if !saved.is_array() && !saved.is_null() { return Err(Fail::Error("This is not a list of accounts".into())) }
     Ok(saved.items().iter().filter_map(Account::from_json).map(Arc::new).collect())
 }
@@ -198,6 +202,8 @@ fn parse(text: &str) -> Out<Vec<Login>> {
 fn use_list(accounts: Vec<Login>) {
     *lock(&LAST_VALID) = newest(accounts.iter().cloned()).map(|account| account.user_id);
     *lock(&LIST) = accounts;
+    learn_groups();
+    learn_tags();
 }
 
 // Saving
@@ -218,8 +224,12 @@ pub fn save_now() {
     }
 }
 
+/// All accounts with their logins, the way they are saved. This must never leave the program without a lock.
+pub fn saved() -> Value { Value::Array(all().iter().map(|account| account.to_json()).collect()) }
+pub fn ready() -> bool { matches!(status(), State::New | State::Ready) }
+
 fn write() -> Out {
-    let text = Value::Array(all().iter().map(|account| account.to_json()).collect()).to_string();
+    let text = saved().to_string();
     let password = lock(&PASSWORD).clone();
 
     let data = match password {
@@ -244,7 +254,7 @@ pub fn finish() { if SAVE.used() { save_now() } if SAVE_CHECKS.used() { save_che
 
 // Protection
 
-fn check_password(password: &str) -> Out { if password.encode_utf16().count() < 4 { problem("The password needs 4 or more characters") } else { Ok(()) } }
+pub fn check_password(password: &str) -> Out { if password.encode_utf16().count() < 4 { problem("The password needs 4 or more characters") } else { Ok(()) } }
 
 /// Chooses how the file is protected: an empty password means by Windows.
 pub fn protect(password: &str, current: &str) -> Out {
@@ -312,6 +322,13 @@ pub fn import(folder: &str, password: &str) -> Out<Value> {
         cryptography::read(&data).and_then(|text| parse(&text)).or_else(|_| problem("These accounts were saved by another Windows user or PC, so they can't be opened here"))?
     };
 
+    let (added, updated) = merge(found)?;
+    let games = places::import(file.parent().unwrap_or(Path::new("")))?;
+    Ok(json!({ "added": added, "updated": updated, "games": games }))
+}
+
+/// Puts accounts next to the ones that are here. For an account that is here, the login that was used last stays.
+pub fn merge(found: Vec<Login>) -> Out<(usize, usize)> {
     keep_unreadable()?;
     let (mut added, mut updated) = (0, 0);
 
@@ -333,14 +350,22 @@ pub fn import(folder: &str, password: &str) -> Out<Value> {
         }
     }
 
-    let games = places::import(file.parent().unwrap_or(Path::new("")))?;
-
     set_status(State::Ready);
     *lock(&LAST_VALID) = newest(all().into_iter()).map(|account| account.user_id);
+    learn_groups();
+    learn_tags();
     save_now();
     push_all();
+    Ok((added, updated))
+}
 
-    Ok(json!({ "added": added, "updated": updated, "games": games }))
+/// The groups and tags of a backup, also those no account has.
+pub fn bring_names(new_groups: &[Value], new_tags: &[Value]) {
+    let (mut groups, mut tags) = (groups(), tags());
+    for group in new_groups.iter().filter_map(Json::text) { if !group.trim().is_empty() && !groups.contains(&group) { groups.push(group) } }
+    for tag in new_tags { if tag["name"].text().is_some_and(|name| !name.trim().is_empty() && !tags.iter().any(|known| known["name"] == name)) { tags.push(json!({ "name": tag["name"], "color": tag["color"] })) } }
+    keep_groups(&groups);
+    keep_tags(tags);
 }
 
 // Changing the list
@@ -459,7 +484,7 @@ pub fn undo_remove() -> Out<Vec<String>> {
 pub fn undos() -> usize { lock(&REMOVED).len() }
 
 /// The settings an account has for its window.
-pub const WINDOW: [(&str, &str); 4] = [("limit", super::power::LIMIT), ("noAfk", super::afk::LEFT_OUT), ("noRejoin", super::live::LEFT_OUT), ("startAway", super::stage::START_AWAY)];
+pub const WINDOW: [(&str, &str); 4] = [("limit", super::power::LIMIT), ("noAfk", super::afk::LEFT_OUT), ("rejoin", super::live::COMES_BACK), ("startAway", super::stage::START_AWAY)];
 
 pub fn edit_window(ids: &[String], values: &Value) -> Out {
     let limit = match values.get("limit").map(|limit| limit.words().trim().replace(['%', ','], "")) {
@@ -489,6 +514,7 @@ pub fn edit(ids: &[String], values: &Value) -> Out {
     };
     let (alias, description, password) = (short("alias", ALIAS_LIMIT)?, short("desc", DESCRIPTION_LIMIT)?, short("password", 5000)?);
     let group = values.get("group").map(|group| group_name(&group.words()));
+    let new = group.as_ref().is_some_and(|group| !groups().contains(group));
     let marks = [("fav", FAVORITE), ("keepCookie", NO_REFRESH)].map(|(name, field)| (field, values.get(name).map(|value| if value.yes() { "true".to_string() } else { String::new() })));
     let saved = [("savedPlace", SAVED_PLACE), ("savedJob", SAVED_JOB)].map(|(name, field)| (field, values.get(name).map(|value| value.words().trim().to_string())));
 
@@ -504,7 +530,34 @@ pub fn edit(ids: &[String], values: &Value) -> Out {
         changed(account.user_id);
     }
 
+    if new { learn_groups(); push_all() }
     save();
+    Ok(())
+}
+
+// Groups
+
+/// The groups that were made. They stay when their last account leaves.
+pub fn groups() -> Vec<String> { serde_json::from_str(&settings::get("General", "Groups")).unwrap_or_default() }
+fn keep_groups(groups: &[String]) { settings::set("General", "Groups", &json!(groups).to_string()) }
+
+/// Accounts can bring groups that were not made here, like after an import.
+fn learn_groups() {
+    let mut known = groups();
+    let before = known.len();
+    for account in all() { let group = account.read(|data| group_name(&data.group)); if group != "Default" && !known.contains(&group) { known.push(group) } }
+    if known.len() != before { keep_groups(&known) }
+}
+
+pub fn add_group(name: &str) -> Out {
+    let name = name.trim();
+    if name.is_empty() { return problem("Enter a name") }
+    if name.encode_utf16().count() > 60 { return problem("This is too long. The limit is 60 characters") }
+    let mut known = groups();
+    if name.eq_ignore_ascii_case("Default") || known.iter().any(|group| group.to_lowercase() == name.to_lowercase()) { return problem("This group already exists") }
+    known.push(name.into());
+    keep_groups(&known);
+    push_all();
     Ok(())
 }
 
@@ -513,8 +566,77 @@ fn group_name(name: &str) -> String { if name.trim().is_empty() { "Default".into
 /// Renames a group. With an empty new name its accounts move to Default.
 pub fn rename_group(from: &str, to: &str) {
     for account in all() { account.edit(|data| if data.group == from { data.group = group_name(to) }) }
+    let (to, mut known) = (group_name(to), groups());
+    match known.iter().position(|group| group == from) { Some(place) if to != "Default" && !known.contains(&to) => known[place] = to, Some(place) => { known.remove(place); } None => {} }
+    keep_groups(&known);
+    learn_groups();
     save();
     push_all();
+}
+
+// Tags
+
+/// The tags that were made: names with a color.
+pub fn tags() -> Vec<Value> { serde_json::from_str(&settings::get("General", "Tags")).unwrap_or_default() }
+fn keep_tags(tags: Vec<Value>) { settings::set("General", "Tags", &Value::Array(tags).to_string()) }
+fn set_tags(account: &Account, tags: &[String]) { account.set_field(TAGS, &if tags.is_empty() { String::new() } else { json!(tags).to_string() }) }
+
+/// Accounts of another manager or a backup can bring their own.
+fn learn_tags() {
+    let mut known = tags();
+    let before = known.len();
+    for name in all().iter().flat_map(|account| account.read(|data| data.tags())) { if !known.iter().any(|tag| tag["name"] == name) { known.push(json!({ "name": name, "color": "#FF95B9" })) } }
+    if known.len() != before { keep_tags(known) }
+}
+
+/// Makes a tag, or changes the one with the old name.
+pub fn save_tag(old: &str, name: &str, color: &str) -> Out {
+    let name = name.trim();
+    if name.is_empty() { return problem("Enter a name") }
+    if name.encode_utf16().count() > 24 { return problem("This is too long. The limit is 24 characters") }
+    if !regex!(r"^#[0-9A-Fa-f]{6}$").is_match(color) { return problem("This is not a color") }
+
+    let mut known = tags();
+    if known.iter().any(|tag| tag["name"] != old && tag["name"].words().to_lowercase() == name.to_lowercase()) { return problem("This tag already exists") }
+    let tag = json!({ "name": name, "color": color.to_uppercase() });
+    match known.iter().position(|tag| tag["name"] == old) { Some(place) => known[place] = tag, None => known.push(tag) }
+    keep_tags(known);
+
+    if !old.is_empty() && old != name { change_tags(|tags| for tag in tags { if tag == old { *tag = name.into() } }) }
+    push_all();
+    Ok(())
+}
+
+fn change_tags(change: impl Fn(&mut Vec<String>)) {
+    for account in all() {
+        let before = account.read(|data| data.tags());
+        let mut tags = before.clone();
+        change(&mut tags);
+        if tags != before { set_tags(&account, &tags) }
+    }
+    save();
+}
+
+pub fn delete_tag(name: &str) {
+    keep_tags(tags().into_iter().filter(|tag| tag["name"] != name).collect());
+    change_tags(|tags| tags.retain(|tag| tag != name));
+    push_all();
+}
+
+/// Gives a tag to accounts, or takes it away.
+pub fn tag(ids: &[String], name: &str, on: bool) -> Out {
+    if !tags().iter().any(|tag| tag["name"] == name) { return problem("This tag does not exist anymore") }
+
+    for account in need_all(ids)? {
+        let mut own = account.read(|data| data.tags());
+        own.retain(|tag| tag != name);
+        if on { own.push(name.into()) }
+        set_tags(&account, &own);
+        changed(account.user_id);
+    }
+
+    save();
+    Ok(())
 }
 
 /// Moves accounts in front of or behind another one, into its group.
@@ -534,6 +656,7 @@ pub fn move_to(ids: &[String], target: &str, after: bool, group: Option<&str>) -
         for account in &moving { account.edit(|data| data.group = group_name(group.as_ref().unwrap_or(&data.group))) }
     }
 
+    learn_groups();
     save();
     push_all();
     Ok(())

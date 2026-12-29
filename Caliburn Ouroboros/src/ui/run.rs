@@ -47,6 +47,7 @@ pub fn run(start: Start) -> eframe::Result {
     eframe::run_native("Caliburn Account Manager", options, Box::new(move |cc| {
         use raw_window_handle::{HasWindowHandle, RawWindowHandle};
         let handle = match cc.window_handle()?.as_raw() { RawWindowHandle::Win32(h) => HWND(h.hwnd.get() as _), _ => return Err("no window".into()) };
+        super::lang::choose("");
         paint::install(&cc.egui_ctx);
         let (tx, rx) = mpsc::channel();
         let news = News { tx: tx.clone(), ctx: cc.egui_ctx.clone() };

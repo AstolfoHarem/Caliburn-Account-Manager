@@ -32,17 +32,26 @@ fn cipher(hash: &[u8], salt: &[u8]) -> Out<XSalsa20Poly1305> {
 }
 
 pub fn lock(text: &str, hash: &[u8]) -> Out<Vec<u8>> {
+    Ok([HEADER.as_slice(), &seal(text.as_bytes(), hash)?].concat())
+}
+
+/// Locks any data, without a header.
+pub fn seal(data: &[u8], hash: &[u8]) -> Out<Vec<u8>> {
     let (salt, nonce) = (random_bytes::<SALT>(), random_bytes::<NONCE>());
-    let body = cipher(hash, &salt)?.encrypt(Nonce::from_slice(&nonce), text.as_bytes()).map_err(|_| Fail::Error("The accounts could not be locked".into()))?;
-    Ok([HEADER.as_slice(), &salt, &nonce, &body].concat())
+    let body = cipher(hash, &salt)?.encrypt(Nonce::from_slice(&nonce), data).map_err(|_| Fail::Error("The data could not be locked".into()))?;
+    Ok([salt.as_slice(), &nonce, &body].concat())
 }
 
 /// Nothing when the password is wrong or the file is damaged.
 pub fn unlock(data: &[u8], hash: &[u8]) -> Out<Option<String>> {
-    let Some((salt, rest)) = data.get(HEADER.len()..).and_then(|data| data.split_at_checked(SALT)) else { return Ok(None) };
+    let Some(data) = data.get(HEADER.len()..) else { return Ok(None) };
+    Ok(unseal(data, hash)?.map(|text| String::from_utf8_lossy(&text).into_owned()))
+}
+
+pub fn unseal(data: &[u8], hash: &[u8]) -> Out<Option<Vec<u8>>> {
+    let Some((salt, rest)) = data.split_at_checked(SALT) else { return Ok(None) };
     let Some((nonce, body)) = rest.split_at_checked(NONCE) else { return Ok(None) };
-    let text = cipher(hash, salt)?.decrypt(Nonce::from_slice(nonce), body).ok();
-    Ok(text.map(|text| String::from_utf8_lossy(&text).into_owned()))
+    Ok(cipher(hash, salt)?.decrypt(Nonce::from_slice(nonce), body).ok())
 }
 
 pub fn protect(text: &str) -> Out<Vec<u8>> { windows(text.as_bytes(), Some(ENTROPY), true) }

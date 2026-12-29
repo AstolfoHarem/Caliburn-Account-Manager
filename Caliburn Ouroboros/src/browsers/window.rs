@@ -1,7 +1,7 @@
 //! The frame around the built-in browser and CefSharp: back, reload and an address bar.
 use super::Area;
 use super::wire::{broken, fail};
-use crate::core::Out;
+use crate::core::{Out, settings};
 use std::cell::Cell;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::{DWMWINDOWATTRIBUTE, DwmSetWindowAttribute};
@@ -86,6 +86,7 @@ impl Frame {
             let _ = DwmSetWindowAttribute(window, DWMWINDOWATTRIBUTE(20), &dark as *const _ as _, 4);
             // The window was measured with the scale of the main screen. This puts it where it belongs on any screen.
             let _ = SetWindowPos(window, None, area.x, area.y, area.width, area.height, SWP_NOZORDER | SWP_NOACTIVATE);
+            if settings::on("General", "HideCapture") { let _ = SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE); }
             let _ = ShowWindow(window, SW_SHOWNORMAL);
             Ok(Frame { window, address })
         }

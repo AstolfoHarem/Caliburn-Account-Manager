@@ -3,11 +3,12 @@ use super::account::{Account, SAVED_JOB, SAVED_PLACE};
 use super::accounts::{self, Login, State};
 use super::destination::{Destination, place_in};
 use super::tools::{Json, Stop, lock, together};
-use super::{Fail, Out, account_control, afk, avatars, client_settings, discord, engine, game_store, launcher, live, local, log, multi_roblox, paths, places, players, presence, private_servers, problem, program, servers, settings, shell, stage, theme, ui, updater, watcher};
+use super::{Fail, Out, account_control, afk, avatars, backup, client_settings, discord, engine, friends, game_store, history, inventory, launcher, live, local, log, multi_roblox, paths, places, players, presence, private_servers, problem, program, servers, settings, shell, stage, theme, ui, updater, watcher};
 use crate::browsers::{self, Job};
 use base64::Engine;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -37,6 +38,8 @@ impl Arguments<'_> {
     fn ids(&self) -> Vec<String> { self.0["ids"].items().iter().filter_map(Json::text).collect() }
     fn one(&self) -> Out<Login> { accounts::need(&self.raw("id")) }
     fn many(&self) -> Out<Vec<Login>> { accounts::need_all(&self.ids()) }
+    /// The numbers of users or items.
+    fn numbers(&self, name: &str) -> Vec<i64> { self.0[name].items().iter().filter_map(|number| number.words().parse().ok()).collect() }
     fn place(&self) -> Out<i64> { Ok(Destination::parse(&self.text("place"), "", None)?.place) }
 }
 
@@ -44,11 +47,11 @@ fn done(result: Out) -> Out<Value> { result.map(|_| Value::Null) }
 
 fn answer(op: &str, a: &Arguments) -> Out<Value> {
     match op.split('.').next().unwrap_or_default() {
-        "answer" | "start" | "settings" | "theme" | "update" | "link" | "log" | "copy" | "faces" | "clipboard" => app(op, a),
+        "answer" | "start" | "backup" | "settings" | "theme" | "update" | "link" | "log" | "copy" | "faces" | "clipboard" => app(op, a),
         "accounts" => account_list(op, a),
         "browsers" | "login" | "browse" => logins(op, a),
         "launch" | "players" | "multi" | "version" | "control" | "watcher" => launching(op, a),
-        "instances" | "afk" | "discord" => windows(op, a),
+        "instances" | "afk" | "discord" | "history" => windows(op, a),
         "places" | "favorites" | "servers" | "store" => games(op, a),
         _ => people(op, a),
     }
@@ -101,6 +104,10 @@ fn app(op: &str, a: &Arguments) -> Out<Value> {
             return Ok(settings::get("General", "CustomClientSettings").into());
         }
 
+        "backup.save" => return Ok(backup::save(&a.raw("password"))?.into()),
+        "backup.pick" => return Ok(shell::pick("Pick a backup", &[("Caliburn backup (*.caliburn)", "*.caliburn"), ("All files", "*.*")])?.to_string_lossy().into()),
+        "backup.restore" => { let result = backup::restore(Path::new(&a.raw("file")), &a.raw("password"), a.flag("settings"))?; started(); return Ok(result) }
+
         "theme.save" => theme::save(a.0)?,
         "theme.reset" => return theme::reset(),
         "theme.import" => {
@@ -126,6 +133,7 @@ fn app(op: &str, a: &Arguments) -> Out<Value> {
             shell::open(&match a.text("kind").as_str() {
                 "user" => format!("https://www.roblox.com/users/{id}/profile"),
                 "item" => format!("https://www.roblox.com/catalog/{id}"),
+                "pass" => format!("https://www.roblox.com/game-pass/{id}"),
                 _ => format!("https://www.roblox.com/games/{id}"),
             })?
         }
@@ -150,7 +158,7 @@ fn app(op: &str, a: &Arguments) -> Out<Value> {
 fn door() -> Value {
     let status = accounts::status();
     let state = match status { State::New => "new", State::Locked => "locked", State::Broken => "broken", State::Ready => "ready" };
-    json!({ "state": state, "problem": accounts::load_problem(), "backup": accounts::has_backup(), "password": accounts::has_password(), "accounts": (status == State::Ready).then(accounts::views) })
+    json!({ "state": state, "problem": accounts::load_problem(), "backup": accounts::has_backup(), "password": accounts::has_password(), "accounts": (status == State::Ready).then(accounts::views), "groups": accounts::groups(), "tags": accounts::tags() })
 }
 
 // Accounts
@@ -182,6 +190,10 @@ fn account_list(op: &str, a: &Arguments) -> Out<Value> {
         "accounts.window" => accounts::edit_window(&a.ids(), a.get("values"))?,
         "accounts.undos" => return Ok(accounts::undos().into()),
         "accounts.move" => accounts::move_to(&a.ids(), &a.raw("target"), a.flag("after"), a.get("group").text().as_deref())?,
+        "accounts.addGroup" => accounts::add_group(&a.text("name"))?,
+        "accounts.saveTag" => accounts::save_tag(&a.raw("old"), &a.text("name"), &a.text("color"))?,
+        "accounts.deleteTag" => accounts::delete_tag(&a.raw("name")),
+        "accounts.tag" => accounts::tag(&a.ids(), &a.raw("name"), a.flag("on"))?,
         "accounts.renameGroup" => accounts::rename_group(&a.text("from"), &a.text("to")),
         "accounts.sort" => accounts::sort_by_name(),
         "accounts.clearSaved" => return Ok(accounts::clear_saved_games().into()),
@@ -408,6 +420,8 @@ fn launching(op: &str, a: &Arguments) -> Out<Value> {
 fn windows(op: &str, a: &Arguments) -> Out<Value> {
     match op {
         "instances" => return Ok(live::view()),
+        "history" => return Ok(history::view()),
+        "history.clear" => history::clear()?,
 
         "instances.do" => {
             let wanted: Vec<_> = a.get("windows").items().iter().filter_map(Json::whole).collect();
@@ -463,7 +477,7 @@ fn launch(a: &Arguments) -> Out<Value> {
     let accounts = a.many()?;
     let (place, job, follow) = (a.text("place"), a.text("job"), a.text("follow"));
 
-    let target = if !follow.is_empty() { Some(launcher::follow_user(&follow)?) }
+    let target = if !follow.is_empty() { Some(launcher::follow_user(&follow, accounts.first().map(|account| &**account))?) }
         else if place.is_empty() && job.is_empty() { None }
         else { Some(Destination::parse(&place, &job, accounts.first().map(|account| &**account))?) };
 
@@ -581,6 +595,16 @@ fn people(op: &str, a: &Arguments) -> Out<Value> {
             Ok(json!({ "device": device, "location": location }))
         }
         "me.confirmCode" => done(a.one()?.confirm_code(&a.text("code").to_uppercase())),
+
+        "friends.list" => friends::list(&*a.one()?),
+        "friends.requests" => friends::requests(&*a.one()?),
+        "friends.accept" => friends::accept(&*a.one()?, &a.numbers("users"), &Stop::default()),
+        "friends.decline" => { let account = a.one()?; if a.flag("all") { friends::decline_all(&account)? } else { for user in a.numbers("users") { friends::decline(&account, user)? } } Ok(Value::Null) }
+        "friends.remove" => { let account = a.one()?; for user in a.numbers("users") { friends::remove(&account, user)? } Ok(Value::Null) }
+        "friends.faces" => avatars::headshots(&a.numbers("users")),
+
+        "inventory" => inventory::compare(&a.many()?, &a.text("kind")),
+        "inventory.pictures" => inventory::pictures(&a.numbers("items")),
 
         "outfits" => avatars::outfits(&a.text("user")),
         "outfits.get" => Ok(avatars::outfit(&a.text("id"))?.into()),

@@ -1,10 +1,12 @@
 //! Settings. A row changes its setting right away.
-use super::{app::*, kit::*, layers::{Col, Dialog, Field, Layer, Sheet, Toast, label_text, warn_box}, menu::Opt, motion, paint::*, sound};
+use super::{app::*, kit::*, lang, layers::{Col, Dialog, Field, Layer, Sheet, Toast, label_text, warn_box}, menu::Opt, motion, paint::*, sound};
 use egui::{Color32, CursorIcon, Id, Rect, Sense, Ui, Vec2, pos2, vec2};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
-const TABS: [(&str, &str); 8] = [("General", "gear"), ("Launch", "play"), ("Browser", "globe"), ("Look", "palette"), ("Sounds", "sound"), ("Security", "lock"), ("Developer", "code"), ("About", "info")];
+/// Marks a row the search opened.
+pub const FOUND: &str = "found row";
+pub const TABS: [(&str, &str); 11] = [("General", "gear"), ("Launch", "play"), ("AFK", "clock"), ("Performance", "bolt"), ("Browser", "globe"), ("Look", "palette"), ("Language", "chat"), ("Sounds", "sound"), ("Security", "lock"), ("Developer", "code"), ("About", "info")];
 
 #[derive(Clone)]
 struct Browser { id: String, name: String, note: String, ready: bool, extras: bool }
@@ -51,6 +53,11 @@ pub fn row(col: &mut Col, label: &str, note: &str) -> Rect {
     let r = col.next(if note.is_empty() { 38.0 } else { 49.0 });
     if col.line { col.ui.painter().hline(r.x_range(), r.top(), (1.0, rgba(0xffe6f30f))); }
     col.line = true;
+    let t = motion::part(Id::new((FOUND, label)), 2.0);
+    if t < 1.0 {
+        if t < 0.3 { col.ui.scroll_to_rect(r, Some(egui::Align::Center)) }
+        col.ui.painter().rect_filled(r.expand2(vec2(10.0, -1.0)), 9.0, fade(rgba(0xff95b95c), (1.0 - t).min(t * 8.0).min(1.0)));
+    }
     let p = col.ui.painter();
     let room = Rect::from_min_max(r.min, pos2(r.right() - 130.0, r.bottom()));
     if note.is_empty() { label_text(p, room, label, 14.0) } else {
@@ -130,11 +137,14 @@ impl App {
     pub fn draw_settings(&mut self, ui: &mut Ui, r: Rect) {
         let room = self.sheet_frame(ui, r, "Settings", |_, _, _| 0.0);
         let side = side_back(ui, room);
-        if let Some(i) = seg(ui, at(side.left() + 16.0, side.top() + 16.0, 172.0, 330.0), Id::new("settings tabs"), &TABS, self.set.tab, Tabs::Side) { self.set.way = if i > self.set.tab { 1.0 } else { -1.0 }; self.set.tab = i; motion::start(Id::new("settings swap")) }
+        if let Some(i) = seg(ui, at(side.left() + 16.0, side.top() + 16.0, 172.0, side.height() - 32.0), Id::new("settings tabs"), &TABS, self.set.tab, Tabs::Side) { self.set.way = if i > self.set.tab { 1.0 } else { -1.0 }; self.set.tab = i; motion::start(Id::new("settings swap")) }
         let pane = Rect::from_min_max(pos2(side.right() + 1.0, room.top()), room.max - vec2(1.0, 1.0));
         let (tab, way) = (self.set.tab, self.set.way);
         App::swapped(ui, Id::new("settings swap"), way, pane, |ui| {
-            Col::scroll(ui, pane, Id::new(("settings", tab)), vec2(22.0, 14.0), 12.0, |col| match tab { 0 => self.general_tab(col), 1 => self.start_tab(col), 2 => self.browser_tab(col), 3 => self.look_tab(col), 4 => self.sounds_tab(col), 5 => self.security_tab(col), 6 => self.developer_tab(col), _ => self.about_tab(col) });
+            Col::scroll(ui, pane, Id::new(("settings", tab)), vec2(22.0, 14.0), 12.0, |col| match TABS[tab].0 {
+                "General" => self.general_tab(col), "Launch" => self.start_tab(col), "AFK" => self.away_tab(col), "Performance" => self.power_tab(col), "Browser" => self.browser_tab(col), "Look" => self.look_tab(col),
+                "Language" => self.language_tab(col), "Sounds" => self.sounds_tab(col), "Security" => self.security_tab(col), "Developer" => self.developer_tab(col), _ => self.about_tab(col),
+            });
         })
     }
 
@@ -142,52 +152,76 @@ impl App {
         panel(self, col, "g1", |app, col| {
             let r = row(col, "Start with Windows", "");
             if toggle(col.ui, pos2(r.right() - 17.0, r.center().y), Id::new("startup"), app.set.startup) { let next = !app.set.startup; app.call("settings.startup", json!({"on": next}), move |app, _| app.set.startup = next) }
-            app.toggle_row(col, "Interface", "AlwaysOnTop", "Keep this window on top", "");
-            app.toggle_row(col, "General", "CheckForUpdates", "Look for updates", "");
-            if app.button_row(col, "Settings and accounts", "", vec![Btn::new("Open folder", "folder")]).is_some() { app.tell("settings.folder", json!({})) }
+            app.toggle_row(col, "Interface", "AlwaysOnTop", "Always on top", "");
+            app.toggle_row(col, "General", "CheckForUpdates", "Check for updates", "");
+            if app.button_row(col, "Data folder", "", vec![Btn::new("Open folder", "folder")]).is_some() { app.tell("settings.folder", json!({})) }
         });
         panel(self, col, "g2", |app, col| {
-            app.toggle_row(col, "General", "ShowPresence", "Show who is online or in a game", "");
-            app.number_row(col, "General", "PresenceUpdateRate", "Refresh every", 1.0, 9999.0, 1.0, "min");
-            for (name, label) in [("CheckSessions", "Check logins when the app starts"), ("AutoCookieRefresh", "Renew logins that were not used for 20 days"), ("SavePasswords", "Save passwords when logging in"), ("DisableAgingAlert", "Hide the dot on accounts not used for 20 days"), ("HideUsernames", "Hide usernames"), ("DisableImages", "Do not load pictures from Roblox")] { app.toggle_row(col, "General", name, label, "") }
+            app.toggle_row(col, "General", "ShowPresence", "Online status", "");
+            app.number_row(col, "General", "PresenceUpdateRate", "Refresh", 1.0, 9999.0, 1.0, "min");
+            for (name, label) in [("CheckSessions", "Check logins on start"), ("AutoCookieRefresh", "Renew old logins"), ("SavePasswords", "Save passwords"), ("DisableAgingAlert", "Hide unused dot"), ("HideUsernames", "Hide usernames"), ("DisableImages", "Hide pictures")] { app.toggle_row(col, "General", name, label, "") }
         });
         panel(self, col, "g3", |app, col| {
-            app.toggle_row(col, "General", "ConfirmBatch", "Ask before actions on several accounts", "");
-            if app.button_row(col, "Questions with \"Don't ask again\"", "", vec![Btn::new("Ask again", "refresh")]).is_some() { app.call_ok("settings.prompts", json!({}), "All questions are asked again") }
+            app.toggle_row(col, "General", "ConfirmBatch", "Confirm bulk actions", "");
+            if app.button_row(col, "Hidden questions", "", vec![Btn::new("Reset", "refresh")]).is_some() { app.call_ok("settings.prompts", json!({}), "All questions are asked again") }
+        })
+    }
+
+    fn language_tab(&mut self, col: &mut Col) {
+        panel(self, col, "la", |app, col| {
+            col.y += 6.0;
+            let now = app.setting("Interface", "Language").to_owned();
+            for (code, name) in std::iter::once(("", "Same as Windows")).chain(lang::LANGUAGES.iter().map(|l| (l.0, l.1))) {
+                let c = pal();
+                let r = col.next(44.0);
+                col.y += 7.0;
+                let (id, on) = (Id::new(("language", code)), now == code);
+                let resp = col.ui.interact(r, id, Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+                hot(&resp);
+                let was = motion::on(id.with("was"), resp.hovered());
+                moved(col.ui, r.center(), press_scale(&resp, 1.0, 0.965), Vec2::ZERO, |ui| {
+                    let p = ui.painter();
+                    if on { blend(p, r, 12.0, 105.0, rgb(0x512c3d), rgb(0x392333)) } else { p.rect_filled(r, 12.0, rgb(0x1c131e)); }
+                    border(p, r, 12.0, 1.0, if on { c.pink } else { mix(c.edge, rgba(0xff9dc290), was) });
+                    radio(p, pos2(r.left() + 21.0, r.center().y), id, on);
+                    text_in(p, Rect::from_min_max(pos2(r.left() + 42.0, r.top()), r.max - vec2(14.0, 0.0)), name, outfit(14.0, 670), c.text);
+                });
+                if resp.clicked() && !on { sound::play("press", 1.0); app.put("Interface", "Language", code) }
+            }
         })
     }
 
     fn start_tab(&mut self, col: &mut Col) {
         if self.set.version.is_none() { self.set.version = Some(String::new()); self.ask("version", json!({}), |app, v| if let Ok(v) = v { app.set.version = v.as_str().map(str::to_owned) }) }
         panel(self, col, "s1", |app, col| {
-            let note = match app.blocker.as_str() { "roblox" => "Waits until Roblox is closed", "other" => "Another program is blocking it", "manager" => "Kept on by the old account manager", _ => "Several accounts at the same time" };
+            let note = match app.blocker.as_str() { "roblox" => "Waits until Roblox is closed", "other" => "Another program is blocking it", "manager" => "Kept on by the old account manager", _ => "" };
             app.toggle_row(col, "General", "EnableMultiRbx", "Multi Roblox", note);
-            app.toggle_row(col, "General", "CloseTrayRoblox", "Close Roblox when it has no window", "In the tray, or left behind after a game");
-            app.toggle_row(col, "General", "HideRbxAlert", "Do not warn when Roblox is already open", "");
-            app.number_row(col, "General", "AccountJoinDelay", "Wait between accounts", 0.0, 3600.0, 1.0, "sec");
-            app.toggle_row(col, "General", "AsyncJoin", "Start the next account when the window is open", "Instead of waiting");
-            app.toggle_row(col, "General", "AutoCloseLastProcess", "Close the old window when an account joins again", "");
-            app.number_row(col, "General", "MaxRecentGames", "Recent games to keep", 0.0, 100.0, 1.0, "")
+            app.toggle_row(col, "General", "CloseTrayRoblox", "Close leftover Roblox", "");
+            app.toggle_row(col, "General", "HideRbxAlert", "Hide Roblox warning", "");
+            app.number_row(col, "General", "AccountJoinDelay", "Delay between accounts", 0.0, 3600.0, 1.0, "sec");
+            app.toggle_row(col, "General", "AsyncJoin", "Skip delay when ready", "");
+            app.toggle_row(col, "General", "AutoCloseLastProcess", "Replace old window", "");
+            app.number_row(col, "General", "MaxRecentGames", "Recent games", 0.0, 100.0, 1.0, "")
         });
         panel(self, col, "s2", |app, col| {
-            app.toggle_row(col, "General", "ShuffleJobId", "Join a random server", "");
-            app.toggle_row(col, "General", "ShuffleChoosesLowestServer", "Pick the emptiest server", "");
-            app.number_row(col, "General", "ShufflePageCount", "Server pages to pick from", 1.0, 100.0, 1.0, "")
+            app.toggle_row(col, "General", "ShuffleJobId", "Random server", "");
+            app.toggle_row(col, "General", "ShuffleChoosesLowestServer", "Emptiest server", "");
+            app.number_row(col, "General", "ShufflePageCount", "Server pages", 1.0, 100.0, 1.0, "")
         });
         panel(self, col, "s3", |app, col| {
-            app.toggle_row(col, "General", "UnlockFPS", "Change the frame rate limit", "");
-            app.number_row(col, "General", "MaxFPSValue", "Frame rate limit", 1.0, 9999.0, 10.0, "FPS");
+            app.toggle_row(col, "General", "UnlockFPS", "Unlock FPS", "");
+            app.number_row(col, "General", "MaxFPSValue", "FPS limit", 1.0, 9999.0, 10.0, "FPS");
             let used = !app.setting("General", "CustomClientSettings").is_empty();
             let mut buttons = vec![Btn::new("Pick file", "folder")];
             if used { buttons.insert(0, Btn::new("Remove", "x")) }
-            if let Some(i) = app.button_row(col, "Own ClientAppSettings.json", if used { "In use" } else { "" }, buttons) {
+            if let Some(i) = app.button_row(col, "ClientAppSettings.json", if used { "In use" } else { "" }, buttons) {
                 let clear = used && i == 0;
                 app.call("settings.clientFile", if clear { json!({"clear": true}) } else { json!({}) }, |app, v| app.settings["General"]["CustomClientSettings"] = json!(v.as_str().unwrap_or("")))
             }
         });
         panel(self, col, "s4", |app, col| {
-            app.toggle_row(col, "General", "UseOldJoin", "Start RobloxPlayerBeta.exe directly", "The old way to join");
-            app.toggle_row(col, "General", "IsTeleport", "Join as a teleport", "");
+            app.toggle_row(col, "General", "UseOldJoin", "Old join method", "");
+            app.toggle_row(col, "General", "IsTeleport", "Teleport join", "");
             let r = row(col, "Roblox version", "");
             let id = Id::new("roblox version");
             let hint = app.set.version.clone().filter(|v| !v.is_empty()).unwrap_or("Newest".into());
@@ -195,7 +229,7 @@ impl App {
             let typed = Text::new(&hint).font(outfit(13.5, 440)).show(col.ui, at(r.right() - 190.0, r.center().y - 17.0, 190.0, 34.0), id, &mut own);
             if typed.left || typed.enter { app.tell("version.set", json!({"version": own.trim()})) }
             app.inputs.insert(id, own);
-            app.text_row(col, "General", "ServerRegionFormat", "Region text", "", false);
+            app.text_row(col, "General", "ServerRegionFormat", "Region format", "", false);
             app.text_row(col, "General", "IPApiLink", "Region lookup", "", false)
         })
     }
@@ -206,7 +240,7 @@ impl App {
             let c = pal();
             let r = col.next(34.0);
             mark(col.ui.painter(), pos2(r.left() + 8.0, r.center().y + 1.0), "globe", 16.0, c.pink);
-            text_in(col.ui.painter(), Rect::from_min_max(r.min + vec2(25.0, 1.0), r.max), "Browser for logging in and opening pages", outfit(15.0, 670), c.rose);
+            text_in(col.ui.painter(), Rect::from_min_max(r.min + vec2(25.0, 1.0), r.max), "Browser", outfit(15.0, 670), c.rose);
             if Ic::new("refresh", "Look again").show(col.ui, at(r.right() - 30.0, r.center().y - 15.0, 30.0, 30.0), Id::new("find browsers")) { app.load_browsers(true) }
             col.y += 3.0;
             for b in app.set.browsers.clone().unwrap_or_default() {
@@ -235,17 +269,17 @@ impl App {
         });
         if self.set.browsers.iter().flatten().any(|b| b.id == self.set.browser && !b.extras) { warn_box(col, "info", "Stealth, extensions, proxies and NopeCHA need Chromium, Edge, Chrome or Opera.") }
         panel(self, col, "b2", |app, col| {
-            app.toggle_row(col, "General", "Stealth", "Stealth mode", "Hides that the browser is controlled");
-            app.toggle_row(col, "General", "UseProxies", "Use proxies", "From proxies.txt");
+            app.toggle_row(col, "General", "Stealth", "Stealth mode", "Hides automation");
+            app.toggle_row(col, "General", "UseProxies", "Proxies", "proxies.txt");
             app.number_row(col, "General", "ProxyTimeout", "Proxy timeout", 100.0, 120_000.0, 500.0, "ms");
-            app.number_row(col, "General", "ProxyTestLimit", "Proxies to test", 1.0, 1000.0, 1.0, "")
+            app.number_row(col, "General", "ProxyTestLimit", "Proxies tested", 1.0, 1000.0, 1.0, "")
         });
         panel(self, col, "b3", |app, col| {
-            app.text_row(col, "General", "NopechaKey", "NopeCHA key", "Your own key", true);
-            app.toggle_row(col, "General", "NopechaAutoSolve", "NopeCHA clicks the answer", "");
+            app.text_row(col, "General", "NopechaKey", "NopeCHA key", "", true);
+            app.toggle_row(col, "General", "NopechaAutoSolve", "Auto solve", "");
             if app.button_row(col, "NopeCHA", "", vec![Btn::new("Website", "link")]).is_some() { app.tell("link", json!({"name": "nopecha"})) }
         });
-        panel(self, col, "b4", |app, col| if app.button_row(col, "Extensions, BrowserConfig.json and proxies.txt", "Put an unpacked extension into \"extension\"", vec![Btn::new("Open folder", "folder")]).is_some() { app.tell("settings.folder", json!({})) })
+        panel(self, col, "b4", |app, col| if app.button_row(col, "Extensions and proxies", "", vec![Btn::new("Open folder", "folder")]).is_some() { app.tell("settings.folder", json!({})) })
     }
     fn reinstall_browser(&mut self, id: String) {
         if self.top() == Some(Layer::Popup) { self.close_dialog() }
@@ -291,14 +325,14 @@ impl App {
         });
         panel(self, col, "l2", |app, col| {
             app.slider_row(col, "General", "WindowScale", "Window size", 0.6, 2.0, 0.05, |v| format!("{}%", (v * 100.0).round()), false);
-            app.toggle_row(col, "General", "ScaleFonts", "Resize text too", "");
+            app.toggle_row(col, "General", "ScaleFonts", "Scale text", "");
             app.toggle_row(col, "Interface", "Animations", "Animations", "");
             app.toggle_row(col, "Interface", "LoadingScreen", "Loading screen", "")
         })
     }
     /// `live` = the setting follows while the slider moves.
     #[allow(clippy::too_many_arguments)]
-    fn slider_row(&mut self, col: &mut Col, section: &str, name: &str, label: &str, min: f32, max: f32, step: f32, show: fn(f32) -> String, live: bool) {
+    pub fn slider_row(&mut self, col: &mut Col, section: &str, name: &str, label: &str, min: f32, max: f32, step: f32, show: fn(f32) -> String, live: bool) {
         let r = row(col, label, "");
         let id = Id::new(("setting", section, name));
         let held = self.ctx.data(|d| d.get_temp::<f32>(id));
@@ -319,16 +353,20 @@ impl App {
     fn security_tab(&mut self, col: &mut Col) {
         let locked = self.locked;
         panel(self, col, "e1", |app, col| {
-            let r = row(col, "Accounts are locked with", if locked { "Asked when the app starts" } else { "Only this Windows user can open them" });
-            text_right(col.ui.painter(), r, if locked { "A password" } else { "Windows" }, outfit(14.0, 670), pal().pink);
+            let r = row(col, "Protection", "");
+            text_right(col.ui.painter(), r, if locked { "Password" } else { "Windows" }, outfit(14.0, 670), pal().pink);
             let buttons = if locked { vec![Btn::new("Remove", "x"), Btn::new("Change", "key")] } else { vec![Btn::new("Set password", "key").pink()] };
             if let Some(i) = app.button_row(col, "Password", "", buttons) { app.set_password(locked && i == 0) }
         });
-        panel(self, col, "e2", |app, col| if app.button_row(col, "Accounts of another manager", "Pick its AccountData.json", vec![Btn::new("Import", "drop")]).is_some() { app.import_accounts() })
+        panel(self, col, "e3", |app, col| {
+            app.toggle_row(col, "General", "HideCapture", "Hide from screenshots", "Also streams and recordings");
+            if let Some(i) = app.button_row(col, "Backup", "Accounts, games and settings", vec![Btn::new("Restore", "undo"), Btn::new("Save", "save").pink()]) { if i == 0 { app.restore_backup() } else { app.save_backup() } }
+            if app.button_row(col, "Import accounts", "AccountData.json", vec![Btn::new("Import", "drop")]).is_some() { app.import_accounts() }
+        })
     }
     fn developer_tab(&mut self, col: &mut Col) {
         panel(self, col, "d1", |app, col| {
-            app.toggle_row(col, "Developer", "DevMode", "Developer mode", "Adds security tokens, tickets and fields to the menus");
+            app.toggle_row(col, "Developer", "DevMode", "Developer mode", "");
             if app.button_row(col, "Log", "", vec![Btn::new("Open", "note")]).is_some() { app.tell("settings.log", json!({})) }
         })
     }
@@ -422,7 +460,7 @@ impl App {
         self.set.update = Some(v);
         self.toast(Toast::new("info", line).title("Update available").id("update").stay().button("Update", "drop", true, |app| app.install_update()))
     }
-    fn check_update(&mut self) {
+    pub fn check_update(&mut self) {
         self.call("update.check", json!({}), |app, v| {
             if v.is_null() { return app.ok("This is the latest version") }
             let (version, notes) = (text(&v, "version"), text(&v, "notes"));
@@ -462,7 +500,7 @@ fn to_hsv(c: Color32) -> (f32, f32, f32) {
 fn from_hsv(h: f32, s: f32, v: f32) -> Color32 { let f = |n: f32| { let k = (n + h * 6.0).rem_euclid(6.0); ((v - v * s * k.min(4.0 - k).clamp(0.0, 1.0)) * 255.0).round() as u8 }; Color32::from_rgb(f(5.0), f(3.0), f(1.0)) }
 
 /// A field of shades, a line with every colour, and the number.
-fn color_picker(col: &mut Col, form: &mut super::layers::Form, key: &'static str) {
+pub fn color_picker(col: &mut Col, form: &mut super::layers::Form, key: &'static str) {
     let r = col.next(118.0);
     let id = form.id("picker").with(key);
     let now = parse_color(form.get(key));

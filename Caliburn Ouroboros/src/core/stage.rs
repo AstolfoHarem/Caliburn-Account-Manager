@@ -5,7 +5,7 @@ use super::{Out, afk, log, problem, settings, shell};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{HWND, LPARAM, RECT};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromRect, MonitorFromWindow};
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -89,6 +89,30 @@ fn next_window(than: HWND) -> Option<HWND> {
     search.found
 }
 
+/// How much of a window shows when something was set for that: 0 is nothing, 255 everything.
+pub fn see_through(window: HWND) -> Option<u8> {
+    let (mut alpha, mut flags) = (255, LAYERED_WINDOW_ATTRIBUTES_FLAGS(0));
+    unsafe { (GetWindowLongW(window, GWL_EXSTYLE) as u32 & WS_EX_LAYERED.0 != 0 && GetLayeredWindowAttributes(window, None, Some(&mut alpha), Some(&mut flags)).is_ok() && flags == LWA_ALPHA).then_some(alpha) }
+}
+
+/// Makes a window see-through. With 255 it is a normal one again.
+pub fn show_through(window: HWND, alpha: u8) {
+    unsafe {
+        let style = GetWindowLongW(window, GWL_EXSTYLE);
+        if style as u32 & WS_EX_LAYERED.0 == 0 { SetWindowLongW(window, GWL_EXSTYLE, style | WS_EX_LAYERED.0 as i32); }
+        let _ = SetLayeredWindowAttributes(window, COLORREF(0), alpha, LWA_ALPHA);
+        if alpha == 255 { SetWindowLongW(window, GWL_EXSTYLE, style & !(WS_EX_LAYERED.0 as i32)); }
+    }
+}
+
+/// Gives all windows the chosen opacity. One that was left see-through by a copy of the app that was ended is a normal one again.
+pub fn fade(players: &[Arc<Player>], opacity: f64) {
+    if afk::pressing() { return }
+    let alpha = (opacity / 100.0 * 255.0).round() as u8;
+    for window in players.iter().filter_map(|player| player.window()) { if see_through(window).unwrap_or(255) != alpha { show_through(window, alpha) } }
+}
+pub fn opacity() -> f64 { settings::number("AccountControl", "Opacity", 20.0, 100.0) }
+
 /// Accounts with this field open in the background.
 pub const START_AWAY: &str = "StartInBackground";
 
@@ -99,6 +123,7 @@ static SEEN: Mutex<Option<Seen>> = Mutex::new(None);
 /// Called every second.
 pub fn tick(players: &[Arc<Player>]) {
     if afk::pressing() { return }
+    fade(players, opacity());
     let mut seen = lock(&SEEN);
     let first = seen.is_none();
     let seen = seen.get_or_insert_default();
@@ -176,8 +201,8 @@ fn place(window: HWND, wanted: RECT) {
     }
 }
 
-/// Everything in the background comes back when the app closes, because only the app can show it again.
-pub fn end(players: &[Arc<Player>]) { for player in players { bring_back(player); } }
+/// Everything in the background comes back when the app closes, because only the app can show it again. See-through windows are normal ones again.
+pub fn end(players: &[Arc<Player>]) { fade(players, 100.0); for player in players { bring_back(player); } }
 
 #[cfg(test)]
 #[test]

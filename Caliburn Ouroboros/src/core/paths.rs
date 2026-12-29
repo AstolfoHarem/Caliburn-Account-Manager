@@ -23,6 +23,7 @@ pub fn accounts() -> PathBuf { inside("AccountData.json") }
 pub fn settings() -> PathBuf { inside("RAMSettings.ini") }
 pub fn theme() -> PathBuf { inside("RAMTheme.ini") }
 pub fn recent() -> PathBuf { inside("RecentGames.json") }
+pub fn history() -> PathBuf { inside("History.json") }
 pub fn favorites() -> PathBuf { inside("FavoriteGames.json") }
 pub fn browser_config() -> PathBuf { inside("BrowserConfig.json") }
 pub fn login_checks() -> PathBuf { inside("LoginChecks.json") }

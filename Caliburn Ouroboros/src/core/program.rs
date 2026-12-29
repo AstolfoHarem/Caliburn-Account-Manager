@@ -66,6 +66,7 @@ pub fn begin(data: Option<&str>) -> Out {
 pub fn finish() {
     engine::end();
     accounts::finish();
+    super::history::finish();
     game_store::finish();
     multi_roblox::stop();
     multi_roblox::release_cookies();

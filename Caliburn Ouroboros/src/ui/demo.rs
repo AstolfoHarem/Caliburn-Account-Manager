@@ -3,7 +3,7 @@ use super::{app::{Backend, new_id, flag, list, millis, text}, run::News};
 use serde_json::{Value, json};
 use std::{sync::{Arc, Mutex, OnceLock}, thread::sleep, time::Duration};
 
-struct Demo { accounts: Vec<Value>, places: Value, servers: Vec<Value> }
+struct Demo { tags: Vec<Value>, groups: Vec<String>, accounts: Vec<Value>, places: Value, servers: Vec<Value> }
 static NEWS: OnceLock<News> = OnceLock::new();
 static GONE: Mutex<Vec<Vec<Value>>> = Mutex::new(vec![]);
 pub fn connect(news: News) { NEWS.set(news).ok(); }
@@ -15,13 +15,13 @@ fn accounts() -> Vec<Value> {
     [("AstolfoRose", "Astolfo", "Main account, raids and events", "1 Main", "running", true, 2), ("RiderOfBlack", "Rider", "Trading and rare items", "1 Main", "running", true, 2), ("SakuraVault", "Sakura", "Stands and evolution items", "2 Storage", "idle", true, 1), ("LunaFarm_01", "Luna", "Daily quests and cash", "3 Farming", "expired", false, 0),
      ("MashiroVault", "Mashiro", "Spare arrows and discs", "2 Storage", "idle", false, 0), ("YukiFarm_02", "Yuki", "Leveling, second team", "3 Farming", "running", false, 2), ("KuroTrade", "", "Event skins and cosmetics", "4 Trading", "idle", false, 3), ("HanaArchive", "Hana", "Backup storage", "2 Storage", "unknown", false, 0),
      ("SoraQuest", "Sora", "", "1 Main", "idle", false, 0), ("ReiFarm_03", "Rei", "Boss drops", "3 Farming", "idle", false, 0), ("HaruVault", "Haru", "Accessories", "2 Storage", "idle", false, 0), ("RinSandbox", "Rin", "Testing", "Default", "idle", false, 0)]
-        .into_iter().enumerate().map(|(i, (user, alias, desc, group, state, fav, presence))| json!({"id": (1000 + i).to_string(), "user": user, "alias": alias, "desc": desc, "group": group, "fav": fav, "used": millis() - (i * i) as f64 * 3.1e7, "aging": if i > 9 { 0.5 } else { -1.0 }, "state": state, "expired": state == "expired", "launching": null, "presence": if presence > 0 { json!({"type": presence, "text": if presence == 2 { json!("A Universal Time") } else { Value::Null }}) } else { Value::Null }, "hasPassword": i < 3, "savedPlace": "", "savedJob": "", "keepCookie": false, "limit": if i == 5 { "5" } else { "" }, "noAfk": i == 0, "noRejoin": i == 0, "startAway": i == 5})).collect()
+        .into_iter().enumerate().map(|(i, (user, alias, desc, group, state, fav, presence))| json!({"tags": ([vec!["Main", "Level 100+"], vec!["Trade"], vec![], vec![], vec!["Farm", "Level 100+", "Main", "Trade"]].get(i).cloned().unwrap_or_default()), "id": (1000 + i).to_string(), "user": user, "alias": alias, "desc": desc, "group": group, "fav": fav, "used": millis() - (i * i) as f64 * 3.1e7, "aging": if i > 9 { 0.5 } else { -1.0 }, "state": state, "expired": state == "expired", "launching": null, "presence": if presence > 0 { json!({"type": presence, "text": if presence == 2 { json!("A Universal Time") } else { Value::Null }}) } else { Value::Null }, "hasPassword": i < 3, "savedPlace": "", "savedJob": "", "keepCookie": false, "limit": if i == 5 { "5" } else { "" }, "noAfk": i == 0, "rejoin": i < 2, "startAway": i == 5})).collect()
 }
 fn settings() -> Value {
-    let mut v: Value = serde_json::from_str(r#"{"General":{"CheckForUpdates":"true","AccountJoinDelay":"8","AsyncJoin":"false","EnableMultiRbx":"true","HideRbxAlert":"false","CloseTrayRoblox":"true","DisableAgingAlert":"false","DisableImages":"false","WindowNames":"true","HideUsernames":"false","SavePasswords":"true","ServerRegionFormat":"<city>, <countryCode>","MaxRecentGames":"8","ShuffleJobId":"false","ShuffleChoosesLowestServer":"false","ShufflePageCount":"5","IPApiLink":"http://ip-api.com/json/<ip>","WindowScale":"1.0","ScaleFonts":"true","AutoCookieRefresh":"true","AutoCloseLastProcess":"true","ShowPresence":"true","PresenceUpdateRate":"5","CheckSessions":"true","ConfirmBatch":"true","UnlockFPS":"false","MaxFPSValue":"120","CustomClientSettings":"","SavedPlaceId":"5130598377","SavedJobId":"","SavedFollowUser":"","IsTeleport":"false","UseOldJoin":"false","Browser":"builtin","Stealth":"true","UseProxies":"false","ProxyTimeout":"3000","ProxyTestLimit":"10","NopechaKey":"","NopechaAutoSolve":"false","ShowGroups":"true","Sort":"manual"},
-        "Interface":{"Theme":"sakura","Sounds":"0","Animations":"true","LoadingScreen":"true","AlwaysOnTop":"false","MinimizeAfterLaunch":"false","ServerView":"grid"},"Developer":{"DevMode":"false"},
-        "AccountControl":{"StartOnLaunch":"false","AutoMinimize":"false","AutoCloseExcess":"false","MaximumInstances":"0","AutoRelaunch":"false","RelaunchWait":"30","RelaunchDelay":"60","RelaunchPlaceId":"","RelaunchJobId":"","SyncSource":"1000","SyncTargets":"1001,1002","PersistenceFollow":"false","AutoGrid":"false"},
-        "AntiAfk":{"Enabled":"true","Way":"press","Key":"zoom","Minutes":"17","NotFullScreen":"false"},"Rejoin":{"Enabled":"true","SameServer":"true","Wait":"5","Tries":"5"},"Performance":{"MuteBackground":"true","SavePower":"false"},
+    let mut v: Value = serde_json::from_str(r#"{"General":{"History":"true","CheckForUpdates":"true","AccountJoinDelay":"8","AsyncJoin":"false","EnableMultiRbx":"true","HideRbxAlert":"false","CloseTrayRoblox":"true","DisableAgingAlert":"false","DisableImages":"false","WindowNames":"true","HideUsernames":"false","SavePasswords":"true","ServerRegionFormat":"<city>, <countryCode>","MaxRecentGames":"8","ShuffleJobId":"false","ShuffleChoosesLowestServer":"false","ShufflePageCount":"5","IPApiLink":"http://ip-api.com/json/<ip>","WindowScale":"1.0","ScaleFonts":"true","AutoCookieRefresh":"true","AutoCloseLastProcess":"true","ShowPresence":"true","PresenceUpdateRate":"5","CheckSessions":"true","ConfirmBatch":"true","UnlockFPS":"false","MaxFPSValue":"120","CustomClientSettings":"","SavedPlaceId":"5130598377","SavedJobId":"","SavedFollowUser":"","IsTeleport":"false","UseOldJoin":"false","Browser":"builtin","Stealth":"true","UseProxies":"false","ProxyTimeout":"3000","ProxyTestLimit":"10","NopechaKey":"","NopechaAutoSolve":"false","ShowGroups":"true","Sort":"manual"},
+        "Interface":{"Theme":"sakura","Sounds":"0","Animations":"true","LoadingScreen":"true","AlwaysOnTop":"false","MinimizeAfterLaunch":"false","Language":"","ServerView":"grid"},"Developer":{"DevMode":"false"},
+        "AccountControl":{"StartOnLaunch":"false","AutoMinimize":"false","MinimizeJoined":"false","Opacity":"100","AutoCloseExcess":"false","MaximumInstances":"0","AutoRelaunch":"false","RelaunchWait":"30","RelaunchDelay":"60","RelaunchPlaceId":"","RelaunchJobId":"","SyncSource":"1000","SyncTargets":"1001,1002","PersistenceFollow":"false","AutoGrid":"false"},
+        "AntiAfk":{"Enabled":"true","Way":"press","Key":"zoom","Minutes":"17","NotFullScreen":"false","Reset":"false"},"Rejoin":{"Enabled":"true","SameServer":"true","Wait":"5","Tries":"5"},"Performance":{"MuteBackground":"true","SavePower":"false"},
         "Discord":{"Webhook":"","Joined":"true","Lost":"true","Rejoined":"true","Failed":"true","Opened":"false","Closed":"false","Report":"false","Pictures":"false","Minutes":"30"},
         "Watcher":{"Enabled":"false","ScanInterval":"6","ReadInterval":"250","ExitOnBeta":"false","ExitIfNoConnection":"false","NoConnectionTimeout":"60","VerifyDataModel":"true","IgnoreExistingProcesses":"true","CloseRbxMemory":"false","MemoryLowValue":"200","CloseRbxWindowTitle":"false","ExpectedWindowTitle":"Roblox","SaveWindowPositions":"false"}}"#).expect("fixed");
     // Interface.Theme=midnight General.WindowScale=1.2 …
@@ -43,23 +43,40 @@ fn places() -> Value {
 
 pub fn backend() -> Backend {
     let servers = (0..140).map(|i| json!({"id": format!("server-{i}"), "type": if i < 2 { "Private" } else { "Public" }, "name": if i < 2 { json!("Raid server") } else { Value::Null }, "playing": 1 + i * 7 % 24, "maxPlayers": 24, "ping": 40 + i * 13 % 160, "fps": 60, "region": null, "job": format!("job-{i}")})).collect();
-    let state = Arc::new(Mutex::new(Demo { accounts: accounts(), places: places(), servers }));
+    let state = Arc::new(Mutex::new(Demo { tags: vec![json!({"name": "Main", "color": "#FF95B9"}), json!({"name": "Trade", "color": "#FFB454"}), json!({"name": "Level 100+", "color": "#66C7FF"}), json!({"name": "Farm", "color": "#7BE0A3"})], groups: ["1 Main", "2 Storage", "3 Farming", "4 Trading"].map(str::to_owned).to_vec(), accounts: accounts(), places: places(), servers }));
     if std::env::var("CALIBURN_DEMO").is_ok_and(|v| v.contains("empty")) { state.lock().unwrap().accounts.clear() }
     Arc::new(move |op, a| answer(&state, op, a))
 }
 fn answer(state: &Mutex<Demo>, op: &str, a: &Value) -> Result<Value, String> {
     wait(if op.starts_with("start.") { 60 } else { 160 });
     let ids: Vec<String> = list(&a["ids"]).iter().filter_map(|x| x.as_str().map(str::to_owned)).collect();
-    let all = || push("accounts", json!({"all": state.lock().unwrap().accounts}));
+    let all = || { let s = state.lock().unwrap(); push("accounts", json!({"all": s.accounts, "groups": s.groups, "tags": s.tags})) };
     let change = |id: &str, work: &dyn Fn(&mut Value)| { let mut s = state.lock().unwrap(); if let Some(x) = s.accounts.iter_mut().find(|x| text(x, "id") == id) { work(x); let x = x.clone(); drop(s); push("accounts", json!({"changed": [x]})) } };
     let places = || push("places", state.lock().unwrap().places.clone());
     if op == "start.accounts" && std::env::var("CALIBURN_DEMO").is_ok_and(|v| v.contains("fail")) { return Err("The account file could not be read".into()) }
     Ok(match op {
         "start.settings" => json!({"version": env!("CARGO_PKG_VERSION"), "settings": settings(), "theme": theme(), "places": state.lock().unwrap().places, "games": games(), "startup": false, "multi": {"active": true, "blocker": ""}}),
-        "start.accounts" => json!({"state": "ready", "password": false, "accounts": state.lock().unwrap().accounts}),
+        "start.accounts" => json!({"state": "ready", "password": false, "groups": state.lock().unwrap().groups.clone(), "tags": state.lock().unwrap().tags.clone(), "accounts": state.lock().unwrap().accounts}),
         "browsers" => json!({"current": "builtin", "list": [{"id": "builtin", "name": "Built-in", "note": "Nothing to download", "ready": true}, {"id": "firefox:firefox", "name": "Mozilla Firefox", "note": "Installed", "ready": true}, {"id": "installed:msedge", "name": "Microsoft Edge", "note": "Installed", "ready": true, "extras": true}, {"id": "installed:launcher", "name": "Opera GX", "note": "Installed", "ready": true, "extras": true}, {"id": "chromium", "name": "Chromium", "note": "Downloads about 150 MB", "extras": true}, {"id": "cefsharp", "name": "CefSharp", "note": "Downloads about 170 MB", "ready": true}]}),
         "browsers.pick" | "browsers.reinstall" => { let id = text(a, "id"); if id == "chromium" || id == "cefsharp" { for i in 0..=10 { push("browser", json!({"id": id, "name": id, "share": i as f64 / 10.0})); wait(200) } push("browser", json!({"id": id, "name": id, "share": 1, "done": true})) } Value::Null }
         "accounts.edit" => { for id in &ids { change(id, &|x| if let Some(o) = a["values"].as_object() { for (k, v) in o { x[k] = v.clone() } }) } Value::Null }
+        "accounts.addGroup" => { let name = text(a, "name").trim().to_owned(); if name.is_empty() { return Err("Enter a name".into()) } { let mut s = state.lock().unwrap(); if s.groups.contains(&name) { return Err("This group already exists".into()) } s.groups.push(name) } all(); Value::Null }
+        "accounts.saveTag" => {
+            let (old, name) = (text(a, "old"), text(a, "name").trim().to_owned());
+            if name.is_empty() { return Err("Enter a name".into()) }
+            let tag = json!({"name": name, "color": a["color"]});
+            { let mut s = state.lock().unwrap(); if s.tags.iter().any(|t| t["name"] == tag["name"] && t["name"] != old) { return Err("This tag already exists".into()) } match s.tags.iter().position(|t| t["name"] == old) { Some(i) => s.tags[i] = tag, None => s.tags.push(tag) } }
+            all();
+            Value::Null
+        }
+        "accounts.deleteTag" => { { let mut s = state.lock().unwrap(); s.tags.retain(|t| t["name"] != a["name"]); for x in &mut s.accounts { if let Some(t) = x["tags"].as_array_mut() { t.retain(|t| *t != a["name"]) } } } all(); Value::Null }
+        "accounts.tag" => { for id in &ids { change(id, &|x| { let mut t = list(&x["tags"]).to_vec(); t.retain(|t| *t != a["name"]); if flag(a, "on") { t.push(a["name"].clone()) } x["tags"] = json!(t) }) } Value::Null }
+        "history" => {
+            let row = |minutes: f64, id: &str, kind: &str, game: &str, more: &str, seconds: Option<i64>| json!({"at": (millis() - minutes * 60000.0) as i64, "id": id, "name": "KuroTrade", "kind": kind, "game": game, "place": 5130598377i64, "text": more, "seconds": seconds});
+            json!([row(2.0, "1000", "back", "A Universal Time", "", None), row(3.0, "1000", "lost", "A Universal Time", "Lost the connection", Some(7523)), row(20.0, "1001", "joined", "Blox Fruits", "", None), row(41.0, "1006", "lost", "Blade Ball", "Kicked: You have been idle for too long", Some(1210)), row(44.0, "1006", "failed", "", "The game did not load", None),
+                row(128.0, "1000", "joined", "A Universal Time", "", None), row(1500.0, "1002", "left", "Blade Ball", "", Some(40)), row(1511.0, "1002", "joined", "Blade Ball", "", None), row(4400.0, "9", "joined", "Tower of Hell", "", None)])
+        }
+        "accounts.renameGroup" => { let (from, to) = (text(a, "from"), text(a, "to")); { let mut s = state.lock().unwrap(); s.groups.retain(|g| *g != from && *g != to); if !to.is_empty() { s.groups.push(to.clone()) } for x in &mut s.accounts { if text(x, "group") == from { x["group"] = json!(if to.is_empty() { "Default" } else { &to }) } } } all(); Value::Null }
         "accounts.remove" => { GONE.lock().unwrap().push(state.lock().unwrap().accounts.clone()); state.lock().unwrap().accounts.retain(|x| !ids.contains(&text(x, "id"))); all(); Value::Null }
         "accounts.undoRemove" => {
             let before = GONE.lock().unwrap().pop().unwrap_or_default();
@@ -125,6 +142,20 @@ fn answer(state: &Mutex<Demo>, op: &str, a: &Value) -> Result<Value, String> {
             for (i, id) in some.iter().enumerate() { wait(500); { let mut s = state.lock().unwrap(); if let Some(f) = s.places["favorites"].as_array_mut() { for p in f { if p["id"] == *id { if p["state"].is_null() { p["state"] = json!("active") } p["looked"] = json!(millis()) } } } s.places["checking"] = json!(some[i + 1..]); } places() }
             json!({"looked": some.len(), "failed": 0})
         }
+        "friends.list" => { wait(400); let row = |i: i64, name: &str, display: &str, kind: i64, text: &str| json!({"id": (900 + i).to_string(), "name": name, "display": display, "kind": kind, "text": text, "join": kind == 2 && i != 2});
+            json!({"requests": 4, "friends": [row(1, "RoseKnight", "Rose", 2, "A Universal Time"), row(2, "MoonFox", "Moon", 2, ""), row(3, "BuilderKai", "Kai", 3, "Studio"), row(4, "SoraBlue", "Sora", 1, "Website"), row(5, "LunaStar", "Luna", 1, "Website"), row(6, "OldFriend", "Old friend", 0, ""), row(7, "Pixel_Cat", "Pixel", 0, ""), row(8, "Quiet1", "Quiet", 0, ""), row(9, "Zed_9", "Zed", 0, ""), row(10, "Yui", "Yui", 0, ""), row(11, "Max", "Max", 0, "")]}) }
+        "backup.save" => { wait(600); json!("Caliburn backup 2026-12-29.caliburn") }
+        "backup.pick" => json!("C:\\Backups\\Caliburn backup 2026-12-29.caliburn"),
+        "backup.restore" => { wait(600); if text(a, "password") == "wrong" { return Err("Wrong password, or the file is damaged".into()) } json!({"added": 2, "updated": 1, "games": 3, "store": games(), "settings": settings(), "theme": theme()}) }
+        "friends.requests" => { wait(300); json!((1..5).map(|i| json!({"id": (950 + i).to_string(), "name": format!("NewPlayer{i}"), "display": format!("Player {i}"), "sent": millis() - i as f64 * 9e7})).collect::<Vec<_>>()) }
+        "friends.accept" => { wait(500); json!({"done": a["users"], "problem": null}) }
+        "friends.decline" | "friends.remove" => { wait(400); Value::Null }
+        "friends.faces" => Value::Object(list(&a["users"]).iter().map(|id| (id.as_str().unwrap_or("").to_owned(), json!("assets/Chibi.png"))).collect()),
+        "inventory.pictures" => json!({}),
+        "inventory" => { wait(700);
+            let names = ["Astolfo Bow", "Black Wings", "Classic Fedora", "Cat Ears", "Dragon Scarf", "Dominus of the Stars", "Frost Crown", "Golden Headphones", "Moon Halo", "Pink Ribbon", "Rose Cape", "Sparkle Time Fedora", "Star Glasses", "Winter Hat"];
+            json!({"accounts": ids.iter().enumerate().map(|(i, id)| json!({"id": id, "count": 4 + i, "more": i == 1, "worth": 5000 * i, "problem": if i == 3 { json!("Too many requests") } else { Value::Null }})).collect::<Vec<_>>(),
+                "items": names.iter().enumerate().map(|(n, name)| json!({"id": (n + 1).to_string(), "name": name, "picture": "0", "price": if text(a, "kind") == "limiteds" { json!(90000 / (n + 1)) } else { Value::Null }, "have": ids.iter().enumerate().filter(|(i, _)| *i != 3 && (n % 3 == 0 || (n + i) % 3 == 1)).map(|(i, id)| (id.clone(), json!(if n == 3 && i == 0 { 3 } else { 1 }))).collect::<serde_json::Map<_, _>>()})).collect::<Vec<_>>()}) }
         "outfits" => json!(&["Default", "Pink knight", "Winter", "Maid"].iter().enumerate().map(|(i, name)| json!({"id": i.to_string(), "name": name, "icon": null})).collect::<Vec<_>>()),
         "avatar.wear" => json!([{"id": "1000", "item": {"id": "1", "name": "Pink ribbon", "price": 45, "icon": null}}, {"id": "1000", "item": {"id": "2", "name": "Knight cape", "price": null, "icon": null}}]),
         "me.info" => json!({"robux": 1204, "pin": false}),

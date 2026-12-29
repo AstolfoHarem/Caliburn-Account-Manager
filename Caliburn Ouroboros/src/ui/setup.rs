@@ -46,6 +46,7 @@ pub fn run(start: Start) -> eframe::Result {
     eframe::run_native(&title.clone(), options, Box::new(move |cc| {
         use raw_window_handle::{HasWindowHandle, RawWindowHandle};
         let handle = match cc.window_handle()?.as_raw() { RawWindowHandle::Win32(h) => HWND(h.hwnd.get() as _), _ => return Err("no window".into()) };
+        super::lang::choose("");
         paint::install(&cc.egui_ctx);
         shell::set_owner(handle.0 as isize);
         sound::volume(if start.sounds { 50.0 } else { 0.0 });

@@ -130,7 +130,7 @@ impl Btn {
             }
             ring(&p, &resp, r, self.radius);
         });
-        if !self.tip.is_empty() { resp.on_hover_text(&self.tip); }
+        if !self.tip.is_empty() { resp.on_hover_text(tr(&self.tip)); }
         clicked
     }
 }
@@ -189,7 +189,7 @@ impl Ic {
             Mark::new(self.icon, self.size, color).fill(self.fill).turn(turn + self.turn).draw(p, r.center());
             ring(p, &resp, r, 9.0);
         });
-        if !self.tip.is_empty() { resp.on_hover_text(self.tip); }
+        if !self.tip.is_empty() { resp.on_hover_text(tr(&self.tip)); }
         clicked
     }
 }
@@ -206,7 +206,7 @@ pub fn star(ui: &mut Ui, r: Rect, id: Id, on: bool) -> bool {
     if resp.clicked() && !on { motion::start(id.with("just")) }
     Mark::new("star", 15.0, if on { c.pink } else { mix(rgb(0x8c758b), c.rose, motion::on(id.with("was"), hover)) }).fill(on).turn(turn - 144.0 * (1.0 - t)).grow(scale * (0.2 + 0.8 * t)).draw(ui.painter(), r.center());
     ring(ui.painter(), &resp, r, 8.0);
-    resp.on_hover_text(if on { "Remove favorite" } else { "Favorite" }).clicked()
+    resp.on_hover_text(tr(if on { "Remove favorite" } else { "Add to favorites" })).clicked()
 }
 
 /// The box of a row that can be picked. `r` is the box itself, the mouse has some more room.
@@ -432,13 +432,21 @@ pub fn seg(ui: &mut Ui, r: Rect, id: Id, items: &[(&str, &'static str)], picked:
     let (pad, gap) = match style { Tabs::Wide => (4.0, 4.0), Tabs::Small => (3.0, 3.0), Tabs::Side => (0.0, 3.0) };
     if style != Tabs::Side { let radius = if style == Tabs::Wide { 12.0 } else { 11.0 }; ui.painter().rect_filled(r, radius, rgb(0x0e0a11)); border(ui.painter(), r, radius, 1.0, c.edge) }
     let inner = r.shrink(pad);
+    let side = ((inner.height() + gap) / items.len() as f32 - gap).min(38.0);
+    // Wide ones share the row evenly. When a text needs more than its share, each gets what it needs and the rest is shared.
+    let even = (inner.width() - gap * (items.len() as f32 - 1.0)) / items.len() as f32;
+    let mut wide = vec![even; items.len()];
+    if style == Tabs::Wide {
+        let needs: Vec<f32> = items.iter().map(|(text, icon)| 16.0 + width(ui.painter(), text, outfit(14.0, 620)) + if icon.is_empty() { 0.0 } else { 23.0 }).collect();
+        if needs.iter().any(|need| *need > even) { let spare = (even * items.len() as f32 - needs.iter().sum::<f32>()) / items.len() as f32; wide = needs.iter().map(|need| need + spare).collect() }
+    }
     let mut boxes = Vec::with_capacity(items.len());
     let (mut x, mut y) = (inner.left(), inner.top());
-    for item in items {
+    for (item, w) in items.iter().zip(wide) {
         boxes.push(match style {
-            Tabs::Wide => { let w = (inner.width() - gap * (items.len() as f32 - 1.0)) / items.len() as f32; let b = at(x, inner.top(), w, inner.height()); x += w + gap; b }
+            Tabs::Wide => { let b = at(x, inner.top(), w, inner.height()); x += w + gap; b }
             Tabs::Small => { let w = seg_item(ui, item); let b = at(x, inner.top(), w, inner.height()); x += w + gap; b }
-            Tabs::Side => { let b = at(inner.left(), y, inner.width(), 38.0); y += 38.0 + gap; b }
+            Tabs::Side => { let b = at(inner.left(), y, inner.width(), side); y += side + gap; b }
         })
     }
     let goal = boxes[picked.min(boxes.len() - 1)];
@@ -507,7 +515,7 @@ pub fn chip(ui: &Ui, at_: Pos2, text: &str, kind: &str, tip: &str) -> f32 {
 }
 pub fn flag_width(ui: &Ui, text: &str) -> f32 { width(ui.painter(), text, outfit(11.0, 670)) + 16.0 }
 /// Text that shows while the mouse rests on something that can't be clicked.
-pub fn tooltip(ui: &Ui, r: Rect, text: &str) { ui.interact(r, Id::new(("tip", text, r.min.x as i32, r.min.y as i32)), Sense::hover()).on_hover_text(text); }
+pub fn tooltip(ui: &Ui, r: Rect, text: &str) { ui.interact(r, Id::new(("tip", text, r.min.x as i32, r.min.y as i32)), Sense::hover()).on_hover_text(tr(text)); }
 
 fn key_width(p: &Painter, text: &str) -> f32 { width(p, text, outfit(12.0, 540)) + 14.0 }
 pub fn key_cap(p: &Painter, at_: Pos2, text: &str) -> f32 {
@@ -538,7 +546,7 @@ pub fn chevron(p: &Painter, r: Rect, turn: f32, hover: f32, radius: f32, icon: f
 pub fn blank(ui: &Ui, r: Rect, icon: &'static str, text: &str) {
     let c = pal();
     mark(ui.painter(), r.center() - vec2(0.0, 16.0), icon, 18.0, c.pink);
-    ui.painter().text(r.center() + vec2(0.0, 14.0), Align2::CENTER_CENTER, text, outfit(14.0, 500), c.dim);
+    ui.painter().text(r.center() + vec2(0.0, 14.0), Align2::CENTER_CENTER, tr(text), outfit(14.0, 500), c.dim);
 }
 /// A picture in a circle, or an icon while there is none.
 pub fn avatar(p: &Painter, r: Rect, picture_: Option<(egui::TextureId, Vec2)>) {

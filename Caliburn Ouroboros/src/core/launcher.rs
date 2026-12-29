@@ -183,7 +183,7 @@ fn check_private_servers(account: &Account) -> Out {
         if value.is_empty() || value == *everyone { return Ok(()) }
 
         let text = format!("The privacy settings of {} may stop it from joining private servers. Allow everyone to invite it?", account.username());
-        if ui::ask(ui::Question { title: "Private servers", text: &text, yes: "Change", no: "Leave", icon: Some("lock"), ..Default::default() }) { account.set_privacy("privateServerPrivacy", everyone)? }
+        if ui::ask(ui::Question { title: "Private servers", text: &text, yes: "Change", no: "Keep", icon: Some("lock"), ..Default::default() }) { account.set_privacy("privateServerPrivacy", everyone)? }
         Ok(())
     };
 
@@ -191,9 +191,10 @@ fn check_private_servers(account: &Account) -> Out {
 }
 
 /// Whether a user can be followed into a game right now.
-pub fn follow_user(name: &str) -> Out<Destination> {
+/// Finds the user to follow. Friends can see each other when others cannot, so the account that joins is the one that looks.
+pub fn follow_user(name: &str, by: Option<&Account>) -> Out<Destination> {
     let user = find_user(name)?;
-    let playing = presence::of(user, None)?.is_some_and(|presence| presence.kind == Kind::InGame && presence.place.is_some_and(|place| place > 0));
+    let playing = presence::of(user, by)?.is_some_and(|presence| presence.kind == Kind::InGame && presence.place.is_some_and(|place| place > 0));
 
     let text = format!("{name} is not in a game or has joins turned off. Try to join anyway?");
     if !playing && !ui::ask(ui::Question { title: "Not in a game", text: &text, yes: "Join", no: "Cancel", icon: Some("user"), ..Default::default() }) { return Err(Fail::Cancelled) }

@@ -21,6 +21,22 @@ The files are not signed, so Windows can show "Windows protected your PC". Click
 
 **Coming from another manager, or from the zip to the installer?** Add account > Another manager copies accounts, favorites and recent games from its folder. The old folder is only read.
 
+## New in 5.1
+
+- Ctrl+K searches everything: accounts, actions, pages, single settings and saved games
+- Settings > AFK: Anti-AFK, Auto Rejoin, mute, efficiency mode, auto minimize, auto arrange and window opacity in one place
+- Auto Rejoin is picked per account. It is off until you pick accounts
+- Manage groups: create, rename and delete groups
+- Colored tags for accounts
+- History of games, disconnects and rejoins for each account
+- Friends: who is online, join them, accept or decline requests
+- Compare items of several accounts: limiteds, accessories, gear, game passes and more
+- Backup file with a password, for another PC or for later
+- Hide the app from screenshots, streams and recordings
+- Languages: English, Español, Português (Brasil), Français, Deutsch, Русский, Bahasa Indonesia
+- Updates are signed. The app refuses one that is not
+- A single account starts without the delay
+
 ## New in 5
 
 - Written in Rust. No .NET and no web view for the interface
@@ -34,7 +50,7 @@ The files are not signed, so Windows can show "Windows protected your PC". Click
 - Undo after removing accounts
 - The frame rate limit works again
 
-Anti-AFK, rejoining, performance and Discord are off until you turn them on in Account control.
+Anti-AFK, rejoining, performance and Discord are off until you turn them on in Account control or Settings > AFK.
 
 ## Also in it
 
@@ -44,7 +60,7 @@ Anti-AFK, rejoining, performance and Discord are off until you turn them on in A
 - Close one account's Roblox, or all of them, also the ones without a window
 - Game storage: slots with pictures and notes for each account and game, with item search
 - Join by place, Job ID, private server or player. Shuffle, server list with regions, game search
-- Groups, drag and drop, aliases, descriptions, favorites, bulk actions
+- Groups, tags, drag and drop, aliases, descriptions, favorites, bulk actions
 - Server Sync, Persistence Follow, relaunch, window limit, watcher
 - Avatars and outfits, friends, blocking, privacy, password, email and display name
 - Quick Log In, cookie and User:Pass import, proxies, extensions, NopeCHA

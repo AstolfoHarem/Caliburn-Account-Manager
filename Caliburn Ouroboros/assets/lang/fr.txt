@@ -1,0 +1,1142 @@
+The download is not the expected file	Le fichier téléchargé n'est pas celui attendu
+The CefSharp files are incomplete	Les fichiers de CefSharp sont incomplets
+CefSharp is in use. Restart the app and try again	CefSharp est en cours d'utilisation. Redémarre l'app et réessaie
+Chromium is in use. Close its windows and try again	Chromium est en cours d'utilisation. Ferme ses fenêtres et réessaie
+Firefox opened no tab	Firefox n'a ouvert aucun onglet
+Downloaded	Téléchargé
+Built-in	Intégré
+Nothing to download	Rien à télécharger
+Installed	Installé
+This browser is no longer installed	Ce navigateur n'est plus installé
+Only downloaded browsers can be installed again	Seuls les navigateurs téléchargés peuvent être réinstallés
+None of the proxies worked	Aucun proxy n'a fonctionné
+The Microsoft Edge WebView2 Runtime is missing. Install it or pick another browser	Microsoft Edge WebView2 Runtime est manquant. Installe-le ou choisis un autre navigateur
+Default	Par défaut
+Valid	Valide
+A PIN has 4 digits	Un PIN a 4 chiffres
+Roblox did not accept this PIN	Roblox n'a pas accepté ce PIN
+Enter the current and the new password	Saisis le mot de passe actuel et le nouveau
+Password changed. Log in again with the new one	Mot de passe modifié. Connecte-toi avec le nouveau
+Enter the password and the new email	Saisis le mot de passe et le nouvel e-mail
+Enter a display name	Saisis un nom d'affichage
+Roblox no longer offers this setting	Roblox ne propose plus ce paramètre
+An answer is missing	Il manque une réponse
+Enter a username	Saisis un nom d'utilisateur
+Pick the accounts that should join	Choisis les comptes qui doivent rejoindre
+Turn on Multi Roblox in Settings first	Active d'abord Multi Roblox dans les paramètres
+Pick an account to follow	Choisis un compte à suivre
+No accounts are picked to follow	Aucun compte à suivre n'est choisi
+Enter a Place ID to relaunch into	Saisis un Place ID pour la relance
+Pick the accounts to relaunch	Choisis les comptes à relancer
+Everyone is in a game	Tous les comptes sont en jeu
+Roblox does not answer	Roblox ne répond pas
+Pick an account first	Choisis d'abord un compte
+The saved accounts could not be read	Impossible de lire les comptes enregistrés
+AccountData.json is in use by another program. Try again in a moment	AccountData.json est utilisé par un autre programme. Réessaie dans un instant
+The accounts are already open	Les comptes sont déjà ouverts
+Wrong password	Mot de passe incorrect
+This is not a list of accounts	Ce n'est pas une liste de comptes
+The accounts could not be saved. Check that the folder is not read-only	Impossible d'enregistrer les comptes. Vérifie que le dossier n'est pas en lecture seule
+The password needs 4 or more characters	Le mot de passe doit avoir au moins 4 caractères
+Open the accounts first	Ouvre d'abord les comptes
+There is no backup	Il n'y a pas de sauvegarde
+There is no AccountData.json in that folder	Il n'y a pas d'AccountData.json dans ce dossier
+These accounts are already open	Ces comptes sont déjà ouverts
+Unlock the accounts first	Déverrouille d'abord les comptes
+These accounts were saved by another Windows user or PC, so they can't be opened here	Ces comptes ont été enregistrés par un autre utilisateur Windows ou sur un autre PC, ils ne peuvent pas être ouverts ici
+There is no Roblox cookie in this text	Il n'y a pas de cookie Roblox dans ce texte
+There is nothing to undo	Il n'y a rien à annuler
+Enter a limit from 1 to 100	Saisis une limite de 1 à 100
+Enter a name	Saisis un nom
+This is too long. The limit is 60 characters	C'est trop long. La limite est de 60 caractères
+This group already exists	Ce groupe existe déjà
+This is too long. The limit is 24 characters	C'est trop long. La limite est de 24 caractères
+This is not a color	Ce n'est pas une couleur
+This tag already exists	Ce tag existe déjà
+This tag does not exist anymore	Ce tag n'existe plus
+Slow	Lent
+Waits until the PC is unlocked	Attend que le PC soit déverrouillé
+Waits for the full screen game	Attend la fin du jeu en plein écran
+Waits until you stop typing	Attend que tu arrêtes de taper
+Reset	Réinitialiser
+Pick an outfit	Choisis une tenue
+This is not avatar JSON	Ce n'est pas un JSON d'avatar
+This item does not exist	Cet objet n'existe pas
+This item can't be bought here. Open its page instead	Cet objet ne peut pas être acheté ici. Ouvre plutôt sa page
+Buy item	Acheter l'objet
+Cancel	Annuler
+Roblox did not sell this item	Roblox n'a pas vendu cet objet
+Saving	Enregistrement
+This backup is damaged	Cette sauvegarde est endommagée
+Save backup	Créer une sauvegarde
+The backup could not be opened	Impossible d'ouvrir la sauvegarde
+This is not a Caliburn backup	Ce n'est pas une sauvegarde Caliburn
+Wrong password, or the file is damaged	Mot de passe incorrect ou fichier endommagé
+Something went wrong. Details are in log.txt	Une erreur s'est produite. Les détails sont dans log.txt
+Unknown setting	Paramètre inconnu
+The log is empty	Le journal est vide
+Pick a ClientAppSettings.json	Choisis un ClientAppSettings.json
+All files	Tous les fichiers
+Pick a backup	Choisis une sauvegarde
+Pick a RAMTheme.ini	Choisis un RAMTheme.ini
+Unknown link	Lien inconnu
+This page does not exist	Cette page n'existe pas
+Pick AccountData.json of the other account manager	Choisis le fichier AccountData.json de l'autre gestionnaire de comptes
+Turn on developer mode first	Active d'abord le mode développeur
+No password is saved for this account	Aucun mot de passe n'est enregistré pour ce compte
+Nothing to copy	Rien à copier
+Enter a group link or its ID	Saisis un lien de groupe ou son ID
+Enter one login per line, as User:Password	Saisis une connexion par ligne, au format Nom:Mot de passe
+Roblox is not running	Roblox n'est pas lancé
+Unknown request	Requête inconnue
+This window is closed already	Cette fenêtre est déjà fermée
+Turn on Anti-AFK with key presses first	Active d'abord Anti-AFK avec appui de touche
+Enter a Place ID	Saisis un Place ID
+Recent game	Jeu récent
+Enter a Place ID or a game link	Saisis un Place ID ou un lien de jeu
+Roblox does not know this game	Roblox ne connaît pas ce jeu
+Enter a Universe ID	Saisis un Universe ID
+This picture could not be read	Impossible de lire cette image
+A request stopped	Une requête s'est arrêtée
+Something went wrong	Une erreur s'est produite
+The code has 6 letters or digits	Le code a 6 lettres ou chiffres
+This file is not valid JSON	Ce fichier n'est pas un JSON valide
+The data could not be locked	Les données n'ont pas pu être chiffrées
+Share links need a signed in account	Les liens de partage nécessitent un compte connecté
+This is not a Job ID or a private server link	Ce n'est ni un Job ID ni un lien de serveur privé
+Expired	Expiré
+This private server is inactive	Ce serveur privé est inactif
+Invalid	Invalide
+This private server link is invalid	Ce lien de serveur privé est invalide
+This share link has expired or is not for a game	Ce lien de partage a expiré ou ne mène pas à un jeu
+Update	Mettre à jour
+Multi Roblox is not on	Multi Roblox n'est pas activé
+Roblox is already open	Roblox est déjà ouvert
+Multi Roblox turns on when this Roblox is closed. Close it now?	Multi Roblox s'active quand ce Roblox est fermé. Le fermer maintenant ?
+Close Roblox	Fermer Roblox
+Later	Plus tard
+Enter a game name	Saisis un nom de jeu
+The game storage could not be saved	Impossible d'enregistrer le stockage des jeux
+A picture can be up to 5 MB	Une image peut faire jusqu'à 5 Mo
+Use a PNG, JPG, WEBP or GIF picture	Utilise une image PNG, JPG, WEBP ou GIF
+No connection to Roblox	Pas de connexion à Roblox
+Roblox is limiting requests. Try again in a minute	Roblox limite les requêtes. Réessaie dans une minute
+This address can't be used	Cette adresse ne peut pas être utilisée
+Accept	Accepter
+Cookies are only sent to roblox.com	Les cookies sont envoyés uniquement à roblox.com
+Roblox took too long to answer	Roblox a mis trop de temps à répondre
+the request failed	la requête a échoué
+The server took too long to answer	Le serveur a mis trop de temps à répondre
+No connection	Pas de connexion
+The server answered 404	Le serveur a répondu 404
+The download failed	Le téléchargement a échoué
+The download stopped early	Le téléchargement s'est arrêté trop tôt
+Pick what to compare	Choisis quoi comparer
+Roblox was not found. Install it first	Roblox est introuvable. Installe-le d'abord
+Roblox could not be started. Try installing it again	Impossible de lancer Roblox. Essaie de le réinstaller
+Window position	Position de la fenêtre
+Private servers	Serveurs privés
+Change	Modifier
+Not in a game	Pas en jeu
+Roblox crashed	Roblox a planté
+The account joined from another device	Le compte a rejoint depuis un autre appareil
+The server stopped answering	Le serveur ne répond plus
+Kicked by the game	Expulsé par le jeu
+Down for maintenance	En maintenance
+Lost the connection	Connexion perdue
+Kicked for being idle	Expulsé pour inactivité
+Roblox needs an update	Roblox a besoin d'une mise à jour
+This connection is blocked	Cette connexion est bloquée
+Left the game	A quitté le jeu
+Removed from the private server	Retiré du serveur privé
+The game was taken down	Le jeu a été supprimé
+The server shut down	Le serveur s'est arrêté
+The server ran out of memory	Le serveur n'avait plus de mémoire
+different device	appareil différent
+another device	autre appareil
+internet connection	connexion internet
+timed out	délai dépassé
+user left	utilisateur parti
+Roblox was started	Roblox a été lancé
+Game name	Nom du jeu
+a game	un jeu
+Roblox was closed	Roblox a été fermé
+An account	Un compte
+Rejoin stopped	Reconnexion arrêtée
+The game did not load	Le jeu ne s'est pas chargé
+It needs a new login	Il faut se connecter à nouveau
+joins again	se reconnecte
+Game names	Noms des jeux
+This window is not in a game	Cette fenêtre n'est pas en jeu
+No account	Aucun compte
+Disconnected	Déconnecté
+In the menu	Dans le menu
+Open	Ouvrir
+It turns on when Roblox is closed	S'active quand Roblox est fermé
+Another program is blocking it	Un autre programme le bloque
+Multi Roblox is on	Multi Roblox est activé
+Multi Roblox is off	Multi Roblox est désactivé
+This picture is gone	Cette image n'existe plus
+Pictures only come from Roblox	Les images viennent uniquement de Roblox
+This picture can't be shown	Cette image ne peut pas être affichée
+This game is already a favorite	Ce jeu est déjà en favori
+Private server check	Vérification de serveur privé
+This favorite is gone	Ce favori n'existe plus
+Private servers can only be checked with a signed in account	Il faut un compte connecté pour vérifier les serveurs privés
+Roblox did not say whether the link works	Roblox n'a pas dit si le lien fonctionne
+Private	Privé
+The picture of this user could not be loaded	Impossible de charger l'image de cet utilisateur
+Regions need a signed in account	Les régions nécessitent un compte connecté
+Loading	Chargement
+Failed	Échec
+Server full	Serveur plein
+Server closed	Serveur fermé
+No access	Pas d'accès
+Lookup failed	Recherche échouée
+Joined	Jeu rejoint
+Rejoined	Reconnecté
+Closed	Fermé
+The installer is damaged. Download it again	L'installateur est endommagé. Télécharge-le à nouveau
+The installer holds a path that leads outside	L'installateur contient un chemin qui sort du dossier
+Enter a whole path, like C:\Games	Saisis un chemin complet, comme C:\Games
+Windows empties this folder from time to time. Pick another one	Windows vide ce dossier de temps en temps. Choisis-en un autre
+This is a file. Pick a folder	C'est un fichier. Choisis un dossier
+Windows does not allow writing to this folder. Pick another one	Windows ne permet pas d'écrire dans ce dossier. Choisis-en un autre
+The app was not found in this folder	L'app est introuvable dans ce dossier
+The thread stopped	Le thread s'est arrêté
+The clipboard is in use	Le presse-papiers est occupé
+There is nothing to copy	Il n'y a rien à copier
+The clipboard has no room	Le presse-papiers n'a plus de place
+There is no Roblox window to arrange	Il n'y a pas de fenêtre Roblox à organiser
+This screen could not be read	Impossible de lire cet écran
+Yes	Oui
+No	Non
+It stopped without a reason	Arrêt sans raison
+This update is not signed by the maker of the app, so it was not installed	Cette mise à jour n'est pas signée par le créateur de l'app, elle n'a donc pas été installée
+GitHub could not be reached	Impossible de joindre GitHub
+This is already the latest version	C'est déjà la dernière version
+The update has an unexpected address	La mise à jour a une adresse inattendue
+The download is damaged. Try again	Le téléchargement est endommagé. Réessaie
+The update does not contain the app	La mise à jour ne contient pas l'app
+The update holds a path that leads outside	La mise à jour contient un chemin qui sort du dossier
+The folder to update was not found	Le dossier à mettre à jour est introuvable
+Roblox has no logs yet	Roblox n'a pas encore de journaux
+back in the home menu	de retour au menu d'accueil
+Your order	Ton ordre
+Running first	En cours d'abord
+Favorites first	Favoris d'abord
+Expired first	Expirés d'abord
+Last used	Dernière utilisation
+Queued	En attente
+Starting	Démarrage
+Running	En cours
+Idle	Inactif
+Check all logins	Vérifier les connexions
+Refresh online status	Actualiser le statut en ligne
+Online status refreshed	Statut en ligne actualisé
+Sort list by name	Trier la liste par nom
+Sort by name	Trier par nom
+Your own order will be replaced.	Ton propre ordre sera remplacé.
+Select all	Tout sélectionner
+Clear saved games	Effacer les jeux enregistrés
+Import from another manager	Importer d'un autre gestionnaire
+Undo remove	Annuler le retrait
+The login works	La connexion fonctionne
+All logins work	Toutes les connexions fonctionnent
+Roblox closed	Roblox fermé
+Close all Roblox	Fermer tous les Roblox
+Close all	Tout fermer
+Close	Fermer
+Minimize	Réduire
+Small window	Petite fenêtre
+Settings	Paramètres
+Sakura theme	Thème Sakura
+Midnight theme	Thème Minuit
+All groups	Tous les groupes
+Manage groups	Gérer les groupes
+Manage tags	Gérer les tags
+Add account	Ajouter un compte
+Account control	Contrôle des comptes
+Servers	Serveurs
+Search names, descriptions, games…	Rechercher noms, descriptions, jeux…
+Clear	Effacer
+Saved on this PC	Enregistré sur ce PC
+Accounts	Comptes
+More	Plus
+Show usernames	Afficher les noms d'utilisateur
+Hide usernames	Masquer les noms d'utilisateur
+Favorites only	Favoris uniquement
+Search all slots	Rechercher dans les slots
+Account	Compte
+Status	Statut
+Hide group headings	Masquer les titres de groupe
+Show group headings	Afficher les titres de groupe
+This group is empty	Ce groupe est vide
+No accounts found	Aucun compte trouvé
+Show all groups	Afficher tous les groupes
+Clear search	Effacer la recherche
+No accounts yet	Aucun compte pour l'instant
+Online	En ligne
+In game	En jeu
+In Studio	Dans Studio
+Not used for more than 20 days	Pas utilisé depuis plus de 20 jours
+Login not checked yet	Connexion pas encore vérifiée
+Log in again to use this account	Connecte-toi à nouveau pour utiliser ce compte
+Stop	Arrêter
+Move to	Déplacer vers
+Actions	Actions
+Clear selection	Tout désélectionner
+Edit	Modifier
+Never used	Jamais utilisé
+Just now	à l'instant
+Anti-AFK	Anti-AFK
+Auto Rejoin	Reconnexion auto
+Server sync	Synchro serveur
+In a game	En jeu
+Rejoining	Reconnexion
+Home menu	Menu d'accueil
+just joined	vient d'arriver
+Minimize all	Tout réduire
+Grid	Grille
+Put all windows next to each other	Mettre toutes les fenêtres côte à côte
+No window to arrange	Aucune fenêtre à organiser
+Open windows	Fenêtres ouvertes
+Auto Arrange	Organisation auto
+Name in title	Nom dans le titre
+Keep minimized	Garder réduites
+Close over limit	Fermer au-delà de la limite
+Window limit	Limite de fenêtres
+0 = off	0 = désactivé
+Open on start	Ouvrir au démarrage
+Bring back	Ramener
+Move to the background	Mettre en arrière-plan
+Show	Afficher
+Other account	Autre compte
+Background	Arrière-plan
+Off the screen, but still running	Hors de l'écran, mais toujours en cours
+Minimized	Réduite
+In a private server	Dans un serveur privé
+CPU limit	Limite CPU
+Copy Job ID	Copier le Job ID
+Copied	Copié
+Window settings	Paramètres de fenêtre
+This window belongs to no account in the list	Cette fenêtre n'appartient à aucun compte de la liste
+Method	Méthode
+Press a key	Appui de touche
+Rejoin after kick	Reconnexion si expulsé
+Zoom	Zoomer
+Jump	Sauter
+Walk	Marcher
+Interval	Intervalle
+Reset character	Réinitialiser le personnage
+Every round: Esc, R, Enter	À chaque tour : Échap, R, Entrée
+Pause in full screen	Pause en plein écran
+Test	Test
+Press now	Appuyer maintenant
+The keys are pressed when you stop typing	Les touches seront pressées quand tu arrêteras de taper
+Mute in background	Muet en arrière-plan
+Efficiency mode in background	Mode efficacité en arrière-plan
+Auto Minimize	Réduction auto
+With efficiency mode	Avec le mode efficacité
+Window opacity	Opacité de la fenêtre
+Same server	Même serveur
+Delay	Délai
+Set for selected	Régler la sélection
+Start in background	Lancer en arrière-plan
+Channel settings > Integrations	Paramètres du salon > Intégrations
+Paste the link	Colle le lien
+Webhook removed	Webhook retiré
+Webhook saved	Webhook enregistré
+Send	Envoyer
+Sent	Envoyé
+Messages	Messages
+Rejoin failed	Échec de reconnexion
+Roblox opened	Roblox ouvert
+Reports	Rapports
+Screenshots	Captures d'écran
+Every	Toutes les
+Send now	Envoyer maintenant
+None	Aucun
+All	Tous
+Use selected	Utiliser la sélection
+No accounts are selected in the list	Aucun compte n'est sélectionné dans la liste
+Main account	Compte principal
+Pick an account	Choisir un compte
+In a server now	Dans un serveur en ce moment
+Follow server changes	Suivre les changements de serveur
+Join its server	Rejoindre son serveur
+Auto Relaunch	Relance auto
+Place ID	Place ID
+Place ID or link	Place ID ou lien
+Job ID or private server	Job ID ou serveur privé
+Retry delay	Délai entre les essais
+Ignore open windows	Ignorer les fenêtres ouvertes
+Save positions	Enregistrer les positions
+Close a window when	Fermer une fenêtre si
+Ignore teleports	Ignorer les téléportations
+After	Après
+Or when	Ou si
+Low memory	Mémoire faible
+Less than	Moins de
+Other title	Autre titre
+Expected title	Titre attendu
+Check windows	Vérifier les fenêtres
+Read logs	Lire les journaux
+Roblox logs	Journaux Roblox
+Terms	Conditions
+Its terms are accepted	Ses conditions sont acceptées
+Only run scripts you trust. They can use the account.	Lance uniquement des scripts de confiance. Ils peuvent utiliser le compte.
+Off	Désactivé
+Opens a browser	Ouvre un navigateur
+One or many	Un ou plusieurs
+User:Password list	Liste Nom:Mot de passe
+Logs in one by one	Connexion un par un
+Link and script	Lien et script
+Your own page	Ta propre page
+Another manager	Autre gestionnaire
+Copies its accounts	Copie ses comptes
+Log in to Roblox in the window that opens	Connecte-toi à Roblox dans la fenêtre qui s'ouvre
+Add cookies	Ajouter des cookies
+Cookies, one per line	Cookies, un par ligne
+Add	Ajouter
+These cookies do not work	Ces cookies ne fonctionnent pas
+Log in a list	Connecter une liste
+User:Password, one per line	Nom:Mot de passe, un par ligne
+Username:Password	Nom d'utilisateur:Mot de passe
+Start	Démarrer
+Link	Lien
+Open a link	Ouvrir un lien
+Join a group	Rejoindre un groupe
+Group link or ID	Lien ou ID du groupe
+Password needed	Mot de passe requis
+Import	Importer
+These accounts are locked with a password.	Ces comptes sont verrouillés par un mot de passe.
+Security	Sécurité
+Anyone with this file and the password gets into the accounts.	Toute personne ayant ce fichier et le mot de passe a accès aux comptes.
+Password again	Répéter le mot de passe
+Save	Enregistrer
+The passwords are not the same	Les mots de passe ne sont pas identiques
+Backup saved	Sauvegarde créée
+Restore backup	Restaurer une sauvegarde
+Settings too	Paramètres aussi
+Restore	Restaurer
+Everything was already here	Tout était déjà là
+Finished	Terminé
+Edit account	Modifier le compte
+Saved password	Mot de passe enregistré
+Keep the saved one	Garder celui enregistré
+Keep this login	Garder cette connexion
+Remove	Retirer
+Saved	Enregistré
+Their logins	leurs connexions
+The login	la connexion
+Remove account	Retirer le compte
+Undo	Annuler
+Already in the list	Déjà dans la liste
+Who can add the account to private servers	Qui peut ajouter le compte à des serveurs privés
+Pick one	Choisir
+CPU limit, of the whole PC	Limite CPU, sur tout le PC
+Different	Différents
+No Anti-AFK	Sans Anti-AFK
+Move to group	Déplacer vers un groupe
+Move	Déplacer
+New group	Nouveau groupe
+Rename	Renommer
+Delete	Supprimer
+Groups are sorted by name. Start a name with a number to choose its place, like "1 Main". The number is hidden.	Les groupes sont triés par nom. Commence un nom par un numéro pour choisir sa place, comme "1 Principal". Le numéro est masqué.
+Rename group	Renommer le groupe
+Delete group	Supprimer le groupe
+Pick a single account for this	Choisis un seul compte pour ça
+Log in again first	Connecte-toi d'abord à nouveau
+Quick Log In	Connexion rapide
+Only enter a code you asked for yourself. Anyone whose code you enter gets into this account.	Saisis uniquement un code que tu as demandé toi-même. La personne dont tu saisis le code a accès à ce compte.
+Code from the other device	Code de l'autre appareil
+Next	Suivant
+Is this you?	C'est toi ?
+Device	Appareil
+Location	Lieu
+Yes, log in	Oui, connecter
+The other device is signed in	L'autre appareil est connecté
+Use the saved one	Utiliser celui enregistré
+Change password	Modifier le mot de passe
+Current password	Mot de passe actuel
+New password	Nouveau mot de passe
+New password again	Répéter le nouveau mot de passe
+The new passwords are not the same	Les nouveaux mots de passe ne sont pas identiques
+Password changed	Mot de passe modifié
+Change email	Modifier l'e-mail
+New email	Nouvel e-mail
+Roblox sent an email to confirm it	Roblox a envoyé un e-mail pour le confirmer
+Display name	Nom d'affichage
+New display name	Nouveau nom d'affichage
+Display name changed	Nom d'affichage modifié
+Unlock PIN	Déverrouiller le PIN
+Account PIN	PIN du compte
+Unlock	Déverrouiller
+Unlocked for 5 minutes	Déverrouillé pour 5 minutes
+Sign out others	Autres sessions
+Sign out	Déconnecter
+Other devices are signed out	Les autres appareils sont déconnectés
+Add friend	Ajouter un ami
+Username or ID	Nom d'utilisateur ou ID
+Block or unblock	Bloquer ou débloquer
+Unblock everyone	Débloquer tout le monde
+Open profile	Ouvrir le profil
+Unblock	Débloquer
+Enter the user ID to open a profile	Saisis l'ID utilisateur pour ouvrir un profil
+Who can join this account	Qui peut rejoindre ce compte
+No fields yet	Aucun champ pour l'instant
+Value	Valeur
+Empty removes the field	Vide pour retirer le champ
+Set	Définir
+Unlock accounts	Déverrouiller les comptes
+Use backup	Utiliser la sauvegarde
+Accounts not readable	Comptes illisibles
+Problem	Problème
+Start empty	Repartir de zéro
+The unreadable file is kept as AccountData.json.bak.	Le fichier illisible est gardé sous le nom AccountData.json.bak.
+The saved accounts could not be read.	Impossible de lire les comptes enregistrés.
+Shortcuts	Raccourcis
+Help	Aide
+Search anything	Rechercher partout
+Search accounts, games and slots	Rechercher comptes, jeux et slots
+Move through the list	Parcourir la liste
+Join with the open account	Rejoindre avec le compte ouvert
+Select the open account	Sélectionner le compte ouvert
+Select every account	Sélectionner tous les comptes
+Close or clear	Fermer ou effacer
+Open the account menu	Ouvrir le menu du compte
+Select a range	Sélectionner une plage
+Change the order or group	Changer l'ordre ou le groupe
+Start with Windows	Lancer avec Windows
+Always on top	Toujours au premier plan
+Check for updates	Rechercher les mises à jour
+Data folder	Dossier de données
+Online status	Statut en ligne
+Refresh	Actualiser
+Check logins on start	Vérifier les connexions au démarrage
+Renew old logins	Renouveler les anciennes connexions
+Save passwords	Enregistrer les mots de passe
+Hide unused dot	Masquer le point d'inactivité
+Hide pictures	Masquer les images
+Confirm bulk actions	Confirmer les actions groupées
+Hidden questions	Questions masquées
+Launch	Lancement
+Close leftover Roblox	Fermer les Roblox restants
+Hide Roblox warning	Masquer l'avertissement Roblox
+Delay between accounts	Délai entre les comptes
+Skip delay when ready	Passer le délai si prêt
+Replace old window	Remplacer l'ancienne fenêtre
+Recent games	Jeux récents
+Random server	Serveur aléatoire
+Emptiest server	Serveur le plus vide
+Server pages	Pages de serveurs
+Unlock FPS	Débloquer les FPS
+FPS limit	Limite de FPS
+Old join method	Ancienne méthode pour rejoindre
+Teleport join	Rejoindre par téléportation
+Roblox version	Version de Roblox
+Region format	Format de région
+Region lookup	Recherche de région
+Stealth mode	Mode furtif
+Proxies	Proxys
+Proxy timeout	Délai max du proxy
+Proxies tested	Proxys testés
+NopeCHA key	Clé NopeCHA
+Auto solve	Résolution auto
+Extensions and proxies	Extensions et proxys
+Look	Apparence
+Window size	Taille de la fenêtre
+Scale text	Adapter le texte
+Loading screen	Écran de chargement
+Volume	Volume
+Protection	Protection
+Hide from screenshots	Masquer sur les captures d'écran
+Developer mode	Mode développeur
+Log	Journal
+Save history	Enregistrer l'historique
+Join server	Rejoindre le serveur
+Friends	Amis
+Compare items	Comparer objets
+Avatar	Avatar
+Open in browser	Ouvrir dans le navigateur
+Log in again	Se connecter à nouveau
+Show window	Afficher la fenêtre
+Minimize window	Réduire la fenêtre
+Arrange windows	Organiser les fenêtres
+Press Anti-AFK now	Lancer Anti-AFK maintenant
+Fix Multi Roblox	Réparer Multi Roblox
+Import accounts	Importer des comptes
+Light or dark	Clair ou sombre
+Open data folder	Ouvrir le dossier de données
+Open log	Ouvrir le journal
+Recent	Récents
+Nothing found	Aucun résultat
+Add an account first	Ajoute d'abord un compte
+Friend added	Ami ajouté
+Request declined	Demande refusée
+Unfriend	Retirer l'ami
+Friend removed	Ami retiré
+Copy username	Copier le nom d'utilisateur
+Copy user ID	Copier l'ID utilisateur
+Block	Bloquer
+Blocked	Bloqué
+No longer blocked	N'est plus bloqué
+Search	Rechercher
+Requests	Demandes
+Accept all	Tout accepter
+Decline all	Tout refuser
+Decline	Refuser
+No requests	Aucune demande
+No friends yet	Aucun ami pour l'instant
+Offline	Hors ligne
+Job ID	Job ID
+Private server	Serveur privé
+Games	Jeux
+Game	Jeu
+Pick a game	Choisir un jeu
+Join by	Rejoindre par
+Place ID or game link	Place ID ou lien de jeu
+Remove favorite	Retirer le favori
+Add to favorites	Ajouter aux favoris
+Saved for this account	Enregistré pour ce compte
+Save for this account	Enregistrer pour ce compte
+No longer saved	N'est plus enregistré
+Who to follow	Qui suivre
+Server Job ID	Job ID du serveur
+Login expired	Connexion expirée
+Log in again to join	Connecte-toi à nouveau pour rejoindre
+Log in	Se connecter
+Minimize this app	Réduire cette app
+Stop launching	Arrêter le lancement
+Favorite added	Favori ajouté
+Stopped	Arrêté
+PIN locked	PIN verrouillé
+Window	Fenêtre
+Email	E-mail
+Copy	Copier
+Details	Détails
+Check login	Vérif. connexion
+User:Password	Nom:Mot de passe
+User ID	ID utilisateur
+Profile link	Lien du profil
+Security token	Jeton de sécurité
+Auth ticket	Ticket d'authentification
+App link	Lien de l'app
+Open Roblox app	Ouvrir l'app Roblox
+Save current game	Enregistrer le jeu actuel
+Enter a Place ID first	Saisis d'abord un Place ID
+No account has a saved game	Aucun compte n'a de jeu enregistré
+Saved games cleared	Jeux enregistrés effacés
+Home page	Page d'accueil
+Join group	Rejoindre un groupe
+Pick browser	Choisir un navigateur
+Favorites	Favoris
+Find games	Trouver des jeux
+Accessories	Accessoires
+Hair	Cheveux
+Clothing	Vêtements
+Heads and faces	Têtes et visages
+Emotes	Emotes
+Limiteds	Limités
+Game passes	Passes de jeu
+No more accounts	Aucun autre compte
+Shared	En commun
+Add an account	Ajoute un compte
+No items	Aucun objet
+Open on Roblox	Ouvrir sur Roblox
+Copy name	Copier le nom
+Copy ID	Copier l'ID
+Done	Terminé
+Don't ask again	Ne plus demander
+Starting Caliburn…	Démarrage de Caliburn…
+Restoring settings…	Restauration des paramètres…
+Loading artwork…	Chargement des images…
+Building interface…	Création de l'interface…
+Ready	Prêt
+The game storage could not be read. A copy was kept as games.json.bak	Impossible de lire le stockage des jeux. Une copie est gardée sous le nom games.json.bak
+Caliburn could not start	Caliburn n'a pas pu démarrer
+Try again	Réessayer
+Back	Retour
+Cut	Couper
+Paste	Coller
+Universe	Univers
+Active	Actif
+It can be joined	Il peut être rejoint
+Inactive	Inactif
+The server or its link was turned off	Le serveur ou son lien a été désactivé
+Roblox does not know this link	Roblox ne connaît pas ce lien
+Asking Roblox	Demande à Roblox
+Not checked	Non vérifié
+Roblox gave no answer yet	Roblox n'a pas encore répondu
+Duplicate	Doublon
+Saved servers	Serveurs enregistrés
+This game	Ce jeu
+Other games	Autres jeux
+Saved for accounts	Enregistrés pour des comptes
+Save this server	Enregistrer ce serveur
+Add server	Ajouter un serveur
+Manage servers	Gérer les serveurs
+Paste a private server link	Colle un lien de serveur privé
+Paste a link or pick a server	Colle un lien ou choisis un serveur
+Save server	Enregistrer le serveur
+Optional	Facultatif
+This is not a private server link	Ce n'est pas un lien de serveur privé
+Name of the game	Nom du jeu
+Private server link	Lien de serveur privé
+Server saved	Serveur enregistré
+Rename server	Renommer le serveur
+Rename favorite	Renommer le favori
+Renamed	Renommé
+The server is active	Le serveur est actif
+All servers are active	Tous les serveurs sont actifs
+Remove duplicates	Retirer les doublons
+No game	Aucun jeu
+Servers & games	Serveurs et jeux
+Regions	Régions
+Find	Trouver
+Find a player	Trouver un joueur
+Load	Charger
+Turn the order around	Inverser l'ordre
+Region	Région
+Players	Joueurs
+Type	Type
+Loading…	Chargement…
+No servers loaded	Aucun serveur chargé
+Load region	Charger la région
+Job ID copied	Job ID copié
+Roblox asks to wait a moment…	Roblox demande d'attendre un moment…
+Load the servers first	Charge d'abord les serveurs
+All regions are loaded	Toutes les régions sont chargées
+Pick	Choisir
+Game picked	Jeu choisi
+Join now	Rejoindre
+Check again	Vérifier à nouveau
+Copy link	Copier le lien
+Link copied	Lien copié
+Copy Place ID	Copier le Place ID
+Open its page	Ouvrir sa page
+Remove server	Retirer le serveur
+Search Roblox games	Rechercher des jeux Roblox
+No games found	Aucun jeu trouvé
+More games	Voir plus de jeux
+Add game	Ajouter un jeu
+No favorites yet	Aucun favori pour l'instant
+Check all	Tout vérifier
+No private servers saved	Aucun serveur privé enregistré
+Search servers	Rechercher des serveurs
+No servers found	Aucun serveur trouvé
+Never checked	Jamais vérifié
+No recent games	Aucun jeu récent
+Show places	Afficher les places
+Copy universe ID	Copier l'Universe ID
+No places found	Aucune place trouvée
+Wear JSON	Appliquer un JSON
+Copy own avatar	Copier son avatar
+Avatar JSON copied	JSON d'avatar copié
+Show outfits	Afficher les tenues
+No outfits	Aucune tenue
+Wear	Porter
+Avatar changed	Avatar modifié
+Wear avatar JSON	Appliquer un JSON d'avatar
+Missing items	Objets manquants
+Buy	Acheter
+Get	Obtenir
+Item added	Objet ajouté
+Not for sale	Pas en vente
+Free	Gratuit
+About	À propos
+Open folder	Ouvrir le dossier
+All questions are asked again	Toutes les questions seront posées à nouveau
+Waits until Roblox is closed	Attend que Roblox soit fermé
+Kept on by the old account manager	Maintenu par l'ancien gestionnaire de comptes
+Pick file	Choisir un fichier
+In use	Utilisé
+Newest	La plus récente
+Look again	Rechercher à nouveau
+Install again	Réinstaller
+Stealth, extensions, proxies and NopeCHA need Chromium, Edge, Chrome or Opera.	Le mode furtif, les extensions, les proxys et NopeCHA nécessitent Chromium, Edge, Chrome ou Opera.
+Hides automation	Masque l'automatisation
+Website	Site web
+Close its other windows and try again, or pick another browser.	Ferme ses autres fenêtres et réessaie, ou choisis un autre navigateur.
+Download	Télécharger
+Own colors	Couleurs perso
+Colors	Couleurs
+Play	Écouter
+Set password	Définir un mot de passe
+Also streams and recordings	Streams et enregistrements aussi
+Backup	Sauvegarde
+Accounts, games and settings	Comptes, jeux et paramètres
+License	Licence
+Button style	Style des boutons
+Flat	Plat
+Popup	Pop-up
+Raised on hover	En relief au survol
+Standard	Standard
+System	Système
+Square	Carré
+Open theme	Ouvrir un thème
+Theme loaded	Thème chargé
+Colors saved	Couleurs enregistrées
+Remove password	Retirer le mot de passe
+Your accounts will be protected by Windows again.	Tes comptes seront à nouveau protégés par Windows.
+Without this password the accounts can't be opened.	Sans ce mot de passe, les comptes ne peuvent pas être ouverts.
+Password removed	Mot de passe retiré
+Password saved	Mot de passe enregistré
+Update available	Mise à jour disponible
+This is the latest version	C'est la dernière version
+No notes	Aucune note
+Downloading update	Téléchargement de la mise à jour
+Adding accounts	Ajout des comptes
+Logging in	Connexion en cours
+Window text	Texte de la fenêtre
+Lists and panels	Listes et panneaux
+List text	Texte des listes
+Buttons	Boutons
+Button text	Texte des boutons
+Accent and borders	Accent et bordures
+Text boxes	Zones de texte
+Text box text	Texte des zones de texte
+Text box borders	Bordures des zones de texte
+Label background	Fond des étiquettes
+Label text	Texte des étiquettes
+Labels without background	Étiquettes sans fond
+Dark header	En-tête sombre
+Show column names	Afficher les noms de colonnes
+Light icons	Icônes claires
+Install into	Installer dans
+Folder	Dossier
+Browse	Parcourir
+Desktop shortcut	Raccourci sur le bureau
+Remove the app?	Désinstaller l'app ?
+Delete accounts and settings too	Supprimer aussi les comptes et paramètres
+Saved accounts, settings and game storage are deleted. This cannot be undone.	Les comptes enregistrés, les paramètres et le stockage des jeux seront supprimés. C'est irréversible.
+Your accounts and settings stay in this folder.	Tes comptes et paramètres restent dans ce dossier.
+Installing	Installation
+Removing	Désinstallation
+Removed	Retiré
+Updated	Mis à jour
+I accept the license	J'accepte la licence
+Install	Installer
+Game storage	Stockage des jeux
+No games yet	Aucun jeu pour l'instant
+Use for launch	Utiliser pour le lancement
+Add notes	Ajouter des notes
+Edit game	Modifier le jeu
+Add slot	Ajouter un slot
+Search slots	Rechercher des slots
+Slots	Slots
+No slots found	Aucun slot trouvé
+Add pictures	Ajouter des images
+View pictures	Voir les images
+Pick or type a game	Choisis ou saisis un jeu
+Notes	Notes
+Enter a game	Saisis un jeu
+The Place ID only has numbers	Le Place ID contient uniquement des chiffres
+This game is already here	Ce jeu est déjà là
+Remove game	Retirer le jeu
+Remove slot	Retirer le slot
+Edit slot	Modifier le slot
+Pick, drop or paste	Choisis, dépose ou colle
+Up to 6, 5 MB each	Jusqu'à 6, 5 Mo chacune
+A slot holds up to 6 pictures	Un slot contient jusqu'à 6 images
+Use a PNG, JPG, WebP or GIF of up to 5 MB	Utilise une image PNG, JPG, WebP ou GIF de 5 Mo maximum
+Previous	Précédent
+Item search	Recherche d'objets
+All accounts and games	Tous les comptes et jeux
+Search slot names and notes	Rechercher dans les noms et notes des slots
+Find an item	Trouver un objet
+Slot	Slot
+Open a slot to view or edit it	Ouvre un slot pour le voir ou le modifier
+Search every slot	Rechercher dans chaque slot
+New tag	Nouveau tag
+No tags yet	Aucun tag pour l'instant
+Edit tag	Modifier le tag
+Delete tag	Supprimer le tag
+Today	Aujourd'hui
+Yesterday	Hier
+Clear history	Effacer l'historique
+Every entry is deleted.	Toutes les entrées seront supprimées.
+All accounts	Tous les comptes
+Disconnects	Déconnexions
+Nothing yet	Rien pour l'instant
+History is off	L'historique est désactivé
+General	Général
+AFK	AFK
+Performance	Performances
+Browser	Navigateur
+Language	Langue
+Sounds	Sons
+Developer	Développeur
+Instances	Instances
+History	Historique
+Relaunch	Relance
+Watcher	Surveillance
+Discord	Discord
+Theme	Thème
+Midnight	Minuit
+Sakura	Sakura
+Password	Mot de passe
+Group	Groupe
+Groups	Groupes
+Tag	Tag
+Tags	Tags
+Description	Description
+Key	Touche
+Username	Nom d'utilisateur
+Tries	Essais
+Name	Nom
+Raised	En relief
+Report	Rapport
+Tools	Outils
+Pictures	Images
+Gear	Équipement
+Animations	Animations
+Joining	Rejoint le jeu
+Stealth	Mode furtif
+Sort	Trier
+Cookies	Cookies
+Join	Rejoindre
+Public	Public
+Everyone	Tout le monde
+No one	Personne
+All users	Tous les utilisateurs
+Friends and following	Amis et abonnements
+Friends, following and followers	Amis, abonnements et abonnés
+Following	Abonnements
+Followers	Abonnés
+Members	Membres
+Selected	Sélectionné
+Custom	Personnalisé
+Search · Ctrl K	Rechercher · Ctrl K
+Search (Ctrl K)	Rechercher (Ctrl K)
+Right click	Clic droit
+Shift click	Maj + clic
+Drag	Glisser
+Space	Espace
+Ping	Ping
+Next key press	Prochain appui
+Avatar JSON	JSON d'avatar
+The account manager	Le gestionnaire de comptes
+days	jours
+Window title	Titre de la fenêtre
+Unknown	Inconnu
+Light mode	Mode clair
+Failed to load	Échec du chargement
+account	compte
+login	connexion
+{n} running	{n} en cours
+1 account	1 compte
+{n} accounts	{n} comptes
+1 window	1 fenêtre
+{n} windows	{n} fenêtres
+1 server	1 serveur
+{n} servers	{n} serveurs
+1 slot	1 slot
+{n} slots	{n} slots
+1 game	1 jeu
+{n} games	{n} jeux
+1 item	1 objet
+{n} items	{n} objets
+1 place	1 place
+{n} places	{n} places
+1 cookie	1 cookie
+{n} cookies	{n} cookies
+1 log	1 journal
+{n} logs	{n} journaux
+1 user	1 utilisateur
+{n} users	{n} utilisateurs
+1 duplicate	1 doublon
+{n} duplicates	{n} doublons
+1 picture	1 image
+{n} pictures	{n} images
+1 stored game	1 jeu stocké
+{n} stored games	{n} jeux stockés
+1 recent game	1 jeu récent
+{n} recent games	{n} jeux récents
+1 favorite game	1 jeu favori
+{n} favorite games	{n} jeux favoris
+1 login	1 connexion
+{n} logins	{n} connexions
+1 login updated	1 connexion mise à jour
+{n} logins updated	{n} connexions mises à jour
+1 expired account	1 compte expiré
+{n} expired accounts	{n} comptes expirés
+1 account expired	1 compte a expiré
+{n} accounts expired	{n} comptes ont expiré
+1 account added	1 compte ajouté
+{n} accounts added	{n} comptes ajoutés
+1 user unblocked	1 utilisateur débloqué
+{n} users unblocked	{n} utilisateurs débloqués
+1 friend request sent	1 demande d'ami envoyée
+{n} friend requests sent	{n} demandes d'ami envoyées
+1 window closed	1 fenêtre fermée
+{n} windows closed	{n} fenêtres fermées
+1 window minimized	1 fenêtre réduite
+{n} windows minimized	{n} fenêtres réduites
+1 window in the background	1 fenêtre en arrière-plan
+{n} windows in the background	{n} fenêtres en arrière-plan
+1 window arranged	1 fenêtre organisée
+{n} windows arranged	{n} fenêtres organisées
+1 day ago	il y a 1 jour
+{n} days ago	il y a {n} jours
+1 month ago	il y a 1 mois
+{n} months ago	il y a {n} mois
+{n} min ago	il y a {n} min
+{n} h ago	il y a {n} h
+{n} min	{n} min
+{n} h {n} min	{n} h {n} min
+{n} s	{n} s
+{n} ms	{n} ms
+{t} will close, also those not started here.	Cela fermera {t}, même celles non lancées ici.
+{n} could not be closed	Impossible d'en fermer {n}
+{n} without a window	{n} sans fenêtre
+{n} selected	Sélection : {n}
+{n} copied	Copiés : {n}
+{n} added	Ajoutés : {n}
+{n} of {n} added	{n} sur {n} ajoutés
+{t} added	Ajouté : {t}
+{t} removed	Retiré : {t}
+{t} back	De retour : {t}
+{t} opened	Ouvert : {t}
+{t} missing	Il manque {t}
+{t} not checked	Non vérifié : {t}
+{t} not changed	Non modifié : {t}
+{t} can't be joined	Impossible de rejoindre {t}
+{t} did not start	Échec du lancement de {t}
+{t} did not work	Échec pour {t}
+{t} will be skipped.	Caliburn va ignorer {t}.
+{t} will lose this tag.	Ce tag sera retiré de {t}.
+Showing {n} of {n}	{n} sur {n} affichés
+Joining {}	Rejoint {}
+Joined {}	A rejoint {}
+Rejoined {}	Reconnecté à {}
+Left {}	A quitté {}
+Back in {}	De retour dans {}
+Rejoining in {n} s	Reconnexion dans {n} s
+try {n}	essai {n}
+Limit {n}%	Limite {n}%
+AFK {n} min	AFK {n} min
+Send {n} accounts here	Envoyer {n} comptes ici
+Send {} here	Envoyer {} ici
+Last press: {t}	Dernier appui : {t}
+{} was added	{} a été ajouté
+{} is signed in again	{} est à nouveau connecté
+{} is ready	{} est prêt
+Log in as {}	Se connecter avec {}
+{t} will be removed from this app.	Cela retirera {t} de cette app.
+The login and {t}	la connexion et {t}
+Their logins and {t}	leurs connexions et {t}
+Remove {n} accounts	Retirer {n} comptes
+Saved for {n} accounts	Enregistré pour {n} comptes
+Saved for {t}	Enregistré pour {t}
+Moved to {}	Déplacé vers {}
+The accounts of {} move to Default.	Les comptes de {} passent dans "Par défaut".
+Every other device and app that uses {} is signed out. This app stays signed in.	Tous les autres appareils et apps qui utilisent {} seront déconnectés. Cette app reste connectée.
+{} is blocked	{} est bloqué
+{} is no longer blocked	{} n'est plus bloqué
+Everyone {} has blocked is unblocked.	Toutes les personnes bloquées par {} seront débloquées.
+{n} friends added	{n} amis ajoutés
+{n} requests declined	{n} demandes refusées
+Remove {} from the friends?	Retirer {} des amis ?
+Join with {n} accounts	Rejoindre avec {n} comptes
+Join with {n}	Rejoindre avec {n}
+Block {}?	Bloquer {} ?
+{n} in a game	{n} en jeu
+Accept {n} requests?	Accepter {n} demandes ?
+Decline {n} requests?	Refuser {n} demandes ?
+Stopped. {n} started	Arrêté. Lancés : {n}
+{n} started	Lancés : {n}
+Close {n} windows	Fermer {n} fenêtres
+Forget the saved game of {t}?	Oublier le jeu enregistré de {t} ?
+Enter {t}	À remplir : {t}
+Updated to {}	Mis à jour vers {}
+Same server as {}	Même serveur que {}
+Same as {}	Identique à {}
+Place {}	Place {}
+Universe {}	Univers {}
+{} is not in a public server of this game	{} n'est pas dans un serveur public de ce jeu
+{} was found	{} a été trouvé
+Loading… {t}	Chargement… {t}
+Searched {t}	Parcouru : {t}
+{n} playing	{n} joueurs
+{n}% like it	{n}% aiment
+Checked {t}	Vérifié {t}
+Downloading {}	Téléchargement de {}
+{} did not open	{} ne s'est pas ouvert
+{} did not download	{} n'a pas été téléchargé
+Try again, pick another browser, or install it yourself: download it, open the zip and copy what is in {} into this folder.	Réessaie, choisis un autre navigateur ou installe-le toi-même : télécharge-le, ouvre le zip et copie le contenu de {} dans ce dossier.
+Version {}	Version {}
+{} Setup	Installation de {}
+Remove {}	Désinstaller {}
+Some files are left in {}	Il reste des fichiers dans {}
+Your accounts are still in {}	Tes comptes sont toujours dans {}
+{} is ready to launch	{} est prêt à être lancé
+{} and its {t} will be removed from {}.	{} et {t} seront retirés de {}.
+{} will be removed.	{} sera retiré.
+{} and its {t} will be removed.	{} et {t} seront retirés.
+Slot {n}	Slot {n}
+{} (copy)	{} (copie)
+Could not rejoin: {t}	Reconnexion impossible : {t}
+Could not join again. {t}	Reconnexion impossible. {t}
+Downloads about {n} MB	Télécharge environ {n} Mo
+{} could not be downloaded	Impossible de télécharger {}
+{} could not be downloaded. Check your connection or pick another browser	Impossible de télécharger {}. Vérifie ta connexion ou choisis un autre navigateur
+{} could not be opened	Impossible d'ouvrir {}
+{} is signed out. Log in again to use it	{} est déconnecté. Connecte-toi à nouveau pour l'utiliser
+Unlock the PIN of {} first	Déverrouille d'abord le PIN de {}
+{} was signed out everywhere. Log in again	{} a été déconnecté partout. Connecte-toi à nouveau
+No user is called {}	Aucun utilisateur ne s'appelle {}
+{} is not in a server others can join	{} n'est pas dans un serveur que d'autres peuvent rejoindre
+Multi Roblox is not on. {t}	Multi Roblox n'est pas activé. {t}
+Sent {n} of {n}	{n} sur {n} envoyés
+Waiting for {} to join a server	Attend que {} rejoigne un serveur
+Following {}	Suit {}
+{t} moved. Sent {t}	{t} a changé de serveur. Envoi de {t}
+{} starts again in {n} s	Relance de {} dans {n} s
+{t} start again, the next one in {n} s	Relance de {t}, le prochain dans {n} s
+next try in {n} s	nouvel essai dans {n} s
+Relaunched {t} at {}	Relance de {t} à {}
+This is too long. The limit is {n} characters	C'est trop long. La limite est de {n} caractères
+Buy {} for {n} Robux with {}? This can't be undone.	Acheter {} pour {n} Robux avec {} ? C'est irréversible.
+Buy for {n} R$	Acheter pour {n} R$
+A slot holds up to {n} pictures	Un slot contient jusqu'à {n} images
+Roblox answered {}	Roblox a répondu {}
+The server answered {}	Le serveur a répondu {}
+Error {n}	Erreur {n}
+The privacy settings of {} may stop it from joining private servers. Allow everyone to invite it?	Les paramètres de confidentialité de {} peuvent l'empêcher de rejoindre des serveurs privés. Autoriser tout le monde à l'inviter ?
+{} is not in a game or has joins turned off. Try to join anyway?	{} n'est pas en jeu ou ne permet pas qu'on le rejoigne. Essayer quand même ?
+Disconnected ({n})	Déconnecté ({n})
+Kicked: {}	Expulsé : {}
+{t}. Joining again	{t}. Reconnexion
+Multi Roblox is waiting: {t}	Multi Roblox attend : {t}
+Already saved as {}	Déjà enregistré sous le nom {}
+{} is open. Close it first	{} est ouvert. Ferme-le d'abord
+{} is still in use. Close it first	{} est encore en cours d'utilisation. Ferme-le d'abord
+The backup could not be packed: {}	Impossible de créer la sauvegarde : {}
+Opened	Ouvert
+1 account started	1 compte lancé
+{n} accounts started	{n} comptes lancés
+1 player	1 joueur
+{n} players	{n} joueurs
+1 window at {}	1 fenêtre à {}
+{n} windows at {}	{n} fenêtres à {}
+Fields	Champs
+Checking	Vérification
+{n} of {n} accounts added	{n} comptes ajoutés sur {n}
+{n} of 1 account added	{n} compte ajouté sur 1
+Favorite	Favori
+Alias	Alias
+sec	s
+FPS	FPS
+min	min
+{n} MB	{n} Mo
+{n} GB	{n} Go
+{n}% CPU	{n} % CPU
+Keep	Garder
+Duplicate slot	Dupliquer le slot
+Ctrl F	Ctrl F
+Ctrl K	Ctrl K
+Ctrl A	Ctrl A
+Ctrl Z	Ctrl Z
+Del	Suppr

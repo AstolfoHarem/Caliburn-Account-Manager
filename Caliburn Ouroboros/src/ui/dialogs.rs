@@ -1,5 +1,5 @@
 //! Forms for accounts: adding, editing, groups and the tools of one account.
-use super::{accounts::group_label, app::*, kit::*, layers::{Dialog, Field, Form, Layer, Toast}, menu::Opt, motion, paint::*, sound};
+use super::{accounts::group_label, app::*, kit::*, layers::{Dialog, Field, Form, Layer, Toast}, menu::Opt, motion, paint::*, servers::plain, sound};
 use egui::{CursorIcon, Id, Rect, Sense, Ui, Vec2, pos2, vec2};
 use serde_json::{Value, json};
 use std::rc::Rc;
@@ -52,7 +52,7 @@ fn words(text: &str) -> String {
 }
 
 impl App {
-    fn ids(accounts: &[Rc<Account>]) -> Vec<String> { accounts.iter().map(|a| a.id.clone()).collect() }
+    pub fn ids(accounts: &[Rc<Account>]) -> Vec<String> { accounts.iter().map(|a| a.id.clone()).collect() }
     fn shown_names(&self, accounts: &[Rc<Account>]) -> Vec<String> { accounts.iter().map(|a| self.shown(a)).collect() }
 
     pub fn add_account(&mut self) {
@@ -134,11 +134,33 @@ impl App {
             app.modal(Dialog::new("Password needed", "Import").text("These accounts are locked with a password.").field(Field::new("Password", "password", "").password()).submit("Import", move |app, form| app.form_call("accounts.import", json!({"folder": folder, "password": form.get("password")}), |app, answer| app.imported(&answer["result"]))))
         })
     }
+    pub fn save_backup(&mut self) {
+        let field = |label: &'static str, name: &'static str| Field::new(label, name, "").password();
+        self.modal(Dialog::new("Save backup", "Security").warn("Anyone with this file and the password gets into the accounts.").field(field("Password", "password")).field(field("Password again", "again")).submit("Save", |app, form| {
+            let password = form.get("password").to_owned();
+            if password != form.get("again") { return app.form_error("The passwords are not the same") }
+            app.form_call("backup.save", json!({"password": password}), |app, v| app.toast(Toast::new("ok", plain(&v)).title("Backup saved")))
+        }))
+    }
+    pub fn restore_backup(&mut self) {
+        self.call("backup.pick", json!({}), |app, file| {
+            let file = plain(&file);
+            let name = file.rsplit(['\\', '/']).next().unwrap_or("").to_owned();
+            app.modal(Dialog::new("Restore backup", name).field(Field::new("Password", "password", "").password()).check("settings", "Settings too", true).submit("Restore", move |app, form| {
+                app.form_call("backup.restore", json!({"file": file, "password": form.get("password"), "settings": form.yes("settings")}), |app, v| {
+                    app.theme = v["theme"].clone();
+                    app.games = read_games(&v["store"]);
+                    app.use_settings(v["settings"].clone());
+                    app.imported(&v)
+                })
+            }))
+        })
+    }
     fn imported(&mut self, v: &Value) {
         if self.top() == Some(Layer::Popup) { self.close_dialog() }
         let n = |key: &str| int(v, key) as usize;
         let parts: Vec<String> = [(n("added") > 0).then(|| plural(n("added"), "account") + " added"), (n("updated") > 0).then(|| plural(n("updated"), "login") + " updated"), (n("games") > 0).then(|| plural(n("games"), "favorite game"))].into_iter().flatten().collect();
-        self.toast(Toast::new("ok", if parts.is_empty() { "Everything was already here".into() } else { parts.join(", ") }).title("Import finished"))
+        self.toast(Toast::new("ok", if parts.is_empty() { "Everything was already here".into() } else { parts.join(", ") }).title("Finished"))
     }
 
     // Editing
@@ -155,7 +177,7 @@ impl App {
             .choice("Group", "group", self.group_options(), a.group.clone(), true, "Default")
             .field(Field::new("Description", "desc", a.desc.clone()).area())
             .field(Field::new("Saved password", "password", "").password().free().hint(if a.has_password { "Keep the saved one" } else { "None" }))
-            .check("keepCookie", "Never renew this login automatically", a.keep_cookie)
+            .check("keepCookie", "Keep this login", a.keep_cookie)
             .extra_danger("Remove", "trash", move |app| app.remove_accounts(vec![remove.clone()]))
             .submit("Save", move |app, form| {
                 let mut values = json!({"alias": form.get("alias").trim(), "group": form.get("group"), "desc": form.get("desc"), "keepCookie": form.yes("keepCookie")});
@@ -245,9 +267,9 @@ impl App {
         let all = |what: fn(&Account) -> bool| accounts.iter().all(|a| what(a));
         let same = accounts.iter().all(|a| a.limit == first.limit);
         let limit = if !same { String::new() } else if first.limit.is_empty() { "0".into() } else { first.limit.clone() };
-        let before = [("limit", limit.clone()), ("startAway", all(|a| a.start_away).to_string()), ("noAfk", all(|a| a.no_afk).to_string()), ("noRejoin", all(|a| a.no_rejoin).to_string())];
+        let before = [("limit", limit.clone()), ("startAway", all(|a| a.start_away).to_string()), ("noAfk", all(|a| a.no_afk).to_string()), ("rejoin", all(|a| a.rejoin).to_string())];
         let d = d.choice("CPU limit, of the whole PC", "limit", limits(&limit), limit, true, "Different")
-            .check("startAway", "Start in the background", before[1].1 == "true").check("noAfk", "No Anti-AFK", before[2].1 == "true").check("noRejoin", "No rejoin", before[3].1 == "true")
+            .check("startAway", "Start in background", before[1].1 == "true").check("noAfk", "No Anti-AFK", before[2].1 == "true").check("rejoin", "Auto Rejoin", before[3].1 == "true")
             .submit("Save", move |app, form| {
                 // Accounts keep what was not touched.
                 let values: serde_json::Map<String, Value> = before.iter().filter(|(name, old)| form.get(name) != old).map(|(name, _)| (name.to_string(), json!(form.get(name)))).collect();
@@ -270,7 +292,21 @@ impl App {
         self.modal(d)
     }
     pub fn manage_groups(&mut self) {
-        self.modal(Dialog::new("Groups", "Accounts").part(|app, col, _| {
+        self.modal(Dialog::new("Groups", "Accounts").part(|app, col, form| {
+            let r = col.next(37.0);
+            let id = form.id("new");
+            let mut name = form.get("new").to_owned();
+            let add = Btn::new("Add", "plus").pink();
+            let w = add.width(col.ui);
+            let typed = Text::new("New group").max(60).show(col.ui, Rect::from_min_max(r.min, pos2(r.right() - w - 9.0, r.bottom())), id, &mut name);
+            if typed.changed { form.values.insert("new".into(), name.clone()); }
+            if add.show(col.ui, at(r.right() - w, r.top(), w, 37.0), Id::new("add group")) || typed.enter {
+                let serial = form.serial;
+                app.later(0.0, move |app| app.ask("accounts.addGroup", json!({"name": name}), move |app, result| match result {
+                    Ok(_) => { sound::play("sparkle", 1.0); if let Some(d) = app.dialog.as_mut().filter(|d| d.form.serial == serial) { d.clear_error(); d.form.values.remove("new"); } app.ctx.memory_mut(|m| m.request_focus(id)) }
+                    Err(e) => { app.form_error(e); }
+                }))
+            }
             let c = pal();
             for g in app.group_names() {
                 let r = col.next(30.0);
@@ -281,7 +317,7 @@ impl App {
                 let n = app.accounts.iter().filter(|a| a.group == g).count();
                 text_right(col.ui.painter(), Rect::from_min_max(r.min, pos2(end, r.bottom())), &n.to_string(), outfit(12.0, 430), c.dim);
                 if Ic::new("edit", "Rename").show(col.ui, at(r.right() - 66.0, r.top(), 30.0, 30.0), Id::new(("rename", &g))) { let g = g.clone(); app.later(0.0, move |app| app.rename_group(g)) }
-                if g != "Default" && Ic::new("trash", "Remove").show(col.ui, at(r.right() - 32.0, r.top(), 30.0, 30.0), Id::new(("remove", &g))) { let g = g.clone(); app.later(0.0, move |app| app.remove_group(g)) }
+                if g != "Default" && Ic::new("trash", "Delete").show(col.ui, at(r.right() - 32.0, r.top(), 30.0, 30.0), Id::new(("remove", &g))) { let g = g.clone(); app.later(0.0, move |app| app.remove_group(g)) }
             }
             col.y += 7.0
         }).small("Groups are sorted by name. Start a name with a number to choose its place, like \"1 Main\". The number is hidden."))
@@ -294,7 +330,11 @@ impl App {
         }))
     }
     fn remove_group(&mut self, name: String) {
-        self.confirm(Dialog::new("Remove group", "Caliburn").text(format!("The accounts of {} move to Default.", group_label(&name))).danger(), "Remove", move |app| app.tell("accounts.renameGroup", json!({"from": name, "to": ""})))
+        let (n, label) = (self.accounts.iter().filter(|a| a.group == name).count(), group_label(&name));
+        let remove = move |app: &mut App| { app.tell("accounts.renameGroup", json!({"from": name, "to": ""})); app.later(0.2, |app| app.manage_groups()) };
+        // Nothing gets lost with an empty one.
+        if n == 0 { sound::play("delete", 1.0); return remove(self) }
+        self.confirm(Dialog::new("Delete group", label.clone()).text(format!("The accounts of {label} move to Default.")).danger(), "Delete", remove)
     }
 
     // Tools of one account
@@ -351,13 +391,13 @@ impl App {
         if user.is_empty() { let id = form.id("user"); app.ctx.memory_mut(|m| m.request_focus(id)); app.bad("Enter a username"); return None }
         Some(user)
     }
-    pub fn friends(&mut self) {
-        let accounts = self.targets();
+    /// Adding friends, blocking, and who can join. Works for several accounts at once.
+    pub fn friends_dialog(&mut self, accounts: Vec<Rc<Account>>) {
         let one = if accounts.len() == 1 && !accounts[0].expired { Some(accounts[0].clone()) } else { None };
         let tag = one.as_ref().map(|a| self.tag(a)).unwrap_or_else(|| plural(accounts.len(), "account"));
         let ids = App::ids(&accounts);
         let who = one.clone();
-        let mut d = Dialog::new("Friends", tag).cancel("Close").field(Field::new("Username", "user", "").hint("Username or ID").max(40)).part(move |app, col, form| {
+        let mut d = Dialog::new("Add friend", tag).cancel("Close").field(Field::new("Username", "user", "").hint("Username or ID").max(40)).part(move |app, col, form| {
             let mut tiles = vec![("plus", "Add friend")];
             if who.is_some() { tiles.extend([("ban", "Block or unblock"), ("check", "Unblock everyone")]) }
             tiles.push(("link", "Open profile"));
@@ -425,6 +465,8 @@ impl App {
 
     pub fn open_door(&mut self, door: Value) {
         let state = text(&door, "state");
+        self.read_groups(&door["groups"]);
+        self.read_tags(&door["tags"]);
         if door["accounts"].is_array() {
             self.read_accounts(&door["accounts"]);
             if self.current().is_none() { self.active = self.accounts.first().map(|a| a.id.clone()).unwrap_or_default() }
@@ -453,7 +495,7 @@ impl App {
 
     pub fn help(&mut self) {
         self.modal(Dialog::new("Shortcuts", "Help").part(|_, col, _| {
-            let keys: [(&[&str], &str); 12] = [(&["Ctrl F"], "Search accounts, games and slots"), (&["↑", "↓"], "Move through the list"), (&["Enter"], "Join with the open account"), (&["Space"], "Select the open account"), (&["Ctrl A"], "Select every account"), (&["F2"], "Edit"), (&["Delete"], "Remove"), (&["Ctrl Z"], "Undo remove"), (&["Esc"], "Close or clear"), (&["Right click"], "Open the account menu"), (&["Shift click"], "Select a range"), (&["Drag"], "Change the order or group")];
+            let keys: [(&[&str], &str); 13] = [(&["Ctrl K"], "Search anything"), (&["Ctrl F"], "Search accounts, games and slots"), (&["↑", "↓"], "Move through the list"), (&["Enter"], "Join with the open account"), (&["Space"], "Select the open account"), (&["Ctrl A"], "Select every account"), (&["F2"], "Edit"), (&["Del"], "Remove"), (&["Ctrl Z"], "Undo remove"), (&["Esc"], "Close or clear"), (&["Right click"], "Open the account menu"), (&["Shift click"], "Select a range"), (&["Drag"], "Change the order or group")];
             for (names, text) in keys {
                 let r = col.next(30.0);
                 col.y -= 5.0;

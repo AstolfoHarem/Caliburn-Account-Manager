@@ -4,16 +4,23 @@ The source of Caliburn Account Manager since version 5, in Rust. The interface i
 
 ## New since the .NET version
 
-Everything is under Account control, or in the tools of an account.
+Everything is under Account control or Settings, or in the tools of an account.
 
 - Instances: every open Roblox window with its game, time, CPU and memory. Show, minimize, close, move to the background, send other accounts to its server, arrange all windows in a grid.
 - Anti-AFK: one key press shortly before Roblox would kick, only while nobody uses the keyboard or mouse. Or no key press at all: the account is kicked and joins again.
-- Rejoin after a disconnect or kick, in the same server when it still has room.
+- Rejoin after a disconnect or kick, in the same server when it still has room. Picked per account.
 - Performance: mute windows and use efficiency mode for windows you don't look at, a CPU limit for each account, start in the background.
 - Discord: messages and screenshots through your own webhook. Nothing is sent without a link.
 - The account name in the window title.
 - Private servers: change who can add your accounts, for several accounts at once.
 - Undo after removing accounts, also with Ctrl+Z.
+- Ctrl+K searches accounts, actions, pages and settings.
+- Groups can be created, renamed and deleted. Accounts can have colored tags.
+- History of games and disconnects.
+- Friends with their requests, and the items of several accounts next to each other.
+- A backup file with a password.
+- Seven languages.
+- Signed updates.
 - The frame rate limit is written to Roblox's own settings, because Roblox ignores the old way.
 
 ## Build
@@ -35,6 +42,9 @@ cargo run -- --pack target\release\caliburn-ouroboros.exe files.zip Setup.exe
 - `src/core`: accounts, files, Roblox, launching, Multi Roblox
 - `src/browsers`: the browsers for logging in
 - `src/ui`: windows, animations, sounds
+- `assets/lang`: the languages. One text per line: English, a tab, the translation. `src/ui/lang.rs` explains the placeholders, and `cargo test ui::lang` checks the files
+
+An update is only installed with a file `<name of the zip>.sig` next to the zip in the release. It is made with a private key that is not in this repository. If you publish your own version, put your own public key into `src/core/signature.rs`.
 
 ## License
 

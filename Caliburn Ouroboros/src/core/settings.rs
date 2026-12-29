@@ -55,6 +55,10 @@ const DEFAULTS: &[(&str, &[(&str, &str)])] = &[
         ("ShowGroups", "true"),
         ("Sort", "manual"),
         ("WindowNames", "true"),
+        ("Groups", ""), // the groups that were made, also those without accounts
+        ("Tags", ""), // their names and colors
+        ("History", "true"),
+        ("HideCapture", "false"), // not on screenshots and streams
     ]),
     ("Interface", &[
         ("Theme", "sakura"),
@@ -65,12 +69,15 @@ const DEFAULTS: &[(&str, &[(&str, &str)])] = &[
         ("Bounds", ""),
         ("PillPosition", ""),
         ("MinimizeAfterLaunch", "false"),
+        ("Language", ""), // empty: the language of Windows
         ("ServerView", "list"),
     ]),
     ("Developer", &[("DevMode", "false")]),
     ("AccountControl", &[
         ("StartOnLaunch", "false"),
         ("AutoMinimize", "false"),
+        ("MinimizeJoined", "false"),
+        ("Opacity", "100"),
         ("AutoCloseExcess", "false"),
         ("MaximumInstances", "0"),
         ("AutoRelaunch", "false"),
@@ -89,10 +96,11 @@ const DEFAULTS: &[(&str, &[(&str, &str)])] = &[
         ("Key", "zoom"),
         ("Minutes", "17"),
         ("NotFullScreen", "false"),
+        ("Reset", "false"),
         ("Slow", "false"), // turned on when a window was kicked although a key was pressed
     ]),
     ("Rejoin", &[
-        ("Enabled", "false"),
+        ("Enabled", "true"), // only for the accounts it was turned on for
         ("SameServer", "true"),
         ("Wait", "5"),
         ("Tries", "5"),

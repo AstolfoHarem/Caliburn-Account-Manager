@@ -5,9 +5,10 @@ use serde_json::{Value, json};
 use std::{collections::HashMap, rc::Rc};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
-pub enum Sheet { Settings, Servers, Control, Avatars }
+pub enum Sheet { Settings, Servers, Control, Avatars, Friends, Items }
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
-pub enum Layer { Library, Sheet(Sheet), Finder, Popup, Viewer }
+pub enum Layer { Library, Sheet(Sheet), Finder, Popup, Viewer, /// Ctrl K
+    Search }
 
 type LeavingKey = (&'static str, Layer);
 fn out_id(layer: Layer) -> Id { let key: LeavingKey = ("layer out", layer); Id::new(key) }
@@ -23,7 +24,7 @@ impl App {
         motion::start(in_id(layer));
         self.ctx.memory_mut(|m| if let Some(id) = m.focused() { m.surrender_focus(id) });
         self.ctx.move_to_top(egui::LayerId::new(Order::Middle, Id::new(("layer", layer))));
-        let pitch = if layer == Layer::Popup { 1.2 } else { 1.0 };
+        let pitch = if matches!(layer, Layer::Popup | Layer::Search) { 1.2 } else { 1.0 };
         sound::play("open", pitch);
         sound::play_in("pop", pitch, 0.15);
     }
@@ -77,6 +78,7 @@ impl App {
                     Layer::Popup => self.dialog_rect(),
                     Layer::Finder => Rect::from_center_size(shell.center(), vec2((w * 0.95).min(1120.0), (h * 0.95).min(900.0))),
                     Layer::Viewer => self.viewer_rect(ui),
+                    Layer::Search => self.find_rect(),
                     _ => Rect::from_center_size(shell.center(), vec2((w * 0.95).min(1230.0), (h * 0.95).min(950.0))),
                 };
                 moved(ui, section.center(), scale, vec2(0.0, down), |ui| {
@@ -86,10 +88,13 @@ impl App {
                         Layer::Library => self.draw_library(ui, section),
                         Layer::Finder => self.draw_finder(ui, section),
                         Layer::Viewer => self.draw_viewer(ui, section),
+                        Layer::Search => self.draw_find(ui, section),
                         Layer::Sheet(Sheet::Settings) => self.draw_settings(ui, section),
                         Layer::Sheet(Sheet::Servers) => self.draw_servers(ui, section),
                         Layer::Sheet(Sheet::Control) => self.draw_control(ui, section),
                         Layer::Sheet(Sheet::Avatars) => self.draw_avatars(ui, section),
+                        Layer::Sheet(Sheet::Friends) => self.draw_friends(ui, section),
+                        Layer::Sheet(Sheet::Items) => self.draw_items(ui, section),
                     }
                 });
                 if back.clicked() && layer != Layer::Popup && self.top() == Some(layer) { self.close_top() }
@@ -115,7 +120,9 @@ impl App {
         self.banner(&top, Rect::from_min_max(band.min - vec2(0.0, 4.0), band.max + vec2(4.0, 9.0)), tall, 1.06, 78.0, 0.5, [0.32, 0.58], [140.0, 75.0], 23.0);
         stripe(&top, band);
         let size = (self.ctx.content_rect().height() * 0.042).clamp(25.0, 36.0);
-        let g = title(&p, title_, exo(size, 900), -1.4, band.width() * 0.55, 1);
+        let room = band.width() * 0.55;
+        let size = size * (room / width(&p, title_, exo(size, 900)).max(1.0)).clamp(0.6, 1.0);
+        let g = title(&p, title_, exo(size, 900), -1.4, room, 1);
         // Settings has no small text, so its title stands in the middle.
         let y = band.top() + (band.height() - 7.0 - size * 1.3 - if title_ == "Settings" { 0.0 } else { 36.0 }) / 2.0 + 1.0;
         let at_ = pos2(band.left() + 25.0, y);
@@ -223,6 +230,7 @@ impl Dialog {
     pub fn extra_danger(self, text: &str, icon: &'static str, run: impl Fn(&mut App) + 'static) -> Dialog { self.extra_(text, icon, 2, run) }
     pub fn extra_icon(self, tip: &str, icon: &'static str, danger: bool, run: impl Fn(&mut App) + 'static) -> Dialog { self.extra_(tip, icon, if danger { 4 } else { 3 }, run) }
 
+    pub fn clear_error(&mut self) { self.error.clear() }
     pub fn part(mut self, draw: impl FnMut(&mut App, &mut Col, &mut Form) + 'static) -> Dialog { self.parts.push(Box::new(draw)); self }
     pub fn value(mut self, name: &str, value: impl Into<String>) -> Dialog { self.form.values.insert(name.into(), value.into()); self }
     pub fn text(self, text: impl Into<String>) -> Dialog { let text = text.into(); self.part(move |_, col, _| { let c = pal(); col.text(&text, 14.0, 430, c.dim) }) }
@@ -410,12 +418,15 @@ impl App {
                 }
             }
             stripe(&top, band);
-            let g = title(&p, &d.title, exo(25.0, 900), -0.9, band.width() * 0.59, 2);
+            // A long title gets smaller before it takes a second line.
+            let room = band.width() * 0.59;
+            let size = 25.0 * (room / (width(&p, &d.title, exo(25.0, 900)) - 0.7 * d.title.chars().count() as f32).max(1.0)).clamp(0.72, 1.0);
+            let g = title(&p, &d.title, exo(size, 900), -0.9, room, 2);
             let tag = if d.tag.is_empty() { 0.0 } else { 20.0 };
             let y = band.top() + (band.height() - 6.0 - g.size().y - tag) / 2.0;
             if tag > 0.0 {
                 Mark::new("spark", 15.0, c.tag).draw(&top, pos2(band.left() + 23.5, y + 7.5));
-                let g = title(&p, &d.tag.to_uppercase(), outfit(10.0, 735), 1.7, band.width() * 0.57 - 20.0, 1);
+                let g = title(&p, &tr(&d.tag).to_uppercase(), outfit(10.0, 735), 1.7, band.width() * 0.57 - 20.0, 1);
                 Slant { pivot: band.min, skew: 0.0, turn: 0.0 }.text(&top, pos2(band.left() + 36.0, y + 1.0), &g, c.tag, &[]);
             }
             let q = pos2(band.left() + 18.0, y + tag);
@@ -544,10 +555,11 @@ impl App {
         for t in toasts.iter_mut().rev() {
             let p = ctx.layer_painter(egui::LayerId::new(Order::Tooltip, Id::new("measure")));
             let room = 307.0;
-            read_letters(&t.title);
-            read_letters(&t.text);
-            let title = (!t.title.is_empty()).then(|| p.layout(t.title.clone(), outfit(14.0, 670), rgb(0xfff8fb), room));
-            let body = (!t.text.is_empty()).then(|| p.layout(t.text.clone(), outfit(13.5, 430), rgb(0xf1e2ec), room));
+            let (head, words) = (tr(&t.title), tr(&t.text));
+            read_letters(&head);
+            read_letters(&words);
+            let title = (!t.title.is_empty()).then(|| p.layout(head.to_string(), outfit(14.0, 670), rgb(0xfff8fb), room));
+            let body = (!t.text.is_empty()).then(|| p.layout(words.to_string(), outfit(13.5, 430), rgb(0xf1e2ec), room));
             let inner = title.as_ref().map_or(0.0, |g| g.size().y) + body.as_ref().map_or(0.0, |g| g.size().y) + if t.share.is_some() { 14.0 } else { 0.0 } + if t.button.is_some() { 38.0 } else { 0.0 };
             let wide = title.as_ref().map_or(0.0, |g| g.size().x).max(body.as_ref().map_or(0.0, |g| g.size().x)).max(if t.share.is_some() { 220.0 } else { 0.0 });
             let size = vec2(wide + 83.0, (inner + 18.0).max(62.0));

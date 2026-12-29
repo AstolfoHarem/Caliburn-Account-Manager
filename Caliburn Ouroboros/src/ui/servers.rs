@@ -5,7 +5,7 @@ use regex::Regex;
 use serde_json::{Value, json};
 use std::{collections::HashSet, rc::Rc, sync::LazyLock};
 
-const TABS: [(&str, &str); 5] = [("Servers", "globe"), ("Find games", "search"), ("Favorites", "star"), ("Recent", "clock"), ("Universe", "box")];
+pub const TABS: [(&str, &str); 5] = [("Servers", "globe"), ("Find games", "search"), ("Favorites", "star"), ("Recent", "clock"), ("Universe", "box")];
 const SERVERS: usize = 0;
 const GAMES: usize = 1;
 pub const FAVORITES: usize = 2;
@@ -274,7 +274,7 @@ impl App {
                 meter(&p, at(x0, r.top() + 30.0, w0, 5.0), if s.most > 0 { s.playing as f32 / s.most as f32 } else { 0.0 });
                 text_in(&p, at(x1, r.top(), 66.0, 46.0), &if s.ping > 0 { format!("{} ms", s.ping) } else { "—".into() }, font.clone(), c.text);
                 if !narrow { text_in(&p, at(x2, r.top(), 60.0, 46.0), &if s.fps > 0 { s.fps.to_string() } else { "—".into() }, font.clone(), c.text); }
-                text_in(&p, at(x3, r.top(), w3, 46.0), if s.region == "Loading" { "Loading…" } else if !s.region.is_empty() { &s.region } else if !s.name.is_empty() { &s.name } else { "—" }, font, c.text);
+                text_in(&p, at(x3, r.top(), w3, 46.0), &if s.region == "Loading" { "Loading…".into() } else if !s.region.is_empty() { s.region.clone() } else if !s.name.is_empty() { own(&s.name) } else { "—".to_owned() }, font, c.text);
                 badge(&p, pos2(x4, r.center().y - 10.0), &s.kind, "", 74.0);
                 let id = Id::new(("server", &s.id));
                 let b = Btn::new("Join", "play").pink().small();
@@ -419,7 +419,7 @@ impl App {
                 let small: Vec<String> = if let (Some(n), true, true) = (p.playing, p.server.is_empty(), self.servers.tab == GAMES) { [Some(format!("{} playing", compact(n))), p.likes.map(|l| format!("{l}% like it"))].into_iter().flatten().collect() } else if p.server.is_empty() { vec![p.place.to_string()] } else { vec!["Private server".into()] };
                 let right = if as_list { r.right() - 230.0 } else { r.right() - 11.0 };
                 let (x, y) = if as_list { (pic.right() + 12.0, r.center().y - 19.0) } else { (r.left() + 11.0, pic.bottom() + 8.0) };
-                text_in(&painter, Rect::from_min_max(pos2(x, y), pos2(right, y + 19.0)), &p.name, outfit(13.5, 650), c.text);
+                text_in(&painter, Rect::from_min_max(pos2(x, y), pos2(right, y + 19.0)), &own(&p.name), outfit(13.5, 650), c.text);
                 if width(&painter, &p.name, outfit(13.5, 650)) > right - x { tooltip(ui, at(x, y, right - x, 19.0), &p.name) }
                 let mut sx = x;
                 for s in &small { sx = text_in(&painter, Rect::from_min_max(pos2(sx, y + 21.0), pos2(right, y + 37.0)), s, outfit(12.0, 450), c.dim) + 9.0 }
@@ -448,7 +448,7 @@ impl App {
         self.put("General", "SavedJobId", &p.server);
         self.tab = 0;
         self.close_servers();
-        self.toast(Toast::new("ok", p.name.clone()).title("Game picked"))
+        self.toast(Toast::new("ok", own(&p.name)).title("Game picked"))
     }
     fn show_servers(&mut self, p: &Place) {
         let id = p.place.to_string();
@@ -561,7 +561,7 @@ impl App {
                 picture_back(&p, pic, 9.0);
                 let icon = rows.iter().find(|p| !p.icon.is_empty()).map(|p| p.icon.clone()).unwrap_or_default();
                 match self.pic(&icon) { Some((t, size)) => cover(&p, pic, 9.0, t, size, Color32::WHITE), None => mark(&p, pic.center(), "game", 18.0, rgba(0xff95b97a)) }
-                text_in(&p, Rect::from_min_max(pos2(pic.right() + 11.0, head.top()), head.max - vec2(110.0, 0.0)), &self.game_of(&rows[0]), outfit(14.5, 700), c.text);
+                text_in(&p, Rect::from_min_max(pos2(pic.right() + 11.0, head.top()), head.max - vec2(110.0, 0.0)), &own(&self.game_of(&rows[0])), outfit(14.5, 700), c.text);
                 text_right(&p, head.shrink2(vec2(14.0, 0.0)), &plural(rows.len(), "server"), outfit(12.0, 450), c.dim);
                 for (i, s) in rows.iter().enumerate() {
                     let q = at(r.left(), head.bottom() + i as f32 * 62.0, r.width(), 62.0);
@@ -583,10 +583,10 @@ impl App {
                     let resp = ui.interact(nr, id.with("name"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
                     hot(&resp);
                     if resp.hovered() { p.rect_filled(nr, 7.0, rgba(0xff9fc021)); }
-                    text_in(&p, at(nr.left() + 6.0, nr.top(), nw + 1.0, 24.0), &s.name, font, if off { c.dim } else { c.text });
+                    text_in(&p, at(nr.left() + 6.0, nr.top(), nw + 1.0, 24.0), &own(&s.name), font, if off { c.dim } else { c.text });
                     let shown = motion::on(id.with("edit"), over);
                     if shown > 0.0 { mark(&p, pos2(nr.right() - 12.5, nr.center().y), "edit", 13.0, fade(c.pink, shown)) }
-                    if resp.on_hover_text("Rename").clicked() { sound::play("press", 1.0); act = Some((s.clone(), 0)) }
+                    if resp.on_hover_text(tr("Rename")).clicked() { sound::play("press", 1.0); act = Some((s.clone(), 0)) }
                     let mut x = nr.right() + 7.0;
                     for (text, kind, tip) in self.flags_of(s, false) { x += flag_note(ui, pos2(x, nr.center().y - 9.5), &text, kind, &tip) + 5.0 }
                     text_in(&p, at(nr.left() + 6.0, mid + 3.0, 300.0, 17.0), &if s.looked > 0.0 { format!("Checked {}", ago(s.looked).to_lowercase()) } else { "Never checked".into() }, outfit(12.5, 450), c.dim);
@@ -687,7 +687,7 @@ impl App {
                     glow(&q, pic.center(), pic.size() * 1.35, rgb(0x463044));
                     match self.pic(icon) { Some((t, _)) => picture_mask(&q, tall, 14.0, t, pic, 0.0, &[(0.0, Color32::WHITE), (1.0, Color32::WHITE)]), None => mark(&p, pic.center(), "shirt", 34.0, rgba(0xff95b97a)) }
                     border(&p, r, 15.0, 1.0, mix(c.edge, rgba(0xff97be9e), was));
-                    text_in(&p, at(r.left() + 11.0, pic.bottom() + 8.0, w - 22.0, 19.0), name, outfit(13.5, 650), c.text);
+                    text_in(&p, at(r.left() + 11.0, pic.bottom() + 8.0, w - 22.0, 19.0), &own(name), outfit(13.5, 650), c.text);
                     let half = (w - 23.0) / 2.0;
                     if Btn::new("Wear", "shirt").pink().small().size(12.5).pad(8.0).show(ui, at(r.left() + 9.0, r.bottom() - 39.0, half, 30.0), id.with("wear")) { act = 1 }
                     if Btn::new("JSON", "copy").small().size(12.5).pad(8.0).show(ui, at(r.left() + 14.0 + half, r.bottom() - 39.0, half, 30.0), id.with("json")) { act = 2 }
@@ -752,7 +752,7 @@ impl App {
                 if Ic::new("link", "Open its page").show(col.ui, at(right, r.center().y - 15.0, 30.0, 30.0), Id::new(("item page", &owner, text(item, "id")))) { app.tell("link.roblox", json!({"id": text(item, "id"), "kind": "item"})) }
                 let name = app.account(&owner).map(|a| app.shown(&a)).unwrap_or_default();
                 let room = Rect::from_min_max(pos2(pic.right() + 9.0, r.center().y - 18.0), pos2(right - 9.0, r.center().y + 1.0));
-                text_in(&p, room, &text(item, "name"), outfit(14.0, 670), c.text);
+                text_in(&p, room, &own(&text(item, "name")), outfit(14.0, 670), c.text);
                 text_in(&p, room.translate(vec2(0.0, 19.0)), &format!("@{name} · {}", match price { None => "Not for sale".into(), Some(0) => "Free".into(), Some(n) => format!("{} Robux", thousands(n)) }), outfit(12.0, 450), c.dim);
             }
             col.y += 5.0
@@ -766,5 +766,5 @@ impl App {
     pub fn looked_up(&self) -> [String; 5] { [self.servers.games.as_ref().unwrap()[0].name.clone(), self.servers.next.clone(), self.avatars.outfits.as_ref().unwrap()[0].1.clone(), self.servers.universe.clone(), self.servers.inside.as_ref().unwrap()[0].name.clone()] }
     pub fn servers_shown(&self) -> (String, Vec<String>) { (self.servers.listed.clone(), self.servers.rows.iter().map(|s| s.id.clone()).collect()) }
 }
-fn plain(v: &Value) -> String { v.as_str().map(str::to_owned).unwrap_or(v.to_string()) }
+pub fn plain(v: &Value) -> String { v.as_str().map(str::to_owned).unwrap_or(v.to_string()) }
 fn flag_note(ui: &Ui, at_: egui::Pos2, text: &str, kind: &str, tip: &str) -> f32 { super::kit::chip(ui, at_, text, kind, tip) }

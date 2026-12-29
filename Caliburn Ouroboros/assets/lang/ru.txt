@@ -1,0 +1,1142 @@
+The download is not the expected file	Скачан не тот файл
+The CefSharp files are incomplete	Файлы CefSharp неполные
+CefSharp is in use. Restart the app and try again	CefSharp занят. Перезапусти приложение и попробуй снова
+Chromium is in use. Close its windows and try again	Chromium занят. Закрой его окна и попробуй снова
+Firefox opened no tab	Firefox не открыл вкладку
+Downloaded	Скачано
+Built-in	Встроенный
+Nothing to download	Скачивать не нужно
+Installed	Установлено
+This browser is no longer installed	Этот браузер больше не установлен
+Only downloaded browsers can be installed again	Переустановить можно только скачанные браузеры
+None of the proxies worked	Ни один прокси не сработал
+The Microsoft Edge WebView2 Runtime is missing. Install it or pick another browser	Нет Microsoft Edge WebView2 Runtime. Установи его или выбери другой браузер
+Default	По умолчанию
+Valid	Верный
+A PIN has 4 digits	PIN состоит из 4 цифр
+Roblox did not accept this PIN	Roblox не принял этот PIN
+Enter the current and the new password	Введи текущий и новый пароль
+Password changed. Log in again with the new one	Пароль изменён. Войди снова с новым
+Enter the password and the new email	Введи пароль и новую почту
+Enter a display name	Введи видимое имя
+Roblox no longer offers this setting	Roblox больше не предлагает эту настройку
+An answer is missing	Один из ответов не пришёл
+Enter a username	Введи ник
+Pick the accounts that should join	Выбери аккаунты, которые должны зайти
+Turn on Multi Roblox in Settings first	Сначала включи Multi Roblox в настройках
+Pick an account to follow	Выбери, за каким аккаунтом следовать
+No accounts are picked to follow	Не выбраны аккаунты, которые будут следовать
+Enter a Place ID to relaunch into	Введи Place ID для перезапуска
+Pick the accounts to relaunch	Выбери аккаунты для перезапуска
+Everyone is in a game	Все в игре
+Roblox does not answer	Roblox не отвечает
+Pick an account first	Сначала выбери аккаунт
+The saved accounts could not be read	Не удалось прочитать сохранённые аккаунты
+AccountData.json is in use by another program. Try again in a moment	AccountData.json занят другой программой. Попробуй чуть позже
+The accounts are already open	Аккаунты уже открыты
+Wrong password	Неверный пароль
+This is not a list of accounts	Это не список аккаунтов
+The accounts could not be saved. Check that the folder is not read-only	Не удалось сохранить аккаунты. Проверь, разрешена ли запись в папку
+The password needs 4 or more characters	В пароле должно быть от 4 символов
+Open the accounts first	Сначала открой аккаунты
+There is no backup	Бэкапа нет
+There is no AccountData.json in that folder	В этой папке нет AccountData.json
+These accounts are already open	Эти аккаунты уже открыты
+Unlock the accounts first	Сначала разблокируй аккаунты
+These accounts were saved by another Windows user or PC, so they can't be opened here	Эти аккаунты сохранены другим пользователем Windows или на другом ПК, здесь их не открыть
+There is no Roblox cookie in this text	В этом тексте нет куки Roblox
+There is nothing to undo	Отменять нечего
+Enter a limit from 1 to 100	Введи лимит от 1 до 100
+Enter a name	Введи имя
+This is too long. The limit is 60 characters	Слишком длинно. Не больше 60 символов
+This group already exists	Такая группа уже есть
+This is too long. The limit is 24 characters	Слишком длинно. Не больше 24 символов
+This is not a color	Это не цвет
+This tag already exists	Такой тег уже есть
+This tag does not exist anymore	Этого тега больше нет
+Slow	Медленно
+Waits until the PC is unlocked	Ждёт разблокировки ПК
+Waits for the full screen game	Ждёт: игра на весь экран
+Waits until you stop typing	Ждёт, пока ты печатаешь
+Reset	Сбросить
+Pick an outfit	Выбери образ
+This is not avatar JSON	Это не JSON аватара
+This item does not exist	Такого предмета нет
+This item can't be bought here. Open its page instead	Этот предмет нельзя купить здесь. Открой его страницу
+Buy item	Купить предмет
+Cancel	Отмена
+Roblox did not sell this item	Roblox не продал этот предмет
+Saving	Сохранение
+This backup is damaged	Бэкап повреждён
+Save backup	Сохранить бэкап
+The backup could not be opened	Не удалось открыть бэкап
+This is not a Caliburn backup	Это не бэкап Caliburn
+Wrong password, or the file is damaged	Неверный пароль или файл повреждён
+Something went wrong. Details are in log.txt	Что-то пошло не так. Подробности в log.txt
+Unknown setting	Неизвестная настройка
+The log is empty	Лог пуст
+Pick a ClientAppSettings.json	Выбери ClientAppSettings.json
+All files	Все файлы
+Pick a backup	Выбери бэкап
+Pick a RAMTheme.ini	Выбери RAMTheme.ini
+Unknown link	Неизвестная ссылка
+This page does not exist	Такой страницы нет
+Pick AccountData.json of the other account manager	Выбери AccountData.json другого менеджера аккаунтов
+Turn on developer mode first	Сначала включи режим разработчика
+No password is saved for this account	Для этого аккаунта пароль не сохранён
+Nothing to copy	Нечего копировать
+Enter a group link or its ID	Введи ссылку на группу или её ID
+Enter one login per line, as User:Password	Введи по одному аккаунту в строке, как Логин:Пароль
+Roblox is not running	Roblox не запущен
+Unknown request	Неизвестный запрос
+This window is closed already	Это окно уже закрыто
+Turn on Anti-AFK with key presses first	Сначала включи Anti-AFK с нажатием клавиш
+Enter a Place ID	Введи Place ID
+Recent game	Недавняя игра
+Enter a Place ID or a game link	Введи Place ID или ссылку на игру
+Roblox does not know this game	Roblox не знает эту игру
+Enter a Universe ID	Введи Universe ID
+This picture could not be read	Не удалось прочитать картинку
+A request stopped	Запрос прервался
+Something went wrong	Что-то пошло не так
+The code has 6 letters or digits	Код состоит из 6 букв или цифр
+This file is not valid JSON	В этом файле неверный JSON
+The data could not be locked	Не удалось зашифровать данные
+Share links need a signed in account	Для таких ссылок нужен вход в аккаунт
+This is not a Job ID or a private server link	Это не Job ID и не ссылка на приватный сервер
+Expired	Истёк
+This private server is inactive	Этот приватный сервер неактивен
+Invalid	Неверный
+This private server link is invalid	Неверная ссылка на приватный сервер
+This share link has expired or is not for a game	Ссылка истекла или ведёт не на игру
+Update	Обновить
+Multi Roblox is not on	Multi Roblox не включён
+Roblox is already open	Roblox уже открыт
+Multi Roblox turns on when this Roblox is closed. Close it now?	Multi Roblox включится, когда этот Roblox закроется. Закрыть его сейчас?
+Close Roblox	Закрыть Roblox
+Later	Позже
+Enter a game name	Введи название игры
+The game storage could not be saved	Не удалось сохранить хранилище игр
+A picture can be up to 5 MB	Картинка может быть до 5 МБ
+Use a PNG, JPG, WEBP or GIF picture	Нужна картинка PNG, JPG, WEBP или GIF
+No connection to Roblox	Нет связи с Roblox
+Roblox is limiting requests. Try again in a minute	Roblox ограничивает запросы. Попробуй через минуту
+This address can't be used	Этот адрес нельзя использовать
+Accept	Принять
+Cookies are only sent to roblox.com	Куки отправляются только на roblox.com
+Roblox took too long to answer	Roblox слишком долго не отвечал
+the request failed	запрос не удался
+The server took too long to answer	Сервер слишком долго не отвечал
+No connection	Нет соединения
+The server answered 404	Сервер ответил 404
+The download failed	Не удалось скачать
+The download stopped early	Скачивание прервалось
+Pick what to compare	Выбери, что сравнить
+Roblox was not found. Install it first	Roblox не найден. Сначала установи его
+Roblox could not be started. Try installing it again	Не удалось запустить Roblox. Попробуй переустановить его
+Window position	Положение окна
+Private servers	Приват-серверы
+Change	Изменить
+Not in a game	Не в игре
+Roblox crashed	Roblox вылетел
+The account joined from another device	Аккаунт зашёл с другого устройства
+The server stopped answering	Сервер перестал отвечать
+Kicked by the game	Кик из игры
+Down for maintenance	Технические работы
+Lost the connection	Потеряно соединение
+Kicked for being idle	Кик за бездействие
+Roblox needs an update	Roblox нужно обновить
+This connection is blocked	Это соединение заблокировано
+Left the game	Вышел из игры
+Removed from the private server	Удалён с приватного сервера
+The game was taken down	Игру удалили
+The server shut down	Сервер выключился
+The server ran out of memory	Серверу не хватило памяти
+different device	другое устройство
+another device	другое устройство
+internet connection	интернет-соединение
+timed out	время ожидания вышло
+user left	пользователь вышел
+Roblox was started	Roblox запущен
+Game name	Название игры
+a game	игра
+Roblox was closed	Roblox закрыт
+An account	Аккаунт
+Rejoin stopped	Перезаход остановлен
+The game did not load	Игра не загрузилась
+It needs a new login	Нужно войти заново
+joins again	перезаходит
+Game names	Названия игр
+This window is not in a game	Это окно не в игре
+No account	Нет аккаунта
+Disconnected	Отключился
+In the menu	В меню
+Open	Открыть
+It turns on when Roblox is closed	Включится, когда Roblox закроется
+Another program is blocking it	Мешает другая программа
+Multi Roblox is on	Multi Roblox включён
+Multi Roblox is off	Multi Roblox выключен
+This picture is gone	Этой картинки больше нет
+Pictures only come from Roblox	Картинки берутся только с Roblox
+This picture can't be shown	Эту картинку нельзя показать
+This game is already a favorite	Эта игра уже в избранном
+Private server check	Проверка приватных серверов
+This favorite is gone	Этого в избранном больше нет
+Private servers can only be checked with a signed in account	Чтобы проверять приватные серверы, нужен вход в аккаунт
+Roblox did not say whether the link works	Roblox не сообщил, работает ли ссылка
+Private	Приватный
+The picture of this user could not be loaded	Не удалось загрузить картинку пользователя
+Regions need a signed in account	Для регионов нужен вход в аккаунт
+Loading	Загрузка
+Failed	Ошибка
+Server full	Сервер полон
+Server closed	Сервер закрыт
+No access	Нет доступа
+Lookup failed	Не определён
+Joined	Зашёл
+Rejoined	Перезашёл
+Closed	Закрыто
+The installer is damaged. Download it again	Установщик повреждён. Скачай его снова
+The installer holds a path that leads outside	В установщике есть путь, ведущий наружу
+Enter a whole path, like C:\Games	Введи полный путь, например C:\Games
+Windows empties this folder from time to time. Pick another one	Windows иногда очищает эту папку. Выбери другую
+This is a file. Pick a folder	Это файл. Выбери папку
+Windows does not allow writing to this folder. Pick another one	Windows не разрешает запись в эту папку. Выбери другую
+The app was not found in this folder	Приложение не найдено в этой папке
+The thread stopped	Поток остановился
+The clipboard is in use	Буфер обмена занят
+There is nothing to copy	Нечего копировать
+The clipboard has no room	В буфере обмена нет места
+There is no Roblox window to arrange	Нет окон Roblox для расстановки
+This screen could not be read	Не удалось прочитать этот экран
+Yes	Да
+No	Нет
+It stopped without a reason	Остановилось без причины
+This update is not signed by the maker of the app, so it was not installed	Это обновление не подписано автором приложения, поэтому не установлено
+GitHub could not be reached	Нет связи с GitHub
+This is already the latest version	Это уже последняя версия
+The update has an unexpected address	У обновления неожиданный адрес
+The download is damaged. Try again	Скачанный файл повреждён. Попробуй снова
+The update does not contain the app	В обновлении нет приложения
+The update holds a path that leads outside	В обновлении есть путь, ведущий наружу
+The folder to update was not found	Папка для обновления не найдена
+Roblox has no logs yet	У Roblox пока нет логов
+back in the home menu	снова в главном меню
+Your order	Свой порядок
+Running first	Сначала запущенные
+Favorites first	Сначала избранные
+Expired first	Сначала истёкшие
+Last used	Недавние
+Queued	В очереди
+Starting	Запуск
+Running	Запущен
+Idle	Не запущен
+Check all logins	Проверить все сессии
+Refresh online status	Обновить онлайн-статус
+Online status refreshed	Онлайн-статус обновлён
+Sort list by name	Сортировать список по имени
+Sort by name	Сортировать по имени
+Your own order will be replaced.	Твой порядок будет заменён.
+Select all	Выбрать все
+Clear saved games	Очистить сохранённые игры
+Import from another manager	Импорт из другого менеджера
+Undo remove	Отменить удаление
+The login works	Сессия работает
+All logins work	Все сессии работают
+Roblox closed	Roblox закрыт
+Close all Roblox	Закрыть все Roblox
+Close all	Закрыть все
+Close	Закрыть
+Minimize	Свернуть
+Small window	Мини-окно
+Settings	Настройки
+Sakura theme	Тема «Сакура»
+Midnight theme	Тема «Полночь»
+All groups	Все группы
+Manage groups	Управление группами
+Manage tags	Управление тегами
+Add account	Добавить аккаунт
+Account control	Управление
+Servers	Серверы
+Search names, descriptions, games…	Поиск по именам, описаниям, играм…
+Clear	Очистить
+Saved on this PC	Сохранено на этом ПК
+Accounts	Аккаунты
+More	Ещё
+Show usernames	Показать ники
+Hide usernames	Скрыть ники
+Favorites only	Только избранные
+Search all slots	Поиск по слотам
+Account	Аккаунт
+Status	Статус
+Hide group headings	Скрыть заголовки групп
+Show group headings	Показать заголовки групп
+This group is empty	Эта группа пуста
+No accounts found	Аккаунты не найдены
+Show all groups	Показать все группы
+Clear search	Очистить поиск
+No accounts yet	Аккаунтов пока нет
+Online	В сети
+In game	В игре
+In Studio	В Studio
+Not used for more than 20 days	Не используется больше 20 дней
+Login not checked yet	Сессия ещё не проверена
+Log in again to use this account	Войди снова, чтобы использовать этот аккаунт
+Stop	Стоп
+Move to	Переместить
+Actions	Действия
+Clear selection	Снять выбор
+Edit	Изменить
+Never used	Ни разу
+Just now	Только что
+Anti-AFK	Anti-AFK
+Auto Rejoin	Автоперезаход
+Server sync	Синхронизация
+In a game	В игре
+Rejoining	Перезаходит
+Home menu	Главное меню
+just joined	только зашёл
+Minimize all	Свернуть все
+Grid	Сетка
+Put all windows next to each other	Расставить все окна рядом
+No window to arrange	Нет окон для расстановки
+Open windows	Открытые окна
+Auto Arrange	Авторасстановка
+Name in title	Имя в заголовке
+Keep minimized	Держать свёрнутыми
+Close over limit	Закрывать сверх лимита
+Window limit	Лимит окон
+0 = off	0 = выкл.
+Open on start	Открывать при старте
+Bring back	Вернуть
+Move to the background	Убрать в фон
+Show	Показать
+Other account	Другой аккаунт
+Background	В фоне
+Off the screen, but still running	За экраном, но всё ещё работает
+Minimized	Свёрнуто
+In a private server	На приватном сервере
+CPU limit	Лимит CPU
+Copy Job ID	Копировать Job ID
+Copied	Скопировано
+Window settings	Настройки окна
+This window belongs to no account in the list	Это окно не относится ни к одному аккаунту в списке
+Method	Способ
+Press a key	Нажимать клавишу
+Rejoin after kick	Перезаход после кика
+Zoom	Зум
+Jump	Прыжок
+Walk	Ходьба
+Interval	Интервал
+Reset character	Сброс персонажа
+Every round: Esc, R, Enter	Каждый раз: Esc, R, Enter
+Pause in full screen	Пауза при полном экране
+Test	Тест
+Press now	Нажать сейчас
+The keys are pressed when you stop typing	Клавиши нажмутся, когда ты перестанешь печатать
+Mute in background	Без звука в фоне
+Efficiency mode in background	Режим эффективности в фоне
+Auto Minimize	Автосворачивание
+With efficiency mode	С режимом эффективности
+Window opacity	Непрозрачность окна
+Same server	Тот же сервер
+Delay	Задержка
+Set for selected	Задать выбранным
+Start in background	Запуск в фоне
+Channel settings > Integrations	Настройки канала > Интеграция
+Paste the link	Вставь ссылку
+Webhook removed	Webhook удалён
+Webhook saved	Webhook сохранён
+Send	Отправить
+Sent	Отправлено
+Messages	Сообщения
+Rejoin failed	Перезаход не удался
+Roblox opened	Roblox открыт
+Reports	Отчёты
+Screenshots	Скриншоты
+Every	Каждые
+Send now	Отправить сейчас
+None	Нет
+All	Все
+Use selected	Взять выбранные
+No accounts are selected in the list	В списке не выбраны аккаунты
+Main account	Главный аккаунт
+Pick an account	Выбери аккаунт
+In a server now	Сейчас на сервере
+Follow server changes	Следовать при смене сервера
+Join its server	Зайти на его сервер
+Auto Relaunch	Автоперезапуск
+Place ID	Place ID
+Place ID or link	Place ID или ссылка
+Job ID or private server	Job ID или приватный сервер
+Retry delay	Задержка повтора
+Ignore open windows	Игнорировать открытые окна
+Save positions	Запоминать положение
+Close a window when	Закрывать окно, если
+Ignore teleports	Игнорировать телепорты
+After	Через
+Or when	Или если
+Low memory	Мало памяти
+Less than	Меньше чем
+Other title	Другой заголовок
+Expected title	Нужный заголовок
+Check windows	Проверка окон
+Read logs	Чтение логов
+Roblox logs	Логи Roblox
+Terms	Условия
+Its terms are accepted	Условия приняты
+Only run scripts you trust. They can use the account.	Запускай только скрипты, которым доверяешь. У них есть доступ к аккаунту.
+Off	Выкл.
+Opens a browser	Откроет браузер
+One or many	Одна или несколько
+User:Password list	Список Логин:Пароль
+Logs in one by one	Войдёт по очереди
+Link and script	Ссылка и скрипт
+Your own page	Своя страница
+Another manager	Другой менеджер
+Copies its accounts	Скопирует его аккаунты
+Log in to Roblox in the window that opens	Войди в Roblox в открывшемся окне
+Add cookies	Добавить куки
+Cookies, one per line	Куки, по одной в строке
+Add	Добавить
+These cookies do not work	Эти куки не работают
+Log in a list	Вход списком
+User:Password, one per line	Логин:Пароль, по одному в строке
+Username:Password	Логин:Пароль
+Start	Начать
+Link	Ссылка
+Open a link	Открыть ссылку
+Join a group	Вступить в группу
+Group link or ID	Ссылка или ID группы
+Password needed	Нужен пароль
+Import	Импорт
+These accounts are locked with a password.	Эти аккаунты защищены паролем.
+Security	Безопасность
+Anyone with this file and the password gets into the accounts.	Любой, у кого есть этот файл и пароль, получит доступ к аккаунтам.
+Password again	Пароль ещё раз
+Save	Сохранить
+The passwords are not the same	Пароли не совпадают
+Backup saved	Бэкап сохранён
+Restore backup	Восстановить бэкап
+Settings too	Вместе с настройками
+Restore	Восстановить
+Everything was already here	Всё уже было здесь
+Finished	Готово
+Edit account	Изменить аккаунт
+Saved password	Сохранённый пароль
+Keep the saved one	Оставить сохранённый
+Keep this login	Не обновлять сессию
+Remove	Удалить
+Saved	Сохранено
+Their logins	сессии
+The login	сессия
+Remove account	Удалить аккаунт
+Undo	Отменить
+Already in the list	Уже в списке
+Who can add the account to private servers	Кто может добавлять аккаунт на приватные серверы
+Pick one	Выбери
+CPU limit, of the whole PC	Лимит CPU, от всего ПК
+Different	Разные
+No Anti-AFK	Без Anti-AFK
+Move to group	Переместить в группу
+Move	Переместить
+New group	Новая группа
+Rename	Переименовать
+Delete	Удалить
+Groups are sorted by name. Start a name with a number to choose its place, like "1 Main". The number is hidden.	Группы сортируются по имени. Начни имя с числа, чтобы выбрать место, например «1 Main». Число не показывается.
+Rename group	Переименовать группу
+Delete group	Удалить группу
+Pick a single account for this	Выбери для этого один аккаунт
+Log in again first	Сначала войди снова
+Quick Log In	Быстрый вход
+Only enter a code you asked for yourself. Anyone whose code you enter gets into this account.	Вводи только код, полученный на своём устройстве. Тот, чей код ты введёшь, получит доступ к этому аккаунту.
+Code from the other device	Код с другого устройства
+Next	Далее
+Is this you?	Это ты?
+Device	Устройство
+Location	Место
+Yes, log in	Да, войти
+The other device is signed in	Вход на другом устройстве выполнен
+Use the saved one	Взять сохранённый
+Change password	Сменить пароль
+Current password	Текущий пароль
+New password	Новый пароль
+New password again	Новый пароль ещё раз
+The new passwords are not the same	Новые пароли не совпадают
+Password changed	Пароль изменён
+Change email	Сменить почту
+New email	Новая почта
+Roblox sent an email to confirm it	Roblox отправил письмо для подтверждения
+Display name	Видимое имя
+New display name	Новое видимое имя
+Display name changed	Видимое имя изменено
+Unlock PIN	Разблокировать PIN
+Account PIN	PIN аккаунта
+Unlock	Разблокировать
+Unlocked for 5 minutes	Разблокировано на 5 минут
+Sign out others	Выйти на других
+Sign out	Выйти
+Other devices are signed out	На других устройствах выполнен выход
+Add friend	Добавить друга
+Username or ID	Ник или ID
+Block or unblock	Блокировка
+Unblock everyone	Разблокировать всех
+Open profile	Открыть профиль
+Unblock	Разблокировать
+Enter the user ID to open a profile	Введи ID пользователя, чтобы открыть профиль
+Who can join this account	Кто может зайти к этому аккаунту
+No fields yet	Полей пока нет
+Value	Значение
+Empty removes the field	Пустое значение удалит поле
+Set	Задать
+Unlock accounts	Разблокировать аккаунты
+Use backup	Открыть бэкап
+Accounts not readable	Аккаунты не читаются
+Problem	Проблема
+Start empty	Начать с нуля
+The unreadable file is kept as AccountData.json.bak.	Нечитаемый файл сохранится как AccountData.json.bak.
+The saved accounts could not be read.	Не удалось прочитать сохранённые аккаунты.
+Shortcuts	Горячие клавиши
+Help	Справка
+Search anything	Поиск по всему
+Search accounts, games and slots	Поиск аккаунтов, игр и слотов
+Move through the list	Перемещение по списку
+Join with the open account	Зайти с открытого аккаунта
+Select the open account	Выбрать открытый аккаунт
+Select every account	Выбрать все аккаунты
+Close or clear	Закрыть или очистить
+Open the account menu	Открыть меню аккаунта
+Select a range	Выбрать диапазон
+Change the order or group	Изменить порядок или группу
+Start with Windows	Запускать с Windows
+Always on top	Поверх всех окон
+Check for updates	Проверка обновлений
+Data folder	Папка данных
+Online status	Онлайн-статус
+Refresh	Обновить
+Check logins on start	Проверять сессии при старте
+Renew old logins	Обновлять старые сессии
+Save passwords	Сохранять пароли
+Hide unused dot	Скрыть точку неактивности
+Hide pictures	Скрыть картинки
+Confirm bulk actions	Подтверждать массовые действия
+Hidden questions	Скрытые вопросы
+Launch	Запуск
+Close leftover Roblox	Закрывать Roblox без окна
+Hide Roblox warning	Скрыть предупреждение Roblox
+Delay between accounts	Задержка между аккаунтами
+Skip delay when ready	Не ждать, если готово
+Replace old window	Заменять старое окно
+Recent games	Недавние игры
+Random server	Случайный сервер
+Emptiest server	Самый пустой сервер
+Server pages	Страницы серверов
+Unlock FPS	Снять лимит FPS
+FPS limit	Лимит FPS
+Old join method	Старый способ захода
+Teleport join	Заход телепортом
+Roblox version	Версия Roblox
+Region format	Формат региона
+Region lookup	Определение региона
+Stealth mode	Скрытный режим
+Proxies	Прокси
+Proxy timeout	Таймаут прокси
+Proxies tested	Прокси на проверку
+NopeCHA key	Ключ NopeCHA
+Auto solve	Авторешение
+Extensions and proxies	Расширения и прокси
+Look	Вид
+Window size	Размер окна
+Scale text	Масштабировать текст
+Loading screen	Экран загрузки
+Volume	Громкость
+Protection	Защита
+Hide from screenshots	Скрыть со скриншотов
+Developer mode	Режим разработчика
+Log	Лог
+Save history	Сохранять историю
+Join server	Зайти на сервер
+Friends	Друзья
+Compare items	Сравнение
+Avatar	Аватар
+Open in browser	Открыть в браузере
+Log in again	Войти снова
+Show window	Показать окно
+Minimize window	Свернуть окно
+Arrange windows	Расставить окна
+Press Anti-AFK now	Нажать Anti-AFK сейчас
+Fix Multi Roblox	Исправить Multi Roblox
+Import accounts	Импорт аккаунтов
+Light or dark	Светлая или тёмная
+Open data folder	Открыть папку данных
+Open log	Открыть лог
+Recent	Недавние
+Nothing found	Ничего не найдено
+Add an account first	Сначала добавь аккаунт
+Friend added	Друг добавлен
+Request declined	Заявка отклонена
+Unfriend	Удалить из друзей
+Friend removed	Друг удалён
+Copy username	Копировать ник
+Copy user ID	Копировать ID пользователя
+Block	Заблокировать
+Blocked	Заблокирован
+No longer blocked	Разблокирован
+Search	Поиск
+Requests	Заявки
+Accept all	Принять все
+Decline all	Отклонить все
+Decline	Отклонить
+No requests	Заявок нет
+No friends yet	Друзей пока нет
+Offline	Не в сети
+Job ID	Job ID
+Private server	Приватный сервер
+Games	Игры
+Game	Игра
+Pick a game	Выбери игру
+Join by	Зайти через
+Place ID or game link	Place ID или ссылка на игру
+Remove favorite	Убрать из избранного
+Add to favorites	Добавить в избранное
+Saved for this account	Сохранено для этого аккаунта
+Save for this account	Сохранить для этого аккаунта
+No longer saved	Больше не сохранено
+Who to follow	За кем следовать
+Server Job ID	Job ID сервера
+Login expired	Сессия истекла
+Log in again to join	Войди в аккаунт снова, чтобы зайти
+Log in	Войти
+Minimize this app	Свернуть это приложение
+Stop launching	Остановить запуск
+Favorite added	Добавлено в избранное
+Stopped	Остановлено
+PIN locked	Закрыт PIN
+Window	Окно
+Email	Почта
+Copy	Копировать
+Details	Подробности
+Check login	Проверить сессию
+User:Password	Логин:Пароль
+User ID	ID пользователя
+Profile link	Ссылка на профиль
+Security token	Токен безопасности
+Auth ticket	Тикет входа
+App link	Ссылка для приложения
+Open Roblox app	Открыть приложение Roblox
+Save current game	Сохранить текущую игру
+Enter a Place ID first	Сначала введи Place ID
+No account has a saved game	Ни у одного аккаунта нет сохранённой игры
+Saved games cleared	Сохранённые игры очищены
+Home page	Главная страница
+Join group	Вступить в группу
+Pick browser	Выбрать браузер
+Favorites	Избранное
+Find games	Поиск игр
+Accessories	Аксессуары
+Hair	Волосы
+Clothing	Одежда
+Heads and faces	Головы и лица
+Emotes	Эмоции
+Limiteds	Лимитки
+Game passes	Геймпассы
+No more accounts	Больше нет аккаунтов
+Shared	Общие
+Add an account	Добавь аккаунт
+No items	Нет предметов
+Open on Roblox	Открыть на Roblox
+Copy name	Копировать название
+Copy ID	Копировать ID
+Done	Готово
+Don't ask again	Больше не спрашивать
+Starting Caliburn…	Запуск Caliburn…
+Restoring settings…	Восстановление настроек…
+Loading artwork…	Загрузка графики…
+Building interface…	Создание интерфейса…
+Ready	Готово
+The game storage could not be read. A copy was kept as games.json.bak	Не удалось прочитать хранилище игр. Копия сохранена как games.json.bak
+Caliburn could not start	Не удалось запустить Caliburn
+Try again	Повторить
+Back	Назад
+Cut	Вырезать
+Paste	Вставить
+Universe	Вселенная
+Active	Активен
+It can be joined	На него можно зайти
+Inactive	Неактивен
+The server or its link was turned off	Сервер или его ссылку отключили
+Roblox does not know this link	Roblox не знает эту ссылку
+Asking Roblox	Запрос к Roblox
+Not checked	Не проверен
+Roblox gave no answer yet	Roblox ещё не ответил
+Duplicate	Дубликат
+Saved servers	Сохранённые серверы
+This game	Эта игра
+Other games	Другие игры
+Saved for accounts	Сохранено для аккаунтов
+Save this server	Сохранить этот сервер
+Add server	Добавить сервер
+Manage servers	Управление серверами
+Paste a private server link	Вставь ссылку на приватный сервер
+Paste a link or pick a server	Вставь ссылку или выбери сервер
+Save server	Сохранить сервер
+Optional	Необязательно
+This is not a private server link	Это не ссылка на приватный сервер
+Name of the game	Название игры
+Private server link	Ссылка на приватный сервер
+Server saved	Сервер сохранён
+Rename server	Переименовать сервер
+Rename favorite	Переименовать избранное
+Renamed	Переименовано
+The server is active	Сервер активен
+All servers are active	Все серверы активны
+Remove duplicates	Удалить дубликаты
+No game	Нет игры
+Servers & games	Серверы и игры
+Regions	Регионы
+Find	Найти
+Find a player	Найти игрока
+Load	Загрузить
+Turn the order around	Обратный порядок
+Region	Регион
+Players	Игроки
+Type	Тип
+Loading…	Загрузка…
+No servers loaded	Серверы не загружены
+Load region	Загрузить регион
+Job ID copied	Job ID скопирован
+Roblox asks to wait a moment…	Roblox просит немного подождать…
+Load the servers first	Сначала загрузи серверы
+All regions are loaded	Все регионы загружены
+Pick	Выбрать
+Game picked	Игра выбрана
+Join now	Зайти сейчас
+Check again	Проверить снова
+Copy link	Копировать ссылку
+Link copied	Ссылка скопирована
+Copy Place ID	Копировать Place ID
+Open its page	Открыть страницу
+Remove server	Удалить сервер
+Search Roblox games	Поиск игр Roblox
+No games found	Игры не найдены
+More games	Ещё игры
+Add game	Добавить игру
+No favorites yet	В избранном пока пусто
+Check all	Проверить все
+No private servers saved	Нет сохранённых приватных серверов
+Search servers	Поиск серверов
+No servers found	Серверы не найдены
+Never checked	Не проверялся
+No recent games	Недавних игр нет
+Show places	Показать плейсы
+Copy universe ID	Копировать Universe ID
+No places found	Плейсы не найдены
+Wear JSON	Надеть JSON
+Copy own avatar	Копировать свой аватар
+Avatar JSON copied	JSON аватара скопирован
+Show outfits	Показать образы
+No outfits	Образов нет
+Wear	Надеть
+Avatar changed	Аватар изменён
+Wear avatar JSON	Надеть JSON аватара
+Missing items	Недостающие предметы
+Buy	Купить
+Get	Взять
+Item added	Предмет добавлен
+Not for sale	Не продаётся
+Free	Бесплатно
+About	О программе
+Open folder	Открыть папку
+All questions are asked again	Все вопросы будут задаваться снова
+Waits until Roblox is closed	Ждёт закрытия Roblox
+Kept on by the old account manager	Включён старым менеджером аккаунтов
+Pick file	Выбрать файл
+In use	Используется
+Newest	Последняя
+Look again	Искать снова
+Install again	Переустановить
+Stealth, extensions, proxies and NopeCHA need Chromium, Edge, Chrome or Opera.	Для скрытного режима, расширений, прокси и NopeCHA нужен Chromium, Edge, Chrome или Opera.
+Hides automation	Скрывает автоматизацию
+Website	Сайт
+Close its other windows and try again, or pick another browser.	Закрой его другие окна и попробуй снова или выбери другой браузер.
+Download	Скачать
+Own colors	Свои цвета
+Colors	Цвета
+Play	Прослушать
+Set password	Задать пароль
+Also streams and recordings	А также со стримов и записей
+Backup	Бэкап
+Accounts, games and settings	Аккаунты, игры и настройки
+License	Лицензия
+Button style	Стиль кнопок
+Flat	Плоские
+Popup	Всплывающие
+Raised on hover	Объёмные при наведении
+Standard	Обычные
+System	Системные
+Square	Квадратные
+Open theme	Открыть тему
+Theme loaded	Тема загружена
+Colors saved	Цвета сохранены
+Remove password	Удалить пароль
+Your accounts will be protected by Windows again.	Аккаунты снова будет защищать Windows.
+Without this password the accounts can't be opened.	Без этого пароля аккаунты не открыть.
+Password removed	Пароль удалён
+Password saved	Пароль сохранён
+Update available	Доступно обновление
+This is the latest version	Это последняя версия
+No notes	Заметок нет
+Downloading update	Скачивание обновления
+Adding accounts	Добавление аккаунтов
+Logging in	Вход
+Window text	Текст окна
+Lists and panels	Списки и панели
+List text	Текст списков
+Buttons	Кнопки
+Button text	Текст кнопок
+Accent and borders	Акцент и рамки
+Text boxes	Поля ввода
+Text box text	Текст полей ввода
+Text box borders	Рамки полей ввода
+Label background	Фон надписей
+Label text	Текст надписей
+Labels without background	Надписи без фона
+Dark header	Тёмная шапка
+Show column names	Показать названия столбцов
+Light icons	Светлые значки
+Install into	Установить в
+Folder	Папка
+Browse	Обзор
+Desktop shortcut	Ярлык на рабочем столе
+Remove the app?	Удалить приложение?
+Delete accounts and settings too	Удалить также аккаунты и настройки
+Saved accounts, settings and game storage are deleted. This cannot be undone.	Сохранённые аккаунты, настройки и хранилище игр будут удалены. Это нельзя отменить.
+Your accounts and settings stay in this folder.	Аккаунты и настройки останутся в этой папке.
+Installing	Установка
+Removing	Удаление
+Removed	Удалено
+Updated	Обновлено
+I accept the license	Я принимаю лицензию
+Install	Установить
+Game storage	Хранилище игр
+No games yet	Игр пока нет
+Use for launch	Взять для запуска
+Add notes	Добавить заметки
+Edit game	Изменить игру
+Add slot	Добавить слот
+Search slots	Поиск слотов
+Slots	Слоты
+No slots found	Слоты не найдены
+Add pictures	Добавить картинки
+View pictures	Смотреть картинки
+Pick or type a game	Выбери или введи игру
+Notes	Заметки
+Enter a game	Введи игру
+The Place ID only has numbers	Place ID состоит только из цифр
+This game is already here	Эта игра уже есть
+Remove game	Удалить игру
+Remove slot	Удалить слот
+Edit slot	Изменить слот
+Pick, drop or paste	Выбери, перетащи или вставь
+Up to 6, 5 MB each	До 6, каждая до 5 МБ
+A slot holds up to 6 pictures	В слоте может быть до 6 картинок
+Use a PNG, JPG, WebP or GIF of up to 5 MB	Нужна картинка PNG, JPG, WebP или GIF до 5 МБ
+Previous	Назад
+Item search	Поиск предметов
+All accounts and games	Все аккаунты и игры
+Search slot names and notes	Поиск по именам и заметкам слотов
+Find an item	Найти предмет
+Slot	Слот
+Open a slot to view or edit it	Открой слот, чтобы посмотреть или изменить его
+Search every slot	Искать во всех слотах
+New tag	Новый тег
+No tags yet	Тегов пока нет
+Edit tag	Изменить тег
+Delete tag	Удалить тег
+Today	Сегодня
+Yesterday	Вчера
+Clear history	Очистить историю
+Every entry is deleted.	Все записи будут удалены.
+All accounts	Все аккаунты
+Disconnects	Отключения
+Nothing yet	Пока пусто
+History is off	История выключена
+General	Общие
+AFK	AFK
+Performance	Быстродействие
+Browser	Браузер
+Language	Язык
+Sounds	Звуки
+Developer	Разработка
+Instances	Окна
+History	История
+Relaunch	Перезапуск
+Watcher	Наблюдатель
+Discord	Discord
+Theme	Тема
+Midnight	Полночь
+Sakura	Сакура
+Password	Пароль
+Group	Группа
+Groups	Группы
+Tag	Тег
+Tags	Теги
+Description	Описание
+Key	Клавиша
+Username	Ник
+Tries	Попытки
+Name	Имя
+Raised	Объёмные
+Report	Отчёт
+Tools	Инструменты
+Pictures	Картинки
+Gear	Снаряжение
+Animations	Анимации
+Joining	Заходит
+Stealth	Скрытный режим
+Sort	Сортировка
+Cookies	Куки
+Join	Зайти
+Public	Публичный
+Everyone	Все
+No one	Никто
+All users	Все пользователи
+Friends and following	Друзья и подписки
+Friends, following and followers	Друзья, подписки и подписчики
+Following	Подписки
+Followers	Подписчики
+Members	Участники
+Selected	Выбранные
+Custom	Своё
+Search · Ctrl K	Поиск · Ctrl K
+Search (Ctrl K)	Поиск (Ctrl K)
+Right click	Правый клик
+Shift click	Shift + клик
+Drag	Перетащить
+Space	Пробел
+Ping	Пинг
+Next key press	Следующее нажатие
+Avatar JSON	JSON аватара
+The account manager	Менеджер аккаунтов
+days	дней
+Window title	Заголовок окна
+Unknown	Неизвестно
+Light mode	Светлый режим
+Failed to load	Не удалось загрузить
+account	аккаунт
+login	сессия
+{n} running	Запущено: {n}
+1 account	1 аккаунт
+{n} accounts	{n} аккаунт|{n} аккаунта|{n} аккаунтов
+1 window	1 окно
+{n} windows	{n} окно|{n} окна|{n} окон
+1 server	1 сервер
+{n} servers	{n} сервер|{n} сервера|{n} серверов
+1 slot	1 слот
+{n} slots	{n} слот|{n} слота|{n} слотов
+1 game	1 игра
+{n} games	{n} игра|{n} игры|{n} игр
+1 item	1 предмет
+{n} items	{n} предмет|{n} предмета|{n} предметов
+1 place	1 плейс
+{n} places	{n} плейс|{n} плейса|{n} плейсов
+1 cookie	1 куки
+{n} cookies	{n} куки
+1 log	1 лог
+{n} logs	{n} лог|{n} лога|{n} логов
+1 user	1 пользователь
+{n} users	{n} пользователь|{n} пользователя|{n} пользователей
+1 duplicate	1 дубликат
+{n} duplicates	{n} дубликат|{n} дубликата|{n} дубликатов
+1 picture	1 картинка
+{n} pictures	{n} картинка|{n} картинки|{n} картинок
+1 stored game	1 игра из хранилища
+{n} stored games	{n} игра из хранилища|{n} игры из хранилища|{n} игр из хранилища
+1 recent game	1 недавняя игра
+{n} recent games	{n} недавняя игра|{n} недавние игры|{n} недавних игр
+1 favorite game	1 избранная игра
+{n} favorite games	{n} избранная игра|{n} избранные игры|{n} избранных игр
+1 login	1 сессия
+{n} logins	{n} сессия|{n} сессии|{n} сессий
+1 login updated	1 сессия обновлена
+{n} logins updated	{n} сессия обновлена|{n} сессии обновлены|{n} сессий обновлено
+1 expired account	1 истёкший аккаунт
+{n} expired accounts	{n} истёкший аккаунт|{n} истёкших аккаунта|{n} истёкших аккаунтов
+1 account expired	1 аккаунт истёк
+{n} accounts expired	{n} аккаунт истёк|{n} аккаунта истекли|{n} аккаунтов истекло
+1 account added	1 аккаунт добавлен
+{n} accounts added	{n} аккаунт добавлен|{n} аккаунта добавлены|{n} аккаунтов добавлено
+1 user unblocked	1 пользователь разблокирован
+{n} users unblocked	{n} пользователь разблокирован|{n} пользователя разблокированы|{n} пользователей разблокировано
+1 friend request sent	1 заявка в друзья отправлена
+{n} friend requests sent	{n} заявка в друзья отправлена|{n} заявки в друзья отправлены|{n} заявок в друзья отправлено
+1 window closed	1 окно закрыто
+{n} windows closed	{n} окно закрыто|{n} окна закрыты|{n} окон закрыто
+1 window minimized	1 окно свёрнуто
+{n} windows minimized	{n} окно свёрнуто|{n} окна свёрнуты|{n} окон свёрнуто
+1 window in the background	1 окно в фоне
+{n} windows in the background	{n} окно в фоне|{n} окна в фоне|{n} окон в фоне
+1 window arranged	1 окно расставлено
+{n} windows arranged	{n} окно расставлено|{n} окна расставлены|{n} окон расставлено
+1 day ago	1 день назад
+{n} days ago	{n} день назад|{n} дня назад|{n} дней назад
+1 month ago	1 мес. назад
+{n} months ago	{n} мес. назад
+{n} min ago	{n} мин назад
+{n} h ago	{n} ч назад
+{n} min	{n} мин
+{n} h {n} min	{n} ч {n} мин
+{n} s	{n} с
+{n} ms	{n} мс
+{t} will close, also those not started here.	Будет закрыто: {t}, в том числе запущенные не здесь.
+{n} could not be closed	Не удалось закрыть: {n}
+{n} without a window	{n} без окна
+{n} selected	Выбрано: {n}
+{n} copied	Скопировано: {n}
+{n} added	Добавлено: {n}
+{n} of {n} added	Добавлено: {n} из {n}
+{t} added	Добавлено: {t}
+{t} removed	Удалено: {t}
+{t} back	Восстановлено: {t}
+{t} opened	Открыто: {t}
+{t} missing	Не хватает: {t}
+{t} not checked	Не проверено: {t}
+{t} not changed	Не изменено: {t}
+{t} can't be joined	Нельзя зайти: {t}
+{t} did not start	Не запустилось: {t}
+{t} did not work	Не сработало: {t}
+{t} will be skipped.	Будет пропущено: {t}.
+{t} will lose this tag.	Без этого тега останется: {t}.
+Showing {n} of {n}	Показано {n} из {n}
+Joining {}	Заходит в {}
+Joined {}	Зашёл в {}
+Rejoined {}	Перезашёл в {}
+Left {}	Вышел из {}
+Back in {}	Снова в {}
+Rejoining in {n} s	Перезаход через {n} с
+try {n}	попытка {n}
+Limit {n}%	Лимит {n}%
+AFK {n} min	AFK {n} мин
+Send {n} accounts here	Отправить сюда {n} аккаунт|Отправить сюда {n} аккаунта|Отправить сюда {n} аккаунтов
+Send {} here	Отправить сюда {}
+Last press: {t}	Последнее нажатие: {t}
+{} was added	Добавлено: {}
+{} is signed in again	{}: вход выполнен снова
+{} is ready	{} готов
+Log in as {}	Войди как {}
+{t} will be removed from this app.	Из приложения будет удалено: {t}.
+The login and {t}	сессия и {t}
+Their logins and {t}	сессии и {t}
+Remove {n} accounts	Удалить {n} аккаунт|Удалить {n} аккаунта|Удалить {n} аккаунтов
+Saved for {n} accounts	Сохранено для {n} аккаунта|Сохранено для {n} аккаунтов|Сохранено для {n} аккаунтов
+Saved for {t}	Сохранено для {t}
+Moved to {}	Перемещено в {}
+The accounts of {} move to Default.	Аккаунты из {} перейдут в группу «По умолчанию».
+Every other device and app that uses {} is signed out. This app stays signed in.	На всех других устройствах и в приложениях будет выполнен выход из {}. Здесь вход сохранится.
+{} is blocked	Пользователь {} заблокирован
+{} is no longer blocked	Пользователь {} разблокирован
+Everyone {} has blocked is unblocked.	Все, кого блокирует {}, будут разблокированы.
+{n} friends added	Добавлен {n} друг|Добавлено {n} друга|Добавлено {n} друзей
+{n} requests declined	Отклонена {n} заявка|Отклонены {n} заявки|Отклонено {n} заявок
+Remove {} from the friends?	Удалить {} из друзей?
+Join with {n} accounts	Зайти с {n} аккаунта|Зайти с {n} аккаунтов|Зайти с {n} аккаунтов
+Join with {n}	Зайти ({n})
+Block {}?	Заблокировать {}?
+{n} in a game	{n} в игре
+Accept {n} requests?	Принять {n} заявку?|Принять {n} заявки?|Принять {n} заявок?
+Decline {n} requests?	Отклонить {n} заявку?|Отклонить {n} заявки?|Отклонить {n} заявок?
+Stopped. {n} started	Остановлено. Запущено: {n}
+{n} started	Запущено: {n}
+Close {n} windows	Закрыть {n} окно|Закрыть {n} окна|Закрыть {n} окон
+Forget the saved game of {t}?	Забыть сохранённую игру ({t})?
+Enter {t}	Заполни поле: {t}
+Updated to {}	Обновлено до {}
+Same server as {}	Тот же сервер, что {}
+Same as {}	То же, что {}
+Place {}	Плейс {}
+Universe {}	Вселенная {}
+{} is not in a public server of this game	{} не на публичном сервере этой игры
+{} was found	Игрок {} найден
+Loading… {t}	Загрузка… {t}
+Searched {t}	Просмотрено: {t}
+{n} playing	Играют: {n}
+{n}% like it	{n}% лайков
+Checked {t}	Проверено: {t}
+Downloading {}	Скачивание {}
+{} did not open	{} не открылся
+{} did not download	{} не скачался
+Try again, pick another browser, or install it yourself: download it, open the zip and copy what is in {} into this folder.	Попробуй снова, выбери другой браузер или установи сам: скачай, открой zip и скопируй содержимое {} в эту папку.
+Version {}	Версия {}
+{} Setup	Установка {}
+Remove {}	Удаление {}
+Some files are left in {}	Часть файлов осталась в {}
+Your accounts are still in {}	Твои аккаунты всё ещё в {}
+{} is ready to launch	{}: можно запускать
+{} and its {t} will be removed from {}.	{} и {t} будут удалены из {}.
+{} will be removed.	Будет удалено: {}.
+{} and its {t} will be removed.	{} и {t} будут удалены.
+Slot {n}	Слот {n}
+{} (copy)	{} (копия)
+Could not rejoin: {t}	Не удалось перезайти: {t}
+Could not join again. {t}	Не удалось перезайти. {t}
+Downloads about {n} MB	Скачает около {n} МБ
+{} could not be downloaded	Не удалось скачать {}
+{} could not be downloaded. Check your connection or pick another browser	Не удалось скачать {}. Проверь соединение или выбери другой браузер
+{} could not be opened	Не удалось открыть {}
+{} is signed out. Log in again to use it	Сессия {} завершена. Войди снова, чтобы использовать аккаунт
+Unlock the PIN of {} first	Сначала разблокируй PIN аккаунта {}
+{} was signed out everywhere. Log in again	Выполнен выход из {} на всех устройствах. Войди снова
+No user is called {}	Пользователь {} не найден
+{} is not in a server others can join	{} не на сервере, куда можно зайти
+Multi Roblox is not on. {t}	Multi Roblox не включён. {t}
+Sent {n} of {n}	Отправлено {n} из {n}
+Waiting for {} to join a server	Ожидание, пока {} зайдёт на сервер
+Following {}	Следует за {}
+{t} moved. Sent {t}	{t} сменил сервер. Отправлено: {t}
+{} starts again in {n} s	{} запустится снова через {n} с
+{t} start again, the next one in {n} s	Снова запустятся: {t}, следующий через {n} с
+next try in {n} s	следующая попытка через {n} с
+Relaunched {t} at {}	Перезапущено в {2}: {t1}
+This is too long. The limit is {n} characters	Слишком длинно. Не больше {n} символа|Слишком длинно. Не больше {n} символов|Слишком длинно. Не больше {n} символов
+Buy {} for {n} Robux with {}? This can't be undone.	Купить {} за {n} Robux с аккаунта {}? Это нельзя отменить.
+Buy for {n} R$	Купить за {n} R$
+A slot holds up to {n} pictures	В слоте может быть до {n} картинки|В слоте может быть до {n} картинок|В слоте может быть до {n} картинок
+Roblox answered {}	Roblox ответил {}
+The server answered {}	Сервер ответил {}
+Error {n}	Ошибка {n}
+The privacy settings of {} may stop it from joining private servers. Allow everyone to invite it?	{} может не попасть на приватные серверы из-за настроек приватности. Разрешить всем приглашать этот аккаунт?
+{} is not in a game or has joins turned off. Try to join anyway?	{} не в игре, или зайти к нему нельзя. Всё равно попробовать?
+Disconnected ({n})	Отключился ({n})
+Kicked: {}	Кик: {}
+{t}. Joining again	{t}. Перезаходит
+Multi Roblox is waiting: {t}	Multi Roblox ждёт: {t}
+Already saved as {}	Уже сохранено как {}
+{} is open. Close it first	{} открыт. Сначала закрой его
+{} is still in use. Close it first	{} ещё используется. Сначала закрой его
+The backup could not be packed: {}	Не удалось упаковать бэкап: {}
+Opened	Открыто
+1 account started	1 аккаунт запущен
+{n} accounts started	{n} аккаунт запущен|{n} аккаунта запущены|{n} аккаунтов запущено
+1 player	1 игрок
+{n} players	{n} игрок|{n} игрока|{n} игроков
+1 window at {}	1 окно в {}
+{n} windows at {}	{n} окно в {}|{n} окна в {}|{n} окон в {}
+Fields	Поля
+Checking	Проверка
+{n} of {n} accounts added	Добавлено аккаунтов: {n} из {n}
+{n} of 1 account added	Добавлено аккаунтов: {n} из 1
+Favorite	Избранное
+Alias	Псевдоним
+sec	сек
+FPS	FPS
+min	мин
+{n} MB	{n} МБ
+{n} GB	{n} ГБ
+{n}% CPU	{n}% ЦП
+Keep	Оставить
+Duplicate slot	Копировать слот
+Ctrl F	Ctrl F
+Ctrl K	Ctrl K
+Ctrl A	Ctrl A
+Ctrl Z	Ctrl Z
+Del	Del

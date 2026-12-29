@@ -47,9 +47,10 @@ impl App {
 
     pub fn find_in(&self, a: &Account) -> Option<Hit> {
         let text = self.search.trim().to_lowercase();
+        if let Some(tag) = self.tag_filter() { return a.tags.iter().any(|t| t == tag).then(|| Hit { label: a.desc.clone(), game: None, slot: None }) }
         let has = |values: &[&str]| values.join(" ").to_lowercase().contains(&text);
         let user = if self.on("General", "HideUsernames") { "" } else { &a.user };
-        if text.is_empty() || has(&[&a.alias, user, &a.desc, &group_label(&a.group), status_text(a), &a.playing]) { return Some(Hit { label: a.desc.clone(), game: None, slot: None }) }
+        if text.is_empty() || has(&[&a.alias, user, &a.desc, &group_label(&a.group), status_text(a), &a.playing, &a.tags.join(" ")]) { return Some(Hit { label: a.desc.clone(), game: None, slot: None }) }
         for g in self.games_of(&a.id) {
             if has(&[&g.name, &g.note, &g.place]) { return Some(Hit { label: format!("{} · {}", g.name, if g.note.is_empty() { &g.place } else { &g.note }), game: Some(g.id.clone()), slot: None }) }
             if let Some(s) = g.slots.iter().find(|s| has(&[&s.name, &s.note])) { return Some(Hit { label: format!("{} › {}", g.name, s.name), game: Some(g.id.clone()), slot: Some(s.id.clone()) }) }
@@ -104,7 +105,7 @@ impl App {
         self.last_checked = id.to_owned();
         sound::play("switch", if self.checked.contains(id) { 1.12 } else { 0.88 })
     }
-    fn check_all(&mut self) {
+    pub fn check_all(&mut self) {
         let found = self.visible();
         let all = found.iter().all(|a| self.checked.contains(&a.id));
         for a in found { if all { self.checked.remove(&a.id); } else { self.checked.insert(a.id.clone()); } }
@@ -287,11 +288,11 @@ impl App {
         // Buttons of the window
         let night = c.night > 0.5;
         let mut x = band.right() - 14.0 - 32.0;
-        for (icon, tip) in [("x", "Close"), ("minus", "Minimize"), ("shrink", "Small window"), ("gear", "Settings"), if night { ("sun", "Sakura theme") } else { ("moon", "Midnight theme") }] {
+        for (icon, tip) in [("x", "Close"), ("minus", "Minimize"), ("shrink", "Small window"), ("gear", "Settings"), if night { ("sun", "Sakura theme") } else { ("moon", "Midnight theme") }, ("search", "Search (Ctrl K)")] {
             let b = Ic::new(icon, tip).dark();
             let b = if matches!(icon, "x" | "sun" | "moon") { b.mute() } else { b };
             if b.show(ui, at(x, band.top() + 13.0, 32.0, 32.0), Id::new(("window", tip))) {
-                match icon { "x" => self.leave_app(), "minus" => self.window.minimize(), "shrink" => self.show_pill(), "gear" => self.open_settings(None), _ => self.set_theme(if night { "sakura" } else { "midnight" }) }
+                match icon { "x" => self.leave_app(), "minus" => self.window.minimize(), "shrink" => self.show_pill(), "gear" => self.open_settings(None), "search" => self.open_find(), _ => self.set_theme(if night { "sakura" } else { "midnight" }) }
             }
             x -= 38.0
         }
@@ -322,12 +323,15 @@ impl App {
         // Bar
         let gw = if small { 188.0 } else { 221.0 };
         let g = at(left, y, gw, 40.0);
-        let label = if self.group.is_empty() { "All groups".to_owned() } else { group_label(&self.group) };
+        let label = if self.group.is_empty() { "All groups".to_owned() } else { own(&group_label(&self.group)) };
         risen(ui, g, entered(0.0, 0.6), true, |ui| self.dd(ui, g, Id::new("groups"), "folder", &label, BIG, |app| {
             let mut options = vec![Opt::new("All groups", "folder").count(app.accounts.len())];
-            options.extend(app.group_names().into_iter().map(|n| Opt::new(group_label(&n), "folder").count(app.accounts.iter().filter(|a| a.group == n).count()).value(n)));
+            options.extend(app.group_names().into_iter().map(|n| Opt::new(group_label(&n), "folder").mine().count(app.accounts.iter().filter(|a| a.group == n).count()).value(n)));
             options.push(Opt::line());
             options.push(Opt::new("Manage groups", "settings").run(|app| app.manage_groups()));
+            options.push(Opt::title("Tags"));
+            options.extend(app.tags.iter().map(|t| { let name = t.name.clone(); Opt::new(t.name.clone(), if app.tag_filter() == Some(&t.name) { "check" } else { "tag" }).tint(t.color).count(app.accounts.iter().filter(|a| a.tags.contains(&t.name)).count()).run(move |app| { app.search = if app.tag_filter() == Some(&name) { String::new() } else { format!("#{name}") }; app.rows_top = true }) }));
+            options.push(Opt::new("Manage tags", "settings").run(|app| app.manage_tags()));
             Menu::new(options, app.group.clone(), |app, o| { app.group = o.value.clone(); app.rows_top = true })
         }));
         let mut x = right;
@@ -366,11 +370,11 @@ impl App {
         mark(&p, pos2(foot.left() + 7.5, foot.center().y), icon, 15.0, c.pink);
         text_in(&p, Rect::from_min_max(pos2(foot.left() + 24.0, foot.top()), foot.max), &text, outfit(12.5, 500), c.dim);
         let mut x = foot.right();
-        for (text, icon) in [("Shortcuts", "help"), ("Manage groups", "folder")] {
+        for (text, icon) in [("Shortcuts", "help"), ("Manage groups", "folder"), ("Search · Ctrl K", "search")] {
             let b = Btn::new(text, icon).bare().small().pad(7.0);
             let w = b.width(ui);
             x -= w;
-            if b.show(ui, Rect::from_center_size(pos2(x + w / 2.0, foot.center().y), vec2(w, 26.0)), Id::new(("foot", text))) { if text == "Shortcuts" { self.help() } else { self.manage_groups() } }
+            if b.show(ui, Rect::from_center_size(pos2(x + w / 2.0, foot.center().y), vec2(w, 26.0)), Id::new(("foot", text))) { match icon { "help" => self.help(), "folder" => self.manage_groups(), _ => self.open_find() } }
             x -= 9.0;
         }
     }
@@ -385,20 +389,20 @@ impl App {
         gradient(&p, r, 16.0, 119.0, &[(0.0, c.card_a), (0.8, c.card_b), (1.0, c.card_b)]);
 
         // Heading
-        let two = page.width() <= 880.0;
         let bar = at(r.left() + 16.0, r.top() + 1.0, r.width() - 32.0, 58.0);
         let mid = bar.center().y;
         mark(&p, pos2(bar.left() + 9.0, mid), "users", 18.0, c.pink);
         let x = text_in(&p, Rect::from_min_max(pos2(bar.left() + 27.0, bar.top()), bar.max), "Accounts", outfit(18.0, 735), c.text) + 9.0;
         let b = badge(&p, pos2(x, mid - 10.0), &found.len().to_string(), "", 100.0);
+        let sort = self.sort_by();
+        let sort_text = if sort == "manual" { "Sort" } else { SORTS.iter().find(|s| s.0 == sort).map_or("Sort", |s| s.1) };
+        let sort_wide = (width(&p, sort_text, outfit(13.0, 620)) + 32.0).min(145.0);
+        let two = page.width() <= 880.0 || b.right() + 12.0 > bar.right() - 131.0 - sort_wide - scope_width(ui, "Search all slots", 13.0);
         let mut x = bar.right() - 29.0;
         if Ic::new("dots", "More").show(ui, at(x, mid - 14.0, 29.0, 28.0), Id::new("list more")) { self.list_menu() }
         x -= 9.0;
-        let sort = self.sort_by();
-        let text = if sort == "manual" { "Sort" } else { SORTS.iter().find(|s| s.0 == sort).map_or("Sort", |s| s.1) };
-        let sw = (width(&p, text, outfit(13.0, 620)) + 32.0).min(145.0);
-        x -= sw;
-        self.sort_button(ui, at(x, mid - 15.0, sw, 30.0), text);
+        x -= sort_wide;
+        self.sort_button(ui, at(x, mid - 15.0, sort_wide, 30.0), sort_text);
         let hide = self.on("General", "HideUsernames");
         x -= 38.0;
         if Ic::new(if hide { "hidden" } else { "eye" }, if hide { "Show usernames" } else { "Hide usernames" }).on(hide).mute().show(ui, at(x, mid - 14.0, 29.0, 28.0), Id::new("hide names")) { sound::play("switch", 1.0); self.toggle_setting("General", "HideUsernames") }
@@ -419,7 +423,7 @@ impl App {
             for y in [head.top() + 0.5, head.bottom() - 0.5] { p.hline(head.x_range(), y, (1.0, rgba(0xffe6f314))); }
             let g = grid(lines, pad, gap);
             let all = !found.is_empty() && found.iter().all(|a| self.checked.contains(&a.id));
-            if check(ui, at(g.check + 2.0, head.center().y - 8.0, 16.0, 16.0), Id::new("check all"), all).on_hover_text("Select all").clicked() { self.check_all() }
+            if check(ui, at(g.check + 2.0, head.center().y - 8.0, 16.0, 16.0), Id::new("check all"), all).on_hover_text(tr("Select all")).clicked() { self.check_all() }
             for (x, w, text) in [(g.name, g.name_w, "Account"), (g.desc + 4.0, g.desc_w, "Description"), (g.state + 10.0, 96.0, "Status")] { text_in(&p, at(x, head.top(), w, 34.0), text, outfit(12.0, 540), c.dim); }
             y += 34.0;
         }
@@ -467,18 +471,21 @@ impl App {
         let mut lines: Vec<(f32, f32, Line)> = vec![];
         let mut y = 5.0;
         let grouped = self.grouped();
-        let mut last: Option<&str> = None;
         let searching = !self.search.trim().is_empty();
-        for a in found {
-            if grouped && last != Some(&a.group) {
-                last = Some(&a.group);
-                let closed = self.closed.contains(&a.group) && !searching;
-                lines.push((y + 7.0, 28.0, Line::Group(a.group.clone(), found.iter().filter(|b| b.group == a.group).count(), closed)));
+        let mut rest = found;
+        for group in if grouped { self.group_names().into_iter().map(Some).collect() } else { vec![None] } {
+            let n = rest.iter().position(|a| group.as_ref().is_some_and(|g| *g != a.group)).unwrap_or(rest.len());
+            let (rows, after) = rest.split_at(n);
+            rest = after;
+            if let Some(name) = group {
+                // Empty groups are there to drop accounts on.
+                if rows.is_empty() && (searching || self.stars) { continue }
+                let closed = self.closed.contains(&name) && !searching;
+                lines.push((y + 7.0, 28.0, Line::Group(name, rows.len(), closed)));
                 y += 38.0;
+                if closed { continue }
             }
-            if grouped && self.closed.contains(&a.group) && !searching { continue }
-            lines.push((y, high, Line::Row(a.clone())));
-            y += high + 2.0;
+            for a in rows { lines.push((y, high, Line::Row(a.clone()))); y += high + 2.0 }
         }
         let all = y + 5.0;
 
@@ -509,7 +516,7 @@ impl App {
                         let b = Rect::from_center_size(pos2(r.left() + 18.0, r.center().y), Vec2::splat(18.0));
                         p.rect_filled(b, 6.0, rgba(0xff88b41c));
                         Mark::new("down", 12.0, c.pink).thick(2.5).turn(turn).draw(p, b.center());
-                        let x = text_in(p, Rect::from_min_max(pos2(b.right() + 8.0, r.top()), r.max), &group_label(name), outfit(12.5, 670), c.rose) + 8.0;
+                        let x = text_in(p, Rect::from_min_max(pos2(b.right() + 8.0, r.top()), r.max), &own(&group_label(name)), outfit(12.5, 670), c.rose) + 8.0;
                         let x = text_in(p, Rect::from_min_max(pos2(x, r.top()), r.max), &count.to_string(), outfit(12.0, 430), rgb(0xb79fb4)) + 12.0;
                         rule(p, x..=r.right() - 9.0, r.center().y, false);
                         if resp.clicked() {
@@ -560,8 +567,9 @@ impl App {
         let c = pal();
         let p = ui.painter().clone();
         if !self.accounts.is_empty() {
-            text_mid(&p, at(view.left(), view.top() + 32.0, view.width(), 20.0), "No accounts found", outfit(14.0, 500), c.dim);
-            let b = Btn::new("Clear search", "");
+            let empty = self.search.trim().is_empty() && !self.stars;
+            text_mid(&p, at(view.left(), view.top() + 32.0, view.width(), 20.0), if empty { "This group is empty" } else { "No accounts found" }, outfit(14.0, 500), c.dim);
+            let b = Btn::new(if empty { "Show all groups" } else { "Clear search" }, "");
             let w = b.width(ui);
             if b.show(ui, at(view.center().x - w / 2.0, view.top() + 68.0, w, 40.0), Id::new("clear search")) { self.clear_search() }
             return
@@ -626,7 +634,7 @@ impl App {
 
             // Name
             let name = self.name(a);
-            let end = text_in(&p, at(g.name, mid - 18.5, g.name_w, 19.0), &name, outfit(14.5, 670), c.text);
+            let end = text_in(&p, at(g.name, mid - 18.5, g.name_w, 19.0), &own(&name), outfit(14.5, 670), c.text);
             text_in(&p, at(g.name, mid + 2.0, g.name_w, 16.0), &format!("@{}", self.shown(a)), outfit(12.0, 430), if active { rgb(0xf3bbd2) } else { rgb(0xbca9bf) });
             if a.aging >= 0.0 && !self.on("General", "DisableAgingAlert") {
                 let q = pos2((end + 9.5).min(g.name + g.name_w - 4.0), mid - 9.0);
@@ -637,9 +645,10 @@ impl App {
             // Description, or where the search was found
             let hit = self.find_in(a).unwrap_or(Hit { label: a.desc.clone(), game: None, slot: None });
             let label = hit.label.replace('\n', " ");
-            let d = at(g.desc, r.top(), g.desc_w, r.height());
-            text_in(&p, d, if label.is_empty() { "—" } else { &label }, outfit(13.5, 430), if hit.game.is_some() { c.rose } else { rgb(0xe1d5e0) });
-            if !label.is_empty() && width(&p, &label, outfit(13.5, 430)) > g.desc_w { tooltip(ui, d.shrink2(vec2(0.0, 14.0)), &hit.label) }
+            let mut d = at(g.desc, r.top(), g.desc_w, r.height());
+            if !a.tags.is_empty() { d.min.x = self.draw_tags(ui, d, a).min(d.right()) }
+            text_in(&p, d, if label.is_empty() && a.tags.is_empty() { "—".into() } else { own(&label) }.as_str(), outfit(13.5, 430), if hit.game.is_some() { c.rose } else { rgb(0xe1d5e0) });
+            if !label.is_empty() && width(&p, &label, outfit(13.5, 430)) > d.width() { tooltip(ui, d.shrink2(vec2(0.0, 14.0)), &hit.label) }
 
             // Status
             self.status(ui, pos2(g.state, mid), a, true);
@@ -652,7 +661,7 @@ impl App {
                     hot(&resp);
                     let s = press_scale(&resp, 1.14, 0.88);
                     faded(ui, show, |ui| moved(ui, b.center(), s * grown, Vec2::ZERO, |ui| { ui.painter().rect_filled(b, 9.0, rgb(0xd8436f)); mark(ui.painter(), b.center(), "x", 14.0, Color32::WHITE) }));
-                    if resp.on_hover_text("Close Roblox").clicked() { sound::play("press", 1.0); self.players("close", vec![a.clone()]) }
+                    if resp.on_hover_text(tr("Close Roblox")).clicked() { sound::play("press", 1.0); self.players("close", vec![a.clone()]) }
                 }
             }
             if star(ui, at(g.star, mid - 13.0, 24.0, 26.0), id.with("star"), a.fav) { self.favorite(&a.id) }
@@ -712,7 +721,7 @@ impl App {
             let (done, total, user) = (q.done, q.total, if self.on("General", "HideUsernames") { String::new() } else { q.user.clone() });
             let right = buttons(self, ui, vec![(Btn::new("Stop", "stop"), |app| app.tell("launch.cancel", json!({})))]);
             let x = text_in(&p, r, &format!("{} / {total}", done + 1), outfit(13.0, 670), c.pink) + 10.0;
-            let x = text_in(&p, Rect::from_min_max(pos2(x, r.top()), pos2((right - 60.0).max(x), r.bottom())), &user, outfit(13.0, 500), c.dim) + 10.0;
+            let x = text_in(&p, Rect::from_min_max(pos2(x, r.top()), pos2((right - 60.0).max(x), r.bottom())), &own(&user), outfit(13.0, 500), c.dim) + 10.0;
             let share = motion::soft(Id::new("queue"), done as f32 / total.max(1) as f32);
             meter(&p, Rect::from_min_max(pos2(x, mid - 3.5), pos2(right - 6.0, mid + 3.5)), share)
         } else if n > 0 {
@@ -726,7 +735,9 @@ impl App {
             if Ic::new("x", "Clear selection").show(ui, at(r.left() + w + 6.0, mid - 15.0, 30.0, 30.0), Id::new("clear checked")) { self.checked.clear() }
         } else {
             let end = buttons(self, ui, vec![(Btn::new("Edit", "edit"), |app| app.edit_account()), (Btn::new("Move to", "move"), |app| app.move_accounts()), (Btn::new("Close all Roblox", "stop"), |app| app.close_all())]);
-            text_in(&p, Rect::from_min_max(r.min, pos2(end, r.bottom())), &format!("Showing {found} of {}", self.accounts.len()), outfit(13.0, 500), c.dim);
+            let (font, count) = (outfit(13.0, 500), format!("Showing {found} of {}", self.accounts.len()));
+            let count = if width(&p, &count, font.clone()) > end - r.left() { format!("{found} / {}", self.accounts.len()) } else { count };
+            text_in(&p, Rect::from_min_max(r.min, pos2(end, r.bottom())), &count, font, c.dim);
         }
     }
 
@@ -792,6 +803,8 @@ impl App {
     // Keys
 
     pub fn keys(&mut self) {
+        if self.top() == Some(Layer::Search) { return self.find_keys() }
+        if self.ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::K)) { self.close_menu(true); return self.open_find() }
         if self.menu_open() { return self.menu_keys() }
         let ctx = self.ctx.clone();
         let hit = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
@@ -803,7 +816,7 @@ impl App {
             if top == Layer::Finder && self.finder_keys() { return }
             if top == Layer::Viewer { if hit(plain, Key::ArrowRight) { return self.turn_photo(1) } if hit(plain, Key::ArrowLeft) { return self.turn_photo(-1) } }
             if hit(Modifiers::COMMAND, Key::F) {
-                let box_ = match top { Layer::Library => "slot query", Layer::Sheet(Sheet::Servers) => self.server_search(), Layer::Sheet(Sheet::Avatars) => "outfit user", _ => "" };
+                let box_ = match top { Layer::Library => "slot query", Layer::Sheet(Sheet::Servers) => self.server_search(), Layer::Sheet(Sheet::Avatars) => "outfit user", Layer::Sheet(Sheet::Friends) => "friend query", Layer::Sheet(Sheet::Items) => "item query", _ => "" };
                 if !box_.is_empty() { self.focus_text(Id::new(box_)) }
             }
             if hit(plain, Key::Escape) { if top == Layer::Library && !self.store.filter.is_empty() { self.store.filter.clear() } else { self.close_top() } }

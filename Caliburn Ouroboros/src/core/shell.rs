@@ -105,8 +105,25 @@ pub fn pick(title: &'static str, filters: &'static [(&'static str, &'static str)
     })
 }
 
+/// Lets the user pick where a new file goes. Windows asks before it replaces one.
+pub fn pick_new(title: &'static str, name: &str, ending: &'static str, filters: &'static [(&'static str, &'static str)]) -> Out<PathBuf> {
+    let name = name.to_owned();
+    on_own_thread(move || unsafe {
+        let words: Vec<_> = filters.iter().map(|(name, pattern)| (wide(name), wide(pattern))).collect();
+        let types: Vec<_> = words.iter().map(|(name, pattern)| COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: PCWSTR(pattern.as_ptr()) }).collect();
+
+        let dialog: IFileSaveDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?;
+        dialog.SetTitle(&HSTRING::from(title))?;
+        dialog.SetFileTypes(&types)?;
+        dialog.SetDefaultExtension(&HSTRING::from(ending))?;
+        dialog.SetFileName(&HSTRING::from(name))?;
+        dialog.SetOptions(dialog.GetOptions()? | FOS_FORCEFILESYSTEM | FOS_OVERWRITEPROMPT | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR)?;
+        chosen(&dialog)
+    })
+}
+
 /// Shows the dialog and waits for the answer.
-unsafe fn chosen(dialog: &IFileOpenDialog) -> Out<PathBuf> {
+unsafe fn chosen(dialog: &IFileDialog) -> Out<PathBuf> {
     unsafe {
         let owner = OWNER.load(Ordering::Relaxed);
         match dialog.Show((owner != 0).then_some(HWND(owner as _))) {

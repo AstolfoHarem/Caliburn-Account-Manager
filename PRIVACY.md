@@ -11,11 +11,13 @@ All of these are next to the exe. If that folder is read-only they are in `%LOCA
 | `RAMSettings.ini`, `RAMTheme.ini` | Settings, including your NopeCHA key and Discord webhook if you use them |
 | `RecentGames.json`, `FavoriteGames.json` | Games and private server links |
 | `GameData` | Game storage and its pictures |
+| `History.json` | Games, disconnects and rejoins of each account. Can be turned off and cleared in Account control > History |
 | `Interface.json`, `LoginChecks.json` | Which account and groups were open, and when logins were last checked |
 | `CustomClientAppSettings.json` | Your own Roblox settings file, if you use one |
 | `BrowserConfig.json`, `proxies.txt`, `extension` | Browser settings you add yourself |
 | `Browsers`, `WebView` | Downloaded browsers and the cache of the built-in one |
 | `AccountDumps` | Account details, only when you use Dump Details |
+| A `.caliburn` file, where you save it | Your backup: accounts, games, history and settings, encrypted with the password you chose |
 | `log.txt` | What the app did, with usernames and place IDs. Cookies and tickets are left out |
 
 Git ignores all of them. Never share them.

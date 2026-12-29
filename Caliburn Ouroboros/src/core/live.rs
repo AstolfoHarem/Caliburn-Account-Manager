@@ -5,21 +5,23 @@ use super::accounts::{self, Login};
 use super::destination::Destination;
 use super::http::Ask;
 use super::players::{self, Player};
-use super::tools::{Json, lock, pause};
+use super::tools::{Json, lock, now, pause};
 use super::watcher::Follower;
-use super::{Fail, Out, afk, discord, launcher, log, places, power, problem, servers, settings, stage, ui};
+use super::{Fail, Out, afk, discord, history, launcher, log, places, power, problem, servers, settings, stage, ui};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// Accounts with this field are not brought back.
-pub const LEFT_OUT: &str = "NoRejoin";
+/// Accounts with this field are brought back. The others stay where they are.
+pub const COMES_BACK: &str = "Rejoin";
 /// After this long in a game the tries count from the beginning again.
 const SETTLED: Duration = Duration::from_secs(600);
 /// How long a new window may take to get into the game.
 const PATIENCE: Duration = Duration::from_secs(150);
+/// After this long in the menu the game counts as left.
+const AWAY: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Phase { Starting, Menu, Joining, Playing, Lost }
@@ -89,7 +91,7 @@ struct Live {
 }
 
 #[derive(Debug, PartialEq)]
-enum News { Opened, Joining, Joined, Lost(Loss), Closed }
+enum News { Opened, Joining, Joined, Left, Lost(Loss), Closed }
 
 impl Live {
     fn new(player: Arc<Player>, old: bool) -> Self { Live { log: Follower::new(player.clone()), player, phase: Phase::Starting, place: 0, job: String::new(), since: Instant::now(), loss: None, old, used: None } }
@@ -188,6 +190,8 @@ pub fn tick(players: &[Arc<Player>]) {
 
         for live in windows.values_mut() {
             for new in live.read() { news.push((live.player.clone(), new, live.server())) }
+            // Going to another part of a game also passes the menu, but only for a moment.
+            if live.phase == Phase::Menu && live.since.elapsed() > AWAY && history::inside(live.player.id) { news.push((live.player.clone(), News::Left, live.server())) }
             if players.iter().any(|player| player.id == live.player.id) { continue }
             let crashed = !live.player.was_ended() && live.player.exit_code().is_some_and(|code| code >= 0x8000_0000) && matches!(live.phase, Phase::Joining | Phase::Playing);
             news.push((live.player.clone(), if crashed { News::Lost(Loss::of(1)) } else { News::Closed }, live.server()));
@@ -223,11 +227,15 @@ fn happened(player: &Arc<Player>, new: News, server: Destination) {
 
         News::Joined => {
             afk::joined(player.id);
+            history::enter(player.id);
             let Some(account) = account else { return };
+            let at = now();
             let back = lock(&AGAIN).get_or_insert_default().get_mut(&account.user_id).filter(|again| again.good.is_none()).map(|again| { (again.next, again.until, again.good) = (None, None, Some(Instant::now())); again.tries });
 
             ui::background("Game name", move || {
-                let game = name_of(server.place).unwrap_or_else(|| "a game".into());
+                let known = name_of(server.place);
+                history::joined(&account, at, server.place, known.as_deref().unwrap_or_default(), back.is_some());
+                let game = known.unwrap_or_else(|| "a game".into());
                 match back { Some(_) => { status(&format!("{} is back", shown(&account))); discord::tell(discord::Kind::Rejoined, &account, format!("Back in {game}")) } None => discord::tell(discord::Kind::Joined, &account, format!("Joined {game}")) }
                 Ok(())
             });
@@ -236,11 +244,14 @@ fn happened(player: &Arc<Player>, new: News, server: Destination) {
         News::Lost(loss) => {
             if loss.code == 278 { afk::was_kicked(player.id) }
             log::info(&format!("Roblox {} left its game: {} ({})", player.id, loss.text, loss.code));
-            if let Some(account) = account { lost(player, &account, &loss, server) }
+            if let Some(account) = account { history::ended(player.id, &account, server.place, Some(loss.text.clone())); lost(player, &account, &loss, server) }
         }
+
+        News::Left => if let Some(account) = &account { history::ended(player.id, account, server.place, None) },
 
         News::Closed => {
             let Some(account) = account else { return };
+            history::ended(player.id, &account, server.place, None);
             // Closed by hand: then nobody wants it back.
             let given_up = { let mut all = lock(&AGAIN); let all = all.get_or_insert_default(); let ours = all.get(&account.user_id).is_none_or(|again| again.busy || again.old == player.id && !player.closed_by_hand()); if !ours { all.remove(&account.user_id); } !ours };
             if given_up { status("") }
@@ -267,7 +278,7 @@ fn status(text: &str) { ui::push("control", json!({ "rejoin": text })) }
 
 fn lost(player: &Player, account: &Login, loss: &Loss, server: Destination) {
     let idle = loss.code == 278 && afk::enabled() && afk::only_rejoins() && afk::takes(Some(account));
-    let wanted = (on("Enabled") || idle) && account.field(LEFT_OUT).is_empty() && loss.can_return() && server.place > 0;
+    let wanted = (on("Enabled") && !account.field(COMES_BACK).is_empty() || idle) && loss.can_return() && server.place > 0;
     discord::tell(discord::Kind::Lost, account, if wanted { format!("{}. Joining again", loss.text) } else { loss.text.clone() });
 
     let mut all = lock(&AGAIN);
@@ -293,6 +304,7 @@ fn give_up(account: &Login, reason: &str) {
     log::warn(&format!("{} is not brought back anymore: {reason}", account.username()));
     status(&format!("{name}: {reason}"));
     ui::toast("bad", &format!("{name}: {reason}"), Some("Rejoin stopped"));
+    history::failed(account, reason);
     discord::tell(discord::Kind::Failed, account, format!("Could not join again. {reason}"));
 }
 
@@ -512,7 +524,6 @@ pub fn lines() -> Vec<(Arc<Player>, String)> {
     }).collect()
 }
 
-#[cfg(test)]
 pub fn phase_of(id: u32) -> Option<Phase> { lock(&WINDOWS).as_ref().and_then(|windows| windows.get(&id)).map(|live| live.phase) }
 
 #[cfg(test)]

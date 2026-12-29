@@ -44,7 +44,7 @@ pub fn tick(players: &[Arc<Player>]) {
 
         player.name(account.as_deref().and_then(name_of).as_deref());
 
-        let saving = on("SavePower") && player.id != front;
+        let saving = player.id != front && (on("SavePower") || settings::on("AccountControl", "MinimizeJoined") && player.is_minimized());
         if saving != applied.saving || left {
             applied.saving = saving;
             if let Err(error) = save_power(player.id, saving) { log::warn(&format!("Efficiency mode of Roblox {}: {error}", player.id)) }

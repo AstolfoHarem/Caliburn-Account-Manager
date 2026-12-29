@@ -1,5 +1,9 @@
-pub const ICONS: [(&str, &str); 68] = [
+pub const ICONS: [(&str, &str); 72] = [
     ("up", "M12 20V5m-6.5 6.5L12 5l6.5 6.5"),
+    ("chat", "M3 4h18v13H11l-5 4v-4H3ZM8 9h8M8 13h5"),
+    ("tag", "M3 3h8l10 10-8 8L3 11ZM7.5 7.5a.5.5 0 1 0 .1 0"),
+    ("history", "M3 4v5h5M3.6 9a9 9 0 1 1-.6 5M12 7v5l3.5 2"),
+    ("compare", "M4 7h15l-4-4M20 17H5l4 4"),
     ("undo", "M8 4L3 9l5 5M3 9h11a6 6 0 0 1 0 12H8"),
     ("bell", "M6 16V10a6 6 0 0 1 12 0v6l2 2H4ZM10 21h4"),
     ("layers", "M12 3L2 8l10 5 10-5ZM2 13l10 5 10-5"),

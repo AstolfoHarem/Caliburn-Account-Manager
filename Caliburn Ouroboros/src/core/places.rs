@@ -75,7 +75,11 @@ fn read(file: &Path) -> Out<Vec<Place>> {
         }
     };
 
-    Ok(saved.iter().filter(|item| item.is_object()).map(|item| {
+    Ok(parse(&Value::Array(saved)))
+}
+
+fn parse(saved: &Value) -> Vec<Place> {
+    saved.items().iter().filter(|item| item.is_object()).map(|item| {
         let details = &item["Details"];
         Place {
             place_id: item["placeId"].whole().or_else(|| item["PlaceID"].whole()).or_else(|| details["placeId"].whole()).unwrap_or(0),
@@ -90,7 +94,7 @@ fn read(file: &Path) -> Out<Vec<Place>> {
             game: item["game"].text(),
             ..Default::default()
         }
-    }).filter(|place| place.place_id > 0).collect())
+    }).filter(|place| place.place_id > 0).collect()
 }
 
 /// Leaves out everything that is empty.
@@ -101,7 +105,15 @@ fn write(file: &Path, places: &[Place]) -> Out {
 }
 
 pub fn import(folder: &Path) -> Out<usize> {
-    let (favorites, recent) = (read(&folder.join("FavoriteGames.json"))?, read(&folder.join("RecentGames.json"))?);
+    put_in(read(&folder.join("FavoriteGames.json"))?, read(&folder.join("RecentGames.json"))?)
+}
+
+/// Favorites and recent games, the way they are saved.
+pub fn saved() -> (Value, Value) { let lists = lock(&LISTS); (Value::Array(views(&lists.favorites)), Value::Array(views(&lists.recent))) }
+/// Puts the games of a backup next to the ones that are here.
+pub fn merge(favorites: &Value, recent: &Value) -> Out<usize> { put_in(parse(favorites), parse(recent)) }
+
+fn put_in(favorites: Vec<Place>, recent: Vec<Place>) -> Out<usize> {
     let mut added = 0;
 
     {

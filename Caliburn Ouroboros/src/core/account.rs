@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 pub const SAVED_PLACE: &str = "SavedPlaceId";
 pub const SAVED_JOB: &str = "SavedJobId";
 pub const FAVORITE: &str = "Favorite";
+pub const TAGS: &str = "Tags";
 pub const NO_REFRESH: &str = "NoCookieRefresh";
 pub const ALIAS_LIMIT: usize = 50;
 pub const DESCRIPTION_LIMIT: usize = 5000;
@@ -54,6 +55,8 @@ impl Default for Data {
 }
 
 impl Data {
+    /// The names of its tags.
+    pub fn tags(&self) -> Vec<String> { serde_json::from_str(&self.field(TAGS)).unwrap_or_default() }
     pub fn field(&self, name: &str) -> String { self.fields.get(name).map(Json::words).unwrap_or_default() }
 
     /// An empty value removes the field.
