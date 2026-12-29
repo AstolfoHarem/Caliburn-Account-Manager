@@ -259,7 +259,7 @@ impl App {
             "update" => self.update_news(data),
             "browser" => self.browser_news(data),
             "maximize" => if self.window.mode == Mode::Full { let top = self.on("Interface", "AlwaysOnTop"); self.window.toggle_maximized(top) },
-            "screens" => { self.screens = motion::now() + 3.0; motion::stop(Id::new("screens")) }
+            "screens" => { super::closed::look(); self.screens = motion::now() + 3.0; motion::stop(Id::new("screens")) }
             "reveal" => { self.window.show(); self.leave_pill() }
             "exit" => self.leave_app(),
             _ => {}
@@ -564,6 +564,7 @@ impl eframe::App for App {
         self.draw_toasts(screen);
         self.draw_ghost();
         self.text_menu();
+        super::closed::paint(&ctx, self.window.handle);
         self.quiet_down();
         let now = motion::now();
         while let Some(i) = self.shots.iter().position(|s| s.0 <= now) { let (_, path) = self.shots.remove(i); super::gallery::shoot(&ctx, path, false) }
@@ -713,6 +714,143 @@ mod check {
             draw(&mut app, vec![]);
             assert!(app.dialog.is_none() && app.layers.is_empty());
             assert_eq!(kept(&app), before, "nothing of the form stays in round {round}");
+        }
+    }
+    /// A click next to a popup closes it like Escape. One inside, a pulled mouse, the rest of a double click and a popup that needs an answer leave it open.
+    #[test]
+    fn a_click_beside_a_popup() {
+        use super::super::layers::{Dialog, Field};
+        let (mut app, _) = app(|_, _, _| Ok(Value::Null));
+        let ctx = app.ctx.clone();
+        super::super::paint::install(&ctx);
+        let mut time = 0.0;
+        // A press at one place, let go at another
+        let mut mouse = |app: &mut App, from: [f32; 2], to: [f32; 2], wait: f64| {
+            let button = |at: egui::Pos2, pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+            let (from, to) = (egui::Pos2::from(from), egui::Pos2::from(to));
+            for (step, events) in [(wait, vec![egui::Event::PointerMoved(from)]), (0.02, vec![button(from, true)]), (0.02, vec![egui::Event::PointerMoved(to)]), (0.02, vec![button(to, false)]), (0.02, vec![])] {
+                time += step;
+                let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1144.0, 804.0))), time: Some(time), events, ..Default::default() };
+                let mut shown = ctx.run_ui(input, |_| { motion::begin(&app.ctx.clone(), false, false, 0.0); super::super::kit::begin(&app.ctx.clone()); app.shell = app.ctx.content_rect(); app.draw_layers() });
+                shown.textures_delta.clear();
+            }
+        };
+        let form = || Dialog::new("Edit account", "Test").field(Field::new("Alias", "alias", "")).submit("Save", |_, _| true);
+        let (beside, inside, free) = ([60.0, 60.0], [572.0, 402.0], [900.0, 700.0]);
+
+        app.modal(form());
+        mouse(&mut app, inside, inside, 1.0);
+        mouse(&mut app, inside, beside, 1.0);
+        assert_eq!(app.top(), Some(Layer::Popup), "inside, and pulled out of it");
+        let asked = Rc::new(std::cell::Cell::new(0));
+        let told = asked.clone();
+        app.modal(form().on_close(move |_| told.set(told.get() + 1)));
+        mouse(&mut app, inside, inside, 1.0);
+        mouse(&mut app, beside, beside, 1.0);
+        assert_eq!((app.top(), asked.get()), (None, 1), "beside it");
+
+        mouse(&mut app, free, free, 1.0);
+        app.modal(form());
+        mouse(&mut app, free, free, 0.05);
+        assert_eq!(app.top(), Some(Layer::Popup), "the second half of a double click");
+        mouse(&mut app, free, free, 1.0);
+        assert_eq!(app.top(), None, "a click of its own");
+
+        app.modal(form().fixed());
+        mouse(&mut app, inside, inside, 1.0);
+        mouse(&mut app, beside, beside, 1.0);
+        assert_eq!(app.top(), Some(Layer::Popup), "one that needs an answer");
+    }
+    /// An entry with an arrow opens its menu beside it: with the mouse, a click or the keyboard.
+    #[test]
+    fn menus_open_to_the_side() {
+        use super::super::menu::Opt;
+        use egui::{Key, Pos2, pos2, vec2};
+        let (mut app, _) = app(|_, _, _| Ok(Value::Null));
+        let ctx = app.ctx.clone();
+        super::super::paint::install(&ctx);
+        let (time, size) = (std::cell::Cell::new(0.0), std::cell::Cell::new(vec2(1144.0, 804.0)));
+        // One step of the mouse or a key, then some time without anything
+        let pass = |app: &mut App, events: Vec<egui::Event>, wait: f64| {
+            for (i, events) in std::iter::once(events).chain((0..(wait / 0.02) as usize).map(|_| vec![])).enumerate() {
+                time.set(time.get() + if i == 0 { 0.016 } else { 0.02 });
+                let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size.get())), time: Some(time.get()), events, ..Default::default() };
+                let mut shown = ctx.run_ui(input, |_| { motion::begin(&app.ctx.clone(), false, false, 0.0); super::super::kit::begin(&app.ctx.clone()); app.shell = app.ctx.content_rect(); if app.menu_open() { app.menu_keys() } app.draw_menu() });
+                shown.textures_delta.clear();
+            }
+        };
+        let go = |app: &mut App, x: f32, y: f32, wait: f64| pass(app, vec![egui::Event::PointerMoved(pos2(x, y))], wait);
+        let click = |app: &mut App, x: f32, y: f32| {
+            go(app, x, y, 0.04);
+            for pressed in [true, false] { pass(app, vec![egui::Event::PointerButton { pos: pos2(x, y), button: egui::PointerButton::Primary, pressed, modifiers: Default::default() }], 0.0) }
+            pass(app, vec![], 0.3)
+        };
+        let key = |app: &mut App, key: Key| { for pressed in [true, false] { pass(app, vec![egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: Default::default() }], 0.0) } pass(app, vec![], 0.3) };
+        let ran = Rc::new(std::cell::RefCell::new(String::new()));
+        let open = |app: &mut App, x: f32, y: f32| {
+            let entry = |name: &'static str| { let ran = ran.clone(); Opt::new(name, "copy").run(move |_| ran.borrow_mut().push_str(name)) };
+            go(app, x, y, 0.5);
+            app.point_menu(vec![entry("a"), Opt::new("Copy", "copy").sub(vec![entry("b"), Opt::line(), entry("c"), entry("d")]), entry("e"), Opt::new("Tags", "tag").sub(vec![entry("f")]), entry("g")]);
+            pass(app, vec![], 0.6);
+        };
+        let side = |app: &App| app.menus().and_then(|m| m.1).map(|s| s.0);
+        // Where an entry is: every one is 36 high
+        let row = |n: usize| 306.0 + 24.0 + 36.0 * n as f32;
+
+        open(&mut app, 300.0, 306.0);
+        assert_eq!(app.menus().map(|m| (m.0.min, m.1.is_some())), Some((pos2(300.0, 306.0), false)));
+        go(&mut app, 350.0, row(1), 0.02);
+        assert_eq!(side(&app), None, "not while the mouse only passes");
+        pass(&mut app, vec![], 0.3);
+        assert_eq!(side(&app), Some(1), "after a moment");
+        let (main, Some((_, beside))) = app.menus().unwrap() else { panic!() };
+        assert!(beside.left() > main.right() && beside.left() < main.right() + 8.0 && (beside.top() + 24.0 - row(1)).abs() < 2.0, "right beside its entry: {main:?} {beside:?}");
+
+        for (x, y) in [(380.0, 0.4), (430.0, 0.8), (480.0, 1.1), (520.0, 1.3), (560.0, 1.4)] { go(&mut app, x, row(1) + 36.0 * y, 0.0) }
+        pass(&mut app, vec![], 1.0);
+        assert_eq!(side(&app), Some(1), "over other entries on the way there");
+        go(&mut app, 600.0, row(1), 0.6);
+        go(&mut app, 420.0, row(3), 0.6);
+        assert_eq!(side(&app), Some(3), "the next one");
+        go(&mut app, 400.0, row(4), 0.6);
+        assert_eq!((side(&app), app.menu_open()), (None, true), "an entry without an arrow closes it");
+        go(&mut app, 400.0, row(1), 0.6);
+        click(&mut app, 600.0, beside.top() + 24.0 + 36.0 + 11.0);
+        assert_eq!((ran.take(), app.menu_open()), ("c".to_owned(), false));
+
+        open(&mut app, 300.0, 306.0);
+        click(&mut app, 350.0, row(3));
+        assert_eq!((side(&app), app.menu_open()), (Some(3), true), "a click opens it too");
+        click(&mut app, 350.0, row(3));
+        assert_eq!((side(&app), app.menu_open()), (Some(3), true), "and never closes it");
+        click(&mut app, 900.0, 700.0);
+        assert_eq!((app.menu_open(), ran.take()), (false, String::new()), "beside both");
+
+        open(&mut app, 300.0, 306.0);
+        for k in [Key::ArrowDown, Key::ArrowRight] { key(&mut app, k) }
+        assert_eq!(side(&app), None, "the first entry has none");
+        for k in [Key::ArrowDown, Key::ArrowRight] { key(&mut app, k) }
+        assert_eq!(side(&app), Some(1));
+        key(&mut app, Key::ArrowLeft);
+        assert_eq!((side(&app), app.menu_open()), (None, true));
+        for k in [Key::Enter, Key::Escape] { key(&mut app, k) }
+        assert_eq!((side(&app), app.menu_open()), (None, true), "Escape closes only the last one");
+        for k in [Key::Enter, Key::ArrowDown, Key::ArrowDown, Key::Enter] { key(&mut app, k) }
+        assert_eq!((ran.take(), app.menu_open()), ("d".to_owned(), false));
+        open(&mut app, 300.0, 306.0);
+        key(&mut app, Key::Escape);
+        assert!(!app.menu_open());
+
+        // On the left without room on the right, and never outside the window
+        for (wide, x, left) in [(1144.0, 880.0, true), (1144.0, 640.0, false), (700.0, 250.0, false), (700.0, 220.0, false), (520.0, 140.0, false)] {
+            size.set(vec2(wide, 560.0));
+            open(&mut app, x, 306.0);
+            let (main, _) = app.menus().unwrap();
+            go(&mut app, main.left() + 60.0, main.top() + 24.0 + 36.0, 0.6);
+            let (main, Some((_, beside))) = app.menus().unwrap() else { panic!("{wide} {x}") };
+            assert!(beside.left() >= 19.0 && beside.right() <= wide - 19.0 && beside.top() >= 19.0 && beside.bottom() <= 541.0, "{wide} {x}: {beside:?}");
+            assert!(!left || beside.right() < main.left(), "{wide} {x}: {main:?} {beside:?}");
+            app.close_menu(true);
         }
     }
     #[test]

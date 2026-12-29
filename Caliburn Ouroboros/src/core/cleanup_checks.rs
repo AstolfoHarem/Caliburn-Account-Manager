@@ -100,9 +100,12 @@ fn leaves_what_is_running() {
     for program in &mut programs { let _ = program.kill(); let _ = program.wait(); }
     assert!(left.is_empty(), "gone: {left:?}");
     assert!(!t.there("Roblox/Versions/version-oldstudio") && !t.there("Data/Browsers/CefSharpCache/12"));
-    // Ended, they can go. Windows takes a moment to let go of the files.
-    std::thread::sleep(Duration::from_millis(500));
-    t.clean(&["versions"], &used);
+    // Ended, they can go. Windows or a virus scanner may hold the files a little longer, and what is held stays for the next time.
+    for _ in 0..40 {
+        std::thread::sleep(Duration::from_millis(250));
+        t.clean(&["versions"], &used);
+        if !running.iter().any(|name| t.there(name)) { break }
+    }
     for name in running { assert!(!t.there(name), "{name}") }
 }
 

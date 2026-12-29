@@ -51,11 +51,25 @@ impl Menu {
     }
 }
 
-pub struct OpenMenu { id: Id, menu: Menu, make: Option<Rc<dyn Fn(&App) -> Menu>>, anchor: Rect, point: bool, searching: bool, shown: Rc<Vec<Opt>>, back: Vec<Rc<Vec<Opt>>>, at: Option<usize>, find: String, typed: String, leaving: bool, scroll: bool, seen: u64, drawn: bool, rect: Rect, focus: bool }
+pub struct OpenMenu { id: Id, menu: Menu, make: Option<Rc<dyn Fn(&App) -> Menu>>, anchor: Rect, point: bool, searching: bool, shown: Rc<Vec<Opt>>, side: Option<Side>, /// The keyboard is in the side menu
+    inside: bool, /// The entry under the mouse, and since when
+    wish: Option<(usize, f64)>, /// The keyboard was used last, so a mouse that only lies there opens nothing
+    keys: bool, at: Option<usize>, find: String, typed: String, leaving: bool, scroll: bool, seen: u64, drawn: bool, rect: Rect, focus: bool }
+
+/// The menu beside an entry with an arrow. `from` = which entry, `row` = where that one is.
+struct Side { from: usize, options: Rc<Vec<Opt>>, row: Rect, rect: Rect, leaving: bool }
+impl OpenMenu {
+    fn side(&self) -> Option<&Side> { self.side.as_ref().filter(|s| !s.leaving) }
+    /// The list the keyboard is in
+    fn list(&self) -> Rc<Vec<Opt>> { match self.side() { Some(side) if self.inside => side.options.clone(), _ => self.shown.clone() } }
+}
+fn items(options: &[Opt]) -> impl Iterator<Item = &Opt> { options.iter().filter(|o| o.what == What::Item) }
+fn tall(options: &[Opt]) -> f32 { 12.0 + options.iter().map(Opt::height).sum::<f32>() + if options.is_empty() { 43.0 } else { 0.0 } }
 
 const IN: &str = "menu in";
 const OUT: &str = "menu out";
-const TURN: &str = "menu turn";
+const SIDE_IN: &str = "menu side in";
+const SIDE_OUT: &str = "menu side out";
 
 /// How a dropdown looks in different places.
 #[derive(Clone, Copy)]
@@ -101,7 +115,7 @@ impl App {
         });
         if let Some(m) = self.menu.as_mut().filter(|m| m.id == id) { m.anchor = r; m.drawn = true }
         if typed.is_some() {
-            if let Some(m) = &mut self.menu { m.shown = Rc::new(m.menu.filter(&m.find)); m.at = if m.find.is_empty() { None } else { Some(0) }; m.back.clear(); m.scroll = true }
+            if let Some(m) = &mut self.menu { m.shown = Rc::new(m.menu.filter(&m.find)); m.at = if m.find.is_empty() { None } else { Some(0) }; m.side = None; m.inside = false; m.scroll = true }
             sound::play("tick", 1.1)
         }
         let over_arrow = resp.interact_pointer_pos().is_none_or(|q| q.x > r.right() - 40.0);
@@ -124,7 +138,7 @@ impl App {
         let searching = menu.search.unwrap_or(menu.options.len() > 7);
         let find = if searching && menu.custom { menu.text.clone().or(menu.value.clone()).unwrap_or_default() } else { String::new() };
         let opened = menu.opened.clone();
-        self.menu = Some(OpenMenu { id, shown: Rc::new(menu.options.clone()), menu, make: Some(Rc::new(make)), anchor: r, point: false, searching, back: vec![], at: None, typed: find.clone(), find, leaving: false, scroll: true, seen: self.news, drawn: true, rect: Rect::NOTHING, focus: searching });
+        self.menu = Some(OpenMenu { id, shown: Rc::new(menu.options.clone()), menu, make: Some(Rc::new(make)), anchor: r, point: false, searching, side: None, inside: false, wish: None, keys: false, at: None, typed: find.clone(), find, leaving: false, scroll: true, seen: self.news, drawn: true, rect: Rect::NOTHING, focus: searching });
         motion::start(id.with("shine"));
         motion::start(Id::new(IN));
         sound::play("open", 1.15);
@@ -136,7 +150,7 @@ impl App {
     pub fn point_menu(&mut self, options: Vec<Opt>) {
         self.close_menu(true);
         let q = self.ctx.input(|i| i.pointer.interact_pos()).unwrap_or(self.shell.center());
-        self.menu = Some(OpenMenu { id: Id::new("point menu"), shown: Rc::new(options), menu: Menu { none: "Nothing found", ..Default::default() }, make: None, anchor: Rect::from_min_size(q, Vec2::ZERO), point: true, searching: false, back: vec![], at: None, find: String::new(), typed: String::new(), leaving: false, scroll: false, seen: self.news, drawn: true, rect: Rect::NOTHING, focus: false });
+        self.menu = Some(OpenMenu { id: Id::new("point menu"), shown: Rc::new(options), menu: Menu { none: "Nothing found", ..Default::default() }, make: None, anchor: Rect::from_min_size(q, Vec2::ZERO), point: true, searching: false, side: None, inside: false, wish: None, keys: false, at: None, find: String::new(), typed: String::new(), leaving: false, scroll: false, seen: self.news, drawn: true, rect: Rect::NOTHING, focus: false });
         motion::start(Id::new(IN));
         sound::play("pop", 1.2);
     }
@@ -159,18 +173,35 @@ impl App {
         if let Some((pick, opt)) = used { pick(self, &opt) }
     }
 
-    fn pick_item(&mut self, opt: Opt) {
+    fn pick_item(&mut self, n: usize, opt: Opt) {
+        if !opt.sub.is_empty() { return self.open_side(n, false) }
         sound::play("press", 1.05);
-        if !opt.sub.is_empty() {
-            if let Some(m) = &mut self.menu { m.back.push(m.shown.clone()); m.shown = Rc::new(opt.sub); m.at = None; m.scroll = true }
-            return motion::start(Id::new(TURN))
-        }
         let pick = self.menu.as_ref().and_then(|m| m.menu.pick.clone());
         self.close_menu(false);
         if let Some(run) = opt.run { run(self) } else if let Some(pick) = pick { pick(self, &opt) }
     }
-    fn menu_back(&mut self) {
-        if let Some(m) = &mut self.menu && let Some(before) = m.back.pop() { m.shown = before; m.at = None; motion::start(Id::new(TURN)); sound::play("close", 1.3) }
+    /// Opens the menu beside an entry. `keys` = the keyboard goes there too.
+    fn open_side(&mut self, n: usize, keys: bool) {
+        let Some(m) = self.menu.as_mut().filter(|m| !m.leaving) else { return };
+        m.wish = None;
+        if keys { m.inside = true; m.at = Some(0) }
+        if m.side().is_some_and(|s| s.from == n) { return }
+        let Some(options) = items(&m.shown).nth(n).map(|o| Rc::new(o.sub.clone())) else { return };
+        if !keys { m.inside = false; if m.at.is_some() { m.at = Some(n) } }
+        m.side = Some(Side { from: n, options, row: Rect::NOTHING, rect: Rect::NOTHING, leaving: false });
+        motion::start(Id::new(SIDE_IN));
+        sound::play("pop", 1.3);
+    }
+    /// The open menu, the one beside it and the entry that belongs to
+    #[cfg(test)]
+    pub fn menus(&self) -> Option<(Rect, Option<(usize, Rect)>)> { self.menu.as_ref().filter(|m| !m.leaving).map(|m| (m.rect, m.side().map(|s| (s.from, s.rect)))) }
+    fn close_side(&mut self) {
+        let Some(m) = self.menu.as_mut() else { return };
+        m.wish = None;
+        let Some(side) = m.side.as_mut().filter(|s| !s.leaving) else { return };
+        side.leaving = true;
+        if std::mem::take(&mut m.inside) { m.at = Some(side.from) }
+        motion::start(Id::new(SIDE_OUT));
     }
 
     /// Keys while a menu is open.
@@ -178,24 +209,28 @@ impl App {
         let ctx = self.ctx.clone();
         let Some(m) = self.menu.as_mut().filter(|m| !m.leaving) else { return };
         let key = |k: Key| ctx.input_mut(|i| i.consume_key(Modifiers::NONE, k));
-        let places: Vec<usize> = m.shown.iter().enumerate().filter(|(_, o)| o.what == What::Item).map(|(i, _)| i).collect();
-        let extra = !m.back.is_empty() as usize;
-        let count = places.len() + extra;
+        let list = m.list();
+        let count = items(&list).count();
         let (down, up) = (key(Key::ArrowDown), key(Key::ArrowUp));
         if (down || up) && count > 0 {
             m.at = Some(match m.at {
-                None => if down { places.iter().position(|i| Some(&m.shown[*i].value) == m.menu.value.as_ref() && m.shown[*i].run.is_none()).map_or(0, |i| i + extra) } else { count - 1 },
+                None => if down { items(&list).position(|o| Some(&o.value) == m.menu.value.as_ref() && o.run.is_none()).unwrap_or(0) } else { count - 1 },
                 Some(i) => (i + if up { count - 1 } else { 1 }) % count,
             });
-            m.scroll = true;
-            sound::play("hover", 1.0)
+            (m.scroll, m.keys) = (true, true);
+            sound::play("hover", 1.0);
+            if !m.inside { return self.close_side() }
         }
+        let at = m.at.or(if count == 1 { Some(0) } else { None });
+        let opt = at.and_then(|i| items(&list).nth(i).cloned());
+        let beside = opt.as_ref().is_some_and(|o| !o.sub.is_empty());
+        if m.inside && key(Key::ArrowLeft) { m.keys = true; return self.close_side() }
         let enter = key(Key::Enter) || !m.searching && key(Key::Space);
-        if enter {
-            let at = m.at.or(if count == 1 { Some(0) } else { None });
-            match at { Some(0) if extra == 1 => return self.menu_back(), Some(i) => { let opt = m.shown[places[i - extra]].clone(); return self.pick_item(opt) } None => {} }
+        if let (Some(at), Some(opt)) = (at, opt) {
+            if beside && (enter || key(Key::ArrowRight)) { m.keys = true; return self.open_side(at, true) }
+            if enter { return self.pick_item(at, opt) }
         }
-        if key(Key::Escape) { if m.back.is_empty() { self.close_menu(false) } else { self.menu_back() } return }
+        if key(Key::Escape) { if m.side().is_none() { self.close_menu(false) } else { m.keys = true; self.close_side() } return }
         if key(Key::Tab) { self.leave_menu() }
     }
 
@@ -211,13 +246,13 @@ impl App {
             let menu = make(self);
             let m = self.menu.as_mut().expect("open");
             m.seen = self.news;
-            if m.back.is_empty() { m.shown = Rc::new(if m.find != m.typed { menu.filter(&m.find) } else { menu.options.clone() }) }
+            if m.side.is_none() { m.shown = Rc::new(if m.find != m.typed { menu.filter(&m.find) } else { menu.options.clone() }) }
             m.menu = menu;
         }
         let m = self.menu.as_mut().expect("open");
-        let (shown, extra) = (m.shown.clone(), !m.back.is_empty());
-        let mut height: f32 = 12.0 + shown.iter().map(Opt::height).sum::<f32>() + if extra { 47.0 } else { 0.0 };
-        if shown.is_empty() { height += 43.0 }
+        if m.side.as_ref().is_some_and(|s| s.leaving) && !motion::running(Id::new(SIDE_OUT), 0.1) { m.side = None }
+        let shown = m.shown.clone();
+        let height = tall(&shown);
         let (rect, up) = if m.point {
             let h = height.min(640.0).min(screen.height() - 40.0);
             (at(m.anchor.left().min(screen.right() - 256.0).max(20.0), m.anchor.top().min(screen.bottom() - h - 20.0).max(20.0), 236.0, h), false)
@@ -230,51 +265,102 @@ impl App {
         };
         m.rect = rect;
         let (leaving, point, chosen, none, find) = (m.leaving, m.point, m.menu.value.clone(), m.menu.none, m.find != m.typed && !m.find.is_empty());
-        let (at_, scroll) = (m.at, std::mem::take(&mut m.scroll));
+        let (at_, inside, scroll) = (m.at, m.inside, std::mem::take(&mut m.scroll));
+        let beside = m.side().map(|s| s.from);
+        let (sx, sy, alpha) = if leaving { let t = motion::part(Id::new(OUT), 0.12); (1.0 - 0.05 * t, 1.0 - 0.25 * t, 1.0 - t) } else { let t = motion::part(Id::new(IN), if point { 0.36 } else { 0.42 }); let b = motion::bounce(t); (0.9 + 0.1 * b, 0.55 + 0.45 * b, (t / 0.4).min(1.0)) };
+        let origin = if point { rect.min } else if up { rect.center_bottom() } else { rect.center_top() };
+        let look = Look { rect, height, at: at_.filter(|_| !inside), lit: beside, chosen: chosen.filter(|_| !find), scroll, none, leaving, origin, scale: vec2(sx, sy), alpha };
+        let mut seen = self.menu_list(Id::new("menu"), &shown, look);
 
-        let mut picked = None;
-        let mut hovered = None;
-        layer(Id::new("menu"), Order::Foreground, rect).interactable(!leaving).show(&ctx, |ui| {
+        // The menu beside it, on the left when there is more room
+        if let Some(m) = &mut self.menu && let Some(side) = &mut m.side {
+            if let Some(row) = seen.row { side.row = row }
+            let (options, row, out) = (side.options.clone(), side.row, side.leaving);
+            let height = tall(&options);
+            let (w, h) = (236.0, height.min(screen.height() - 40.0));
+            let (right, left) = (rect.right() + 3.0, rect.left() - 3.0 - w);
+            let turned = right + w > screen.right() - 20.0 && screen.left() + 20.0 - left < right + w - screen.right() + 20.0;
+            let x = if turned { left.max(screen.left() + 20.0) } else { right.min(screen.right() - 20.0 - w) };
+            let beside = at(x, (row.top() - 6.0).min(screen.bottom() - 20.0 - h).max(screen.top() + 20.0), w, h);
+            side.rect = beside;
+            let origin = pos2(if turned { beside.right() } else { beside.left() }, row.center().y.clamp(beside.top(), beside.bottom()));
+            let (scale, alpha) = if leaving { (vec2(sx, sy), alpha) } else if out { let t = motion::part(Id::new(SIDE_OUT), 0.1); (vec2(1.0 - 0.12 * t, 1.0 - 0.05 * t), 1.0 - t) } else { let t = motion::part(Id::new(SIDE_IN), 0.36); let b = motion::bounce(t); (vec2(0.6 + 0.4 * b, 0.86 + 0.14 * b), (t / 0.35).min(1.0)) };
+            let look = Look { rect: beside, height, at: at_.filter(|_| inside), lit: None, chosen: None, scroll, none, leaving: leaving || out, origin, scale, alpha };
+            // A press on the first menu would bring that one to the front.
+            ctx.move_to_top(egui::LayerId::new(Order::Foreground, Id::new("side menu")));
+            let other = self.menu_list(Id::new("side menu"), &options, look);
+            if other.on.is_some() { seen.on = None }
+            self.follow_mouse(&ctx, seen.on, other.on, turned);
+            seen.picked = seen.picked.or(other.picked);
+        } else { self.follow_mouse(&ctx, seen.on, None, false) }
+        if let Some((n, opt)) = seen.picked { self.pick_item(n, opt) }
+
+        // A press or a turn of the wheel somewhere else
+        if let Some(m) = self.menu.as_ref().filter(|m| !m.leaving) {
+            let (pressed, wheel, q) = ctx.input(|i| (i.pointer.any_pressed(), i.smooth_scroll_delta() != Vec2::ZERO, i.pointer.interact_pos()));
+            let outside = q.is_some_and(|q| !m.rect.contains(q) && !m.side.as_ref().is_some_and(|s| s.rect.contains(q)) && !(m.anchor.contains(q) && !m.point));
+            if pressed && outside && motion::part(Id::new(IN), 0.05) >= 1.0 { self.leave_menu() } else if wheel && outside { self.close_menu(false) }
+        }
+    }
+
+    /// Opens and closes the menu beside the entry under the mouse. A remote desktop moves the mouse in big steps, so one step counts for a moment.
+    fn follow_mouse(&mut self, ctx: &egui::Context, on: Option<usize>, beside: Option<usize>, turned: bool) {
+        let Some(m) = self.menu.as_mut().filter(|m| !m.leaving) else { return };
+        let (moving, speed) = ctx.input(|i| (i.pointer.is_moving() || i.pointer.time_since_last_movement() < 0.1, i.pointer.velocity().x));
+        if moving {
+            m.keys = false;
+            if let Some(n) = beside.or(on) { m.inside = beside.is_some(); if m.at.is_some() { m.at = Some(n) } }
+        }
+        let open = m.side().map(|s| s.from);
+        let Some(n) = on.filter(|n| !m.keys && open != Some(*n)) else { m.wish = None; return };
+        let sub = items(&m.shown).nth(n).is_some_and(|o| !o.sub.is_empty());
+        if !sub && open.is_none() { m.wish = None; return }
+        let since = match m.wish { Some((wish, since)) if wish == n => since, _ => { m.wish = Some((n, motion::now())); motion::now() } };
+        // On its way to the side menu the mouse crosses other entries.
+        let wait = if open.is_some() && (if turned { -speed } else { speed }) > 40.0 { 0.35 } else { 0.08 } - (motion::now() - since);
+        if wait > 0.0 { motion::wake(ctx, wait) } else if sub { self.open_side(n, false) } else { self.close_side() }
+    }
+
+    /// Draws one list of entries.
+    fn menu_list(&mut self, id: Id, options: &[Opt], look: Look) -> Seen {
+        let ctx = self.ctx.clone();
+        let screen = ctx.content_rect();
+        let Look { rect, .. } = look;
+        let mut seen = Seen::default();
+        layer(id, Order::Foreground, rect).interactable(!look.leaving).show(&ctx, |ui| {
             ui.set_clip_rect(screen);
             ui.allocate_rect(rect, Sense::click());
-            let (sx, sy, alpha) = if leaving { let t = motion::part(Id::new(OUT), 0.12); (1.0 - 0.05 * t, 1.0 - 0.25 * t, 1.0 - t) } else { let t = motion::part(Id::new(IN), if point { 0.36 } else { 0.42 }); let b = motion::bounce(t); (0.9 + 0.1 * b, 0.55 + 0.45 * b, (t / 0.4).min(1.0)) };
-            ui.set_opacity(alpha);
-            let origin = if point { rect.min } else if up { rect.center_bottom() } else { rect.center_top() };
-            squashed(ui, origin, sx, sy, Vec2::ZERO, |ui| {
+            ui.set_opacity(look.alpha);
+            squashed(ui, look.origin, look.scale.x, look.scale.y, Vec2::ZERO, |ui| {
                 let c = pal();
                 shadow(ui.painter(), rect, 13.0, 18.0, 34.0, rgba(0x09060c99));
                 blend(ui.painter(), rect, 13.0, 140.0, c.menu_a, c.menu_b);
                 border(ui.painter(), rect, 13.0, 1.0, rgba(0xfd94b788));
-                let turn = motion::settle(motion::part(Id::new(TURN), 0.3));
                 let inner = rect.shrink(1.0);
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner));
                 child.set_clip_rect(inner.intersect(screen));
-                child.multiply_opacity(turn.clamp(0.0, 1.0));
-                egui::ScrollArea::vertical().id_salt(("menu scroll", extra, point)).auto_shrink([false, false]).max_height(inner.height()).show(&mut child, |ui| {
-                    let (all, _) = ui.allocate_exact_size(vec2(inner.width(), height - 2.0), Sense::hover());
-                    let (left, wide) = (all.left() + 4.0 + 46.0 * (1.0 - turn), all.width() - 8.0);
+                egui::ScrollArea::vertical().id_salt(("menu scroll", id)).auto_shrink([false, false]).max_height(inner.height()).show(&mut child, |ui| {
+                    let (all, _) = ui.allocate_exact_size(vec2(inner.width(), look.height - 2.0), Sense::hover());
+                    let (left, wide) = (all.left() + 4.0, all.width() - 8.0);
                     let mut y = all.top() + 5.0;
                     let mut n = 0;
-                    if extra {
-                        let r = at(left, y, wide, 36.0);
-                        if item(self, ui, r, &Opt::new("Back", "left"), 0, at_ == Some(0), false, &mut hovered) { picked = Some(None) }
-                        y += 41.0;
-                        ui.painter().hline(left + 8.0..=left + wide - 8.0, y, (1.0, c.edge));
-                        y += 6.0;
-                        n = 1;
-                    }
-                    if shown.is_empty() { text_mid(ui.painter(), at(left, y, wide, 43.0), none, outfit(14.0, 430), c.dim) }
+                    if options.is_empty() { text_mid(ui.painter(), at(left, y, wide, 43.0), look.none, outfit(14.0, 430), c.dim) }
                     let view = ui.clip_rect();
-                    for o in shown.iter() {
+                    for o in options {
                         let r = at(left, y, wide, o.height());
                         y += o.height();
                         match o.what {
                             What::Line => { ui.painter().hline(left + 8.0..=left + wide - 8.0, r.center().y, (1.0, c.edge)); }
                             What::Title => { text_in(ui.painter(), at(left + 10.0, r.top() + 4.0, wide - 20.0, 22.0), &o.label, outfit(11.5, 670), c.rose); }
                             What::Item => {
-                                let is = !find && o.run.is_none() && o.sub.is_empty() && chosen.as_ref() == Some(&o.value) && !extra;
-                                if scroll && (at_ == Some(n) || at_.is_none() && is) { ui.scroll_to_rect(r, if at_.is_none() { Some(egui::Align::Center) } else { None }) }
-                                if r.intersects(view) && item(self, ui, r, o, n, at_ == Some(n), is, &mut hovered) { picked = Some(Some(o.clone())) }
+                                let is = o.run.is_none() && o.sub.is_empty() && look.chosen.as_ref() == Some(&o.value);
+                                if look.scroll && (look.at == Some(n) || look.at.is_none() && is) { ui.scroll_to_rect(r, if look.at.is_none() { Some(egui::Align::Center) } else { None }) }
+                                if look.lit == Some(n) { seen.row = Some(r) }
+                                if r.intersects(view) {
+                                    let resp = item(self, ui, r, o, id.with(("menu item", n)), look.at == Some(n) || look.lit == Some(n), is);
+                                    if resp.hovered() { seen.on = Some(n) }
+                                    if resp.clicked() { seen.picked = Some((n, o.clone())) }
+                                }
                                 n += 1;
                             }
                         }
@@ -282,15 +368,7 @@ impl App {
                 });
             });
         });
-        if let Some(i) = hovered && ctx.input(|i| i.pointer.is_moving()) && let Some(m) = &mut self.menu && m.at.is_some() { m.at = Some(i) }
-        match picked { Some(None) => self.menu_back(), Some(Some(o)) => self.pick_item(o), None => {} }
-
-        // A press or a turn of the wheel somewhere else
-        if let Some(m) = self.menu.as_ref().filter(|m| !m.leaving) {
-            let (pressed, wheel, q) = ctx.input(|i| (i.pointer.any_pressed(), i.smooth_scroll_delta() != Vec2::ZERO, i.pointer.interact_pos()));
-            let outside = q.is_some_and(|q| !m.rect.contains(q) && !(m.anchor.contains(q) && !m.point));
-            if pressed && outside && motion::part(Id::new(IN), 0.05) >= 1.0 { self.leave_menu() } else if wheel && outside { self.close_menu(false) }
-        }
+        seen
     }
 
     /// Cut, copy and paste for the text box that was clicked with the right button.
@@ -302,12 +380,15 @@ impl App {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn item(app: &mut App, ui: &mut Ui, r: Rect, o: &Opt, n: usize, at_: bool, chosen: bool, hovered: &mut Option<usize>) -> bool {
-    let id = Id::new(("menu item", n));
+/// How a list is drawn. `at` = where the keyboard is, `lit` = whose side menu is open.
+struct Look { rect: Rect, height: f32, at: Option<usize>, lit: Option<usize>, chosen: Option<String>, scroll: bool, none: &'static str, leaving: bool, origin: Pos2, scale: Vec2, alpha: f32 }
+/// What the mouse is on, what was clicked, and where the entry with the side menu is
+#[derive(Default)]
+struct Seen { on: Option<usize>, picked: Option<(usize, Opt)>, row: Option<Rect> }
+
+fn item(app: &mut App, ui: &mut Ui, r: Rect, o: &Opt, id: Id, at_: bool, chosen: bool) -> egui::Response {
     let resp = ui.interact(r, id, Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
     hot(&resp);
-    if resp.hovered() { *hovered = Some(n) }
     let c = pal();
     let scale = press_scale(&resp, 1.0, 0.96);
     moved(ui, r.center(), scale, Vec2::ZERO, |ui| {
@@ -332,6 +413,5 @@ fn item(app: &mut App, ui: &mut Ui, r: Rect, o: &Opt, n: usize, at_: bool, chose
             text_in(&p, at(x, r.top() + 24.0, inner.width(), 16.0), &o.note, outfit(12.0, 430), c.dim);
         }
     });
-    _ = Pos2::ZERO;
-    resp.clicked()
+    resp
 }

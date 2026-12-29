@@ -121,7 +121,8 @@ impl App {
                         Layer::Sheet(Sheet::Proxies) => self.draw_proxies(ui, section),
                     }
                 });
-                if back.clicked() && layer != Layer::Popup && self.top() == Some(layer) { self.close_top() }
+                // The second click of a double click on the button that opened it is not meant for it.
+                if back.clicked() && !back.double_clicked() && self.top() == Some(layer) { self.close_top() }
             });
         }
         if let Some(top) = self.top() { ctx.memory_mut(|m| m.set_modal_layer(egui::LayerId::new(Order::Middle, Id::new(("layer", top))))) }

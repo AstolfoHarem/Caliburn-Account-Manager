@@ -1,6 +1,7 @@
 //! The whole interface, drawn by this program itself.
 pub mod accounts;
 pub mod app;
+pub mod closed;
 pub mod control;
 #[cfg(any(debug_assertions, feature = "checks"))]
 pub mod demo;

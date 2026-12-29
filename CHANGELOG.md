@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.1.7
+
+- Menus with an arrow, like Copy, Browser and Tags, open to the side when the mouse is on them
+- Remote desktop with the laptop closed or its screen off: Windows draws the window itself then, so it keeps updating
+- A click next to a popup closes it
+
 ## 5.1.6
 
 - Roblox window size in Settings > Performance: Auto fits the windows to the number of open accounts, Custom takes your own width and height

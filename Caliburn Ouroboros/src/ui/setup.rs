@@ -48,6 +48,7 @@ pub fn run(start: Start) -> eframe::Result {
         let handle = match cc.window_handle()?.as_raw() { RawWindowHandle::Win32(h) => HWND(h.hwnd.get() as _), _ => return Err("no window".into()) };
         super::lang::choose("");
         paint::install(&cc.egui_ctx);
+        super::closed::watch(&cc.egui_ctx);
         shell::set_owner(handle.0 as isize);
         sound::volume(if start.sounds { 50.0 } else { 0.0 });
         let (tx, rx) = mpsc::channel();
@@ -383,6 +384,7 @@ impl eframe::App for Setup {
         faded(ui, alpha, |ui| moved(ui, r.center(), scale, Vec2::ZERO, |ui| self.draw(ui, r)));
         if self.leaving && motion::now() >= self.close_at { ctx.send_viewport_cmd(egui::ViewportCommand::Close) }
 
+        super::closed::paint(&ctx, self.window.handle);
         let now = motion::now();
         while let Some(i) = self.shots.iter().position(|s| s.0 <= now) { let (_, path) = self.shots.remove(i); super::gallery::shoot(&ctx, path, false) }
         #[cfg(any(debug_assertions, feature = "checks"))]

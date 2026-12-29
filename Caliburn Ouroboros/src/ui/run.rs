@@ -59,6 +59,7 @@ pub fn run(start: Start) -> eframe::Result {
         let mut window = Window::new(handle);
         window.away = start.away;
         if let Some(gl) = &cc.gl { use eframe::glow::HasContext; crate::core::log::info(&format!("Draws with {}, screens: {}", unsafe { gl.get_parameter_string(eframe::glow::RENDERER) }, window.about())) }
+        super::closed::watch(&cc.egui_ctx);
         let mut app = App::new(cc.egui_ctx.clone(), window, start.backend, tx, rx);
         app.shots = start.shots;
         app.steps = start.steps;

@@ -24,6 +24,8 @@ pub fn pace(window: HWND, calm: bool) -> f64 {
     thread_local!(static LAST: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) });
     let start = Instant::now();
     if let Some(last) = LAST.get() && last.elapsed() < Duration::from_millis(20) && std::env::var("CALIBURN_PACE").is_err() {
+        // A screen that is off has no rhythm.
+        if super::closed::off() { std::thread::sleep(Duration::from_millis(16).saturating_sub(last.elapsed())); LAST.set(Some(Instant::now())); return start.elapsed().as_secs_f64() }
         static BEGIN: Once = Once::new();
         BEGIN.call_once(|| { std::thread::Builder::new().name("screen".into()).spawn(follow).ok(); });
         let screen = unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) };
