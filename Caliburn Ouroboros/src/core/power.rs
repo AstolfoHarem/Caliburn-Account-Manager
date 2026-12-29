@@ -30,7 +30,7 @@ pub fn limit_of(account: &Account) -> f64 { account.field(LIMIT).trim().parse::<
 /// Called every second.
 pub fn tick(players: &[Arc<Player>]) {
     // A window that only gets a key press for a moment stays as it is.
-    if afk::pressing() { return }
+    if afk::pressing() || super::stage::peeking() { return }
     let front = players::in_front();
     let mut state = lock(&STATE);
     // Some may still be slowed down by a copy of the app that was ended before it could undo that. Nobody knows which, so all are set once.

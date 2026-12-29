@@ -142,7 +142,7 @@ impl App {
         let (tab, way) = (self.set.tab, self.set.way);
         App::swapped(ui, Id::new("settings swap"), way, pane, |ui| {
             Col::scroll(ui, pane, Id::new(("settings", tab)), vec2(22.0, 14.0), 12.0, |col| match TABS[tab].0 {
-                "General" => self.general_tab(col), "Launch" => self.start_tab(col), "AFK" => self.away_tab(col), "Performance" => self.power_tab(col), "Browser" => self.browser_tab(col), "Look" => self.look_tab(col),
+                "General" => self.general_tab(col), "Launch" => self.start_tab(col), "AFK" => self.away_tab(col), "Performance" => self.power_tab(col, true), "Browser" => self.browser_tab(col), "Look" => self.look_tab(col),
                 "Language" => self.language_tab(col), "Sounds" => self.sounds_tab(col), "Security" => self.security_tab(col), "Developer" => self.developer_tab(col), _ => self.about_tab(col),
             });
         })

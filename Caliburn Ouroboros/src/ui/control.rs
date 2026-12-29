@@ -130,7 +130,7 @@ impl App {
         if tab == INSTANCES { self.follow_windows() }
         if tab == HISTORY && !self.control.history { self.control.history = true; self.load_history() }
         App::swapped(ui, Id::new("control swap"), way, pane, |ui| {
-            Col::scroll(ui, pane, Id::new(("control", tab)), vec2(22.0, 14.0), 12.0, |col| match tab { INSTANCES => self.instances_tab(col), HISTORY => self.history_tab(col, pane), 2 => self.afk_tab(col), 3 => self.rejoin_tab(col), 4 => self.relaunch_tab(col), 5 => self.power_tab(col), 6 => self.discord_tab(col), SYNC => self.sync_tab(col), _ => self.watcher_tab(col) });
+            Col::scroll(ui, pane, Id::new(("control", tab)), vec2(22.0, 14.0), 12.0, |col| match tab { INSTANCES => self.instances_tab(col), HISTORY => self.history_tab(col, pane), 2 => self.afk_tab(col), 3 => self.rejoin_tab(col), 4 => self.relaunch_tab(col), 5 => self.power_tab(col, false), 6 => self.discord_tab(col), SYNC => self.sync_tab(col), _ => self.watcher_tab(col) });
         })
     }
 
@@ -237,19 +237,8 @@ impl App {
         note(col, &text)
     }
 
-    /// Everything for accounts nobody plays with right now, in one place.
-    pub fn away_tab(&mut self, col: &mut Col) {
-        self.afk_tab(col);
-        self.rejoin_tab(col);
-        panel(self, col, "w9", |app, col| {
-            app.toggle_row(col, "Performance", "MuteBackground", "Mute in background", "");
-            app.toggle_row(col, "Performance", "SavePower", "Efficiency mode in background", "");
-            app.toggle_row(col, "AccountControl", "MinimizePicked", "Auto Minimize", "With efficiency mode");
-            app.toggle_row(col, "AccountControl", "AutoMinimize", "Keep minimized", "");
-            app.toggle_row(col, "AccountControl", "AutoGrid", "Auto Arrange", "");
-            app.opacity_row(col)
-        })
-    }
+    /// The page in the settings. Whatever is under Performance there is not repeated here.
+    pub fn away_tab(&mut self, col: &mut Col) { self.afk_tab(col); self.rejoin_tab(col) }
     fn opacity_row(&mut self, col: &mut Col) { self.slider_row(col, "AccountControl", "Opacity", "Window opacity", 20.0, 100.0, 5.0, |v| format!("{v}%"), false) }
 
     fn rejoin_tab(&mut self, col: &mut Col) {
@@ -270,12 +259,14 @@ impl App {
         note(col, &text)
     }
 
-    pub fn power_tab(&mut self, col: &mut Col) {
+    /// `windows`: with what Account control has under Instances
+    pub fn power_tab(&mut self, col: &mut Col, windows: bool) {
         panel(self, col, "p1", |app, col| {
             app.toggle_row(col, "AccountControl", "MinimizePicked", "Auto Minimize", "With efficiency mode");
             app.toggle_row(col, "AccountControl", "AutoMinimize", "Keep minimized", "");
             app.toggle_row(col, "Performance", "MuteBackground", "Mute in background", "");
-            app.toggle_row(col, "Performance", "SavePower", "Efficiency mode in background", "")
+            app.toggle_row(col, "Performance", "SavePower", "Efficiency mode in background", "");
+            if windows { app.toggle_row(col, "AccountControl", "AutoGrid", "Auto Arrange", ""); app.opacity_row(col) }
         });
         panel(self, col, "p2", |app, col| {
             let c = pal();

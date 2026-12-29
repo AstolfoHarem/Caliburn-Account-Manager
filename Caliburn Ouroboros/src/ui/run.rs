@@ -1,7 +1,7 @@
 //! Opens the window and keeps it running.
 use super::{app::{App, Backend, Msg}, drop, paint, window::Window};
 use std::sync::mpsc;
-use windows::Win32::{Foundation::{HWND, LPARAM, LRESULT, WPARAM}, UI::{Shell::{DefSubclassProc, SetWindowSubclass}, WindowsAndMessaging::{SC_MAXIMIZE, WM_SYSCOMMAND}}};
+use windows::Win32::{Foundation::{HWND, LPARAM, LRESULT, WPARAM}, UI::{Shell::{DefSubclassProc, SetWindowSubclass}, WindowsAndMessaging::{PBT_APMRESUMEAUTOMATIC, SC_MAXIMIZE, WM_DISPLAYCHANGE, WM_POWERBROADCAST, WM_SYSCOMMAND}}};
 
 /// How the window is opened.
 pub struct Start {
@@ -31,6 +31,8 @@ unsafe extern "system" fn hook(window: HWND, message: u32, w: WPARAM, l: LPARAM,
     // The system menu can maximize it too, and must not cover the taskbar.
     if message == WM_SYSCOMMAND && w.0 as u32 & 0xfff0 == SC_MAXIMIZE { hook.news.send("maximize", serde_json::Value::Null); return LRESULT(0) }
     if message == hook.show && message != 0 { hook.news.send("reveal", serde_json::Value::Null); return LRESULT(0) }
+    // A closed laptop, another resolution, or awake again
+    if message == WM_DISPLAYCHANGE || message == WM_POWERBROADCAST && w.0 as u32 == PBT_APMRESUMEAUTOMATIC { hook.news.send("screens", serde_json::Value::Null) }
     unsafe { DefSubclassProc(window, message, w, l) }
 }
 
@@ -56,6 +58,7 @@ pub fn run(start: Start) -> eframe::Result {
         (start.news)(news);
         let mut window = Window::new(handle);
         window.away = start.away;
+        if let Some(gl) = &cc.gl { use eframe::glow::HasContext; crate::core::log::info(&format!("Draws with {}, screens: {}", unsafe { gl.get_parameter_string(eframe::glow::RENDERER) }, window.about())) }
         let mut app = App::new(cc.egui_ctx.clone(), window, start.backend, tx, rx);
         app.shots = start.shots;
         app.steps = start.steps;

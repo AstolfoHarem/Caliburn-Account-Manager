@@ -1054,6 +1054,22 @@ mod checks {
         for _ in 0..3 { tick(); pause(100) }
         check("it can be opened again", small() == [false, false]);
 
+        // A small box, although Roblox wants to be larger
+        let size = |player: &Player| unsafe { let mut area = windows::Win32::Foundation::RECT::default(); windows::Win32::UI::WindowsAndMessaging::GetWindowRect(player.window().unwrap(), &mut area).unwrap(); (area.right - area.left, area.bottom - area.top) };
+        let watch = || { stage::tick(&players::all()); pause(100) };
+        check_with("as a small box", until_for(4.0, || { watch(); size(&both[0]) == (480, 300) }), format!("{:?}", size(&both[0])));
+        check_with("the other one is as large as before", size(&both[1]) == (816, 638), format!("{:?}", size(&both[1])));
+        unsafe { windows::Win32::UI::WindowsAndMessaging::MoveWindow(both[0].window().unwrap(), 40, 40, 1000, 700, true).unwrap(); }
+        for _ in 0..12 { tick(); watch() }
+        check_with("made larger by hand it stays that way", size(&both[0]) == (1000, 700), format!("{:?}", size(&both[0])));
+        both[0].minimize();
+        until(|| both[0].is_minimized());
+        for _ in 0..3 { watch() }
+        both[0].show();
+        until(|| !both[0].is_minimized());
+        for _ in 0..12 { watch() }
+        check_with("also after it was minimized by hand", size(&both[0]) == (1000, 700), format!("{:?}", size(&both[0])));
+
         both[0].minimize();
         until(|| both[0].is_minimized());
         set("AccountControl", "MinimizePicked", "false");
@@ -1189,10 +1205,30 @@ mod checks {
         call("discord.report", &json!({})).unwrap();
         let report = posts().last().unwrap().clone();
         check_with("sends a picture of each window", report.contains("name=\"files[0]\"") && report.contains("attachment://window0.jpg") && report.contains("Two: ") && report.len() > 1500, report.chars().take(700).collect::<String>());
+        // A minimized window is opened for its picture, and nothing else of the app touches it meanwhile.
+        use windows::Win32::UI::WindowsAndMessaging::*;
+        let window = player.window().unwrap();
+        let place = || unsafe { let mut place = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() }; GetWindowPlacement(window, &mut place).unwrap(); (place.rcNormalPosition, place.flags & WPF_RESTORETOMAXIMIZED) };
+        set("AccountControl", "AutoMinimize", "true");
+        set("AccountControl", "AutoGrid", "true");
+        unsafe { let _ = ShowWindow(window, SW_MAXIMIZE); }
+        stage::tick(&players::all());
+        stage::shrink(&player);
+        unsafe { let _ = ShowWindow(window, SW_SHOWMAXIMIZED); }
         player.minimize();
         until(|| player.is_minimized());
-        call("discord.report", &json!({})).unwrap();
-        check("says when a window is minimized", posts().last().unwrap().contains("minimized, no picture"));
+        let before = place();
+        let sent = posts().len();
+        let sending = std::thread::spawn(|| call("discord.report", &json!({})));
+        let (mut opened, start) = (0, Instant::now());
+        while !sending.is_finished() { let all = players::all(); account_control::tick(&all); power::tick(&all); stage::tick(&all); opened += !player.is_minimized() as usize; pause(40) }
+        let time = start.elapsed().as_secs_f64();
+        sending.join().unwrap().unwrap();
+        let report = posts().last().unwrap().clone();
+        check_with("a minimized window gets its picture too", posts().len() == sent + 1 && opened > 5 && report.contains("name=\"files[0]\"") && !report.contains("no picture"), format!("{opened} {}", report.chars().take(500).collect::<String>()));
+        check_with("it is only open for a moment", time < 3.5, time);
+        check_with("and is minimized again as it was", player.is_minimized() && place() == before && !stage::peeking(), format!("{before:?} {:?}", place()));
+        for name in ["AutoMinimize", "AutoGrid"] { set("AccountControl", name, "false") }
 
         call("discord.set", &json!({ "link": hook.replace("123456789012345678", "404456789012345678") })).unwrap();
         refused("says when the link is gone", "does not know", discord::test());
@@ -1321,10 +1357,15 @@ mod checks {
         until_for(7.5, || { stage::tick(&players::all()); pause(200); false });
         let sixth = players::all().into_iter().find(|player| player.tracker == "78").unwrap();
         check("the grid leaves minimized windows alone", all[..4].iter().all(|player| player.is_minimized()));
-        let half = (screen.right - screen.left) / 2;
-        check_with("and arranges the others", (area(&all[4]).2 - half).abs() <= 24 && (area(&sixth).2 - half).abs() <= 24, format!("{:?} {:?}", area(&all[4]), area(&sixth)));
+        // Small boxes next to each other, from the corner on. Windows draws an invisible edge around each.
+        let near = |value: i32, wanted: i32| (value - wanted).abs() <= 24;
+        let in_boxes = |places: &[(i32, i32, i32, i32)]| {
+            let ((wide, high), columns, _) = stage::boxes(places.len(), (screen.right - screen.left, screen.bottom - screen.top), (480, 300));
+            places.iter().enumerate().all(|(index, place)| near(place.0, screen.left + wide * (index % columns) as i32) && near(place.1, screen.top + high * (index / columns) as i32) && near(place.2, wide) && near(place.3, high))
+        };
+        check_with("and makes small boxes of the others", in_boxes(&[area(&all[4]), area(&sixth)]), format!("{:?} {:?}", area(&all[4]), area(&sixth)));
         for player in &all[..4] { let window = player.window().unwrap(); unsafe { let _ = ShowWindow(window, SW_SHOWNOACTIVATE); } }
-        check("a window that is back gets its place again", until_for(7.5, || { stage::tick(&players::all()); pause(200); (area(&all[4]).2 - (screen.right - screen.left) / 3).abs() <= 24 }));
+        check("a window that is back gets its place again", until_for(7.5, || { stage::tick(&players::all()); pause(200); in_boxes(&players::all().iter().map(|player| area(player)).collect::<Vec<_>>()) }));
         set("AccountControl", "AutoGrid", "false");
         sixth.close();
 
@@ -1342,9 +1383,7 @@ mod checks {
         check_with("arranges the others", stage::grid(&all, HWND::default()).is_ok_and(|count| count == 4), all.len());
         pause(300);
         let places: Vec<_> = [0, 2, 3, 4].iter().map(|index| area(&all[*index])).collect();
-        let (wide, high) = ((screen.right - screen.left) / 2, (screen.bottom - screen.top) / 2);
-        let near = |value: i32, wanted: i32| (value - wanted).abs() <= 24; // the invisible edge
-        check_with("two columns and two rows without gaps", places.iter().enumerate().all(|(index, place)| near(place.0, screen.left + wide * (index as i32 % 2)) && near(place.1, screen.top + high * (index as i32 / 2)) && near(place.2, wide) && near(place.3, high)), format!("{places:?} on {screen:?} {:?}", all.iter().map(|player| every_window(player.id)).collect::<Vec<_>>()));
+        check_with("as small boxes without gaps", in_boxes(&places), format!("{places:?} on {screen:?}"));
         check("the one in the background stays there", stage::is_away(&all[1]));
         stage::end(&all);
         check("closing the app brings everything back", !stage::is_away(&all[1]));

@@ -386,7 +386,7 @@ const POSITION: [&str; 4] = ["Window_Position_X", "Window_Position_Y", "Window_W
 pub fn remember_position(player: &Player) {
     let (Some(account), Some(window)) = (player.account(), player.window()) else { return };
     let mut area = RECT::default();
-    unsafe { if IsIconic(window).as_bool() || GetWindowRect(window, &mut area).is_err() || super::stage::is_away(player) { return } }
+    unsafe { if IsIconic(window).as_bool() || GetWindowRect(window, &mut area).is_err() || super::stage::is_away(player) || super::stage::peeking() { return } }
 
     let values = [area.left, area.top, area.right - area.left, area.bottom - area.top].map(|value| value.to_string());
     let changed = account.edit(|data| {

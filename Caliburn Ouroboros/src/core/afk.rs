@@ -55,7 +55,7 @@ fn on(name: &str) -> bool { settings::on("AntiAfk", name) }
 pub fn enabled() -> bool { on("Enabled") }
 /// No key presses: the kick is accepted and the account joins again.
 pub fn only_rejoins() -> bool { settings::get("AntiAfk", "Way") == "rejoin" }
-pub fn pressing() -> bool { PRESSING.load(Ordering::Acquire) }
+pub fn pressing() -> bool { PRESSING.load(Ordering::SeqCst) }
 pub fn takes(account: Option<&Account>) -> bool { account.is_none_or(|account| account.field(LEFT_OUT).is_empty()) }
 fn minutes() -> f64 { settings::number("AntiAfk", "Minutes", 3.0, 18.0) }
 
@@ -91,7 +91,7 @@ pub fn was_kicked(id: u32) {
 pub fn tick(players: &[Arc<Player>]) {
     let mut open = lock(&STATE);
     if !enabled() || only_rejoins() { *open = None; ASKED.store(false, Ordering::Relaxed); return }
-    if pressing() { return }
+    if pressing() || stage::peeking() { return }
 
     let state = open.get_or_insert_default();
     state.last.retain(|id, _| players.iter().any(|player| player.id == *id));
@@ -117,7 +117,9 @@ pub fn tick(players: &[Arc<Player>]) {
     waiting.sort_by_key(|player| player.id != front);
     drop(open);
 
-    PRESSING.store(true, Ordering::Release);
+    PRESSING.store(true, Ordering::SeqCst);
+    // A picture is taken since a moment ago. That one goes first.
+    if stage::peeking() { ASKED.store(asked, Ordering::Relaxed); PRESSING.store(false, Ordering::SeqCst); return }
     std::thread::spawn(move || {
         let start = Instant::now();
         let done = ui::guarded(|| Ok(round(&waiting))).unwrap_or_else(|error| { log::error("Anti-AFK", &error); vec![] });

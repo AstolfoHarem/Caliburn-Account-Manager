@@ -24,7 +24,8 @@ The files are not signed, so Windows can show "Windows protected your PC". Click
 ## New in 5.1
 
 - Ctrl+K searches everything: accounts, actions, pages, single settings and saved games
-- Settings > AFK: Anti-AFK, Auto Rejoin, mute, efficiency mode, auto minimize, auto arrange and window opacity in one place
+- Settings > AFK: Anti-AFK and Auto Rejoin
+- Settings > Performance: mute, efficiency mode, auto minimize, auto arrange and window opacity
 - Auto Rejoin is picked per account. It is off until you pick accounts
 - Manage groups: create, rename and delete groups
 - Colored tags for accounts
@@ -41,11 +42,15 @@ The files are not signed, so Windows can show "Windows protected your PC". Click
 - 5.1.2: Auto Rejoin can try without a limit
 - 5.1.2: Relaunch and Server sync each have their own list of accounts
 - 5.1.2: Auto Relaunch leaves accounts closed that you closed in the app
+- 5.1.3: Grid, Auto Arrange and Auto Minimize make the windows small
+- 5.1.3: Discord screenshots work for minimized windows too
+- 5.1.3: Auto Minimize, Auto Arrange and Window opacity are together in Settings > Performance
+- 5.1.3: The window stays in view when the screens change
 
 ## New in 5
 
 - Written in Rust. No .NET and no web view for the interface
-- Instances: every open Roblox window with its game, time, CPU and memory. Show, minimize, close, or arrange all of them in a grid
+- Instances: every open Roblox window with its game, time, CPU and memory. Show, minimize, close, or arrange all of them as small boxes in a grid
 - Anti-AFK, only while nobody uses the keyboard or mouse
 - Rejoin after a disconnect or kick
 - Mute windows, efficiency mode and a CPU limit for each account
@@ -55,7 +60,7 @@ The files are not signed, so Windows can show "Windows protected your PC". Click
 - Undo after removing accounts
 - The frame rate limit works again
 
-Anti-AFK, rejoining, performance and Discord are off until you turn them on in Account control or Settings > AFK.
+Anti-AFK, rejoining, performance and Discord are off until you turn them on in Account control or in the settings.
 
 ## Also in it
 

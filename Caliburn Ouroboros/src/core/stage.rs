@@ -1,17 +1,19 @@
 //! Where Roblox windows are: in a grid, or out of sight in the background.
 use super::players::{self, Player};
-use super::tools::lock;
+use super::tools::{lock, pause};
 use super::{Out, afk, log, problem, settings, shell};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromRect, MonitorFromWindow};
+use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::BOOL;
 
-/// How large a window in the background is. Small ones are less work for the graphics card.
+/// How large a small window is: in the background, in the grid and after Auto Minimize. Small ones are less work for the graphics card.
 const SMALL: (i32, i32) = (480, 300);
 
 /// Where the windows in the background were before.
@@ -26,6 +28,90 @@ pub fn is_away(player: &Player) -> bool {
     let Some(window) = player.window().filter(|window| off_screen(*window)) else { return false };
     let place = area(window);
     lock(&BEFORE).as_ref().is_some_and(|before| before.contains_key(&player.id)) || (place.right - place.left, place.bottom - place.top) == SMALL
+}
+
+/// The small size on the screen of this window.
+fn small(window: HWND) -> (i32, i32) { let dpi = unsafe { GetDpiForWindow(window) }.max(96) as i32; (SMALL.0 * dpi / 96, SMALL.1 * dpi / 96) }
+
+/// Windows that become a small box, and since when. Nothing: it is minimized by now. Windows makes one as large as Roblox wants it when it opens, so it is made small again.
+static BOXES: Mutex<Option<HashMap<u32, Option<Instant>>>> = Mutex::new(None);
+
+/// Makes a window a small box where it is. A minimized one is small when it opens. This does not wait for the window.
+pub fn shrink(player: &Player) {
+    let Some(window) = player.window().filter(|_| !is_away(player)) else { return };
+    let minimized = unsafe { IsIconic(window) }.as_bool();
+    if !minimized { make_small(window) }
+    lock(&BOXES).get_or_insert_default().insert(player.id, (!minimized).then(Instant::now));
+}
+fn make_small(window: HWND) {
+    unsafe {
+        let mut spot = area(window);
+        if IsZoomed(window).as_bool() {
+            let mut place = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+            if GetWindowPlacement(window, &mut place).is_ok() { spot = place.rcNormalPosition }
+            let _ = ShowWindowAsync(window, SW_SHOWNOACTIVATE);
+        }
+        let (wide, high) = small(window);
+        let _ = SetWindowPos(window, None, spot.left, spot.top, wide, high, SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSENDCHANGING | SWP_ASYNCWINDOWPOS);
+    }
+}
+
+/// Makes the windows small that were opened again. After that anyone can make them larger.
+fn keep_small(players: &[Arc<Player>]) {
+    lock(&BOXES).get_or_insert_default().retain(|id, since| {
+        let Some(player) = players.iter().find(|player| player.id == *id) else { return false };
+        let Some(window) = player.window() else { return true };
+        if unsafe { IsIconic(window) }.as_bool() { *since = None; return true }
+        // It takes a moment to minimize it. After that it was opened again already.
+        if since.is_some_and(|time| time.elapsed() < Duration::from_secs(2)) { return true }
+        if !is_away(player) { make_small(window) }
+        false
+    })
+}
+
+/// A minimized window is open for a picture right now. Nothing else moves windows meanwhile.
+static PEEKING: AtomicBool = AtomicBool::new(false);
+pub fn peeking() -> bool { PEEKING.load(Ordering::SeqCst) }
+
+/// Opens a minimized window for a moment, behind the one in use and without the focus, and minimizes it again just as it was.
+pub fn peek<T>(player: &Player, look: impl Fn() -> Option<T>) -> Option<T> {
+    struct End;
+    impl Drop for End { fn drop(&mut self) { PEEKING.store(false, Ordering::SeqCst) } }
+
+    let window = player.window()?;
+    let wait = |seconds: u64, done: &dyn Fn() -> bool| { let until = Instant::now() + Duration::from_secs(seconds); while !done() && Instant::now() < until { pause(20) } done() };
+    let minimized = || unsafe { IsIconic(window) }.as_bool();
+    PEEKING.store(true, Ordering::SeqCst);
+    let _end = End;
+    // Anti-AFK opens windows too.
+    if !wait(30, &|| !afk::pressing()) { return None }
+    if !minimized() { return look() }
+
+    unsafe {
+        let mut place = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+        GetWindowPlacement(window, &mut place).ok()?;
+        let used = GetForegroundWindow();
+        let _ = ShowWindowAsync(window, SW_SHOWNOACTIVATE);
+        let mut seen = None;
+
+        if wait(2, &|| !minimized()) {
+            let above = if used.is_invalid() || GetWindowLongW(used, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 { HWND_TOP } else { used };
+            let _ = SetWindowPos(window, Some(above), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS);
+            // Roblox does not draw while it is minimized, so it needs a moment.
+            pause(700);
+            let until = Instant::now() + Duration::from_millis(2500);
+            loop { seen = look(); if seen.is_some() || Instant::now() > until { break } pause(200) }
+        }
+
+        // Whoever clicked it meanwhile wants to keep it open.
+        if GetForegroundWindow() != window {
+            place.showCmd = SW_SHOWMINNOACTIVE.0 as u32;
+            place.flags |= WPF_ASYNCWINDOWPLACEMENT;
+            let _ = SetWindowPlacement(window, &place);
+            wait(2, &minimized);
+        }
+        seen
+    }
 }
 
 /// Puts a window next to the screens, where it keeps running but nobody sees it. Unlike a minimized one it can still get a key press without showing up.
@@ -122,8 +208,9 @@ static SEEN: Mutex<Option<Seen>> = Mutex::new(None);
 
 /// Called every second.
 pub fn tick(players: &[Arc<Player>]) {
-    if afk::pressing() { return }
+    if afk::pressing() || peeking() { return }
     fade(players, opacity());
+    keep_small(players);
     let mut seen = lock(&SEEN);
     let first = seen.is_none();
     let seen = seen.get_or_insert_default();
@@ -156,29 +243,30 @@ pub fn tick(players: &[Arc<Player>]) {
     }
 }
 
-/// How many columns and rows fit this many windows.
-pub fn shape(count: usize) -> (usize, usize) {
-    let columns = (count as f64).sqrt().ceil().max(1.0) as usize;
-    (columns, count.div_ceil(columns).max(1))
+/// How large the boxes of a grid are, and how many columns and rows of them there are. With many windows they get even smaller, so everyone has room.
+pub fn boxes(count: usize, room: (i32, i32), small: (i32, i32)) -> ((i32, i32), usize, usize) {
+    let mut size = (small.0.min(room.0).max(1), small.1.min(room.1).max(1));
+    loop {
+        let (columns, rows) = ((room.0 / size.0).max(1) as usize, (room.1 / size.1).max(1) as usize);
+        if columns * rows >= count || size.0 < 120 { return (size, columns, rows) }
+        size = (size.0 * 19 / 20, size.1 * 19 / 20);
+    }
 }
 
-/// Puts the windows next to each other on the screen where this window is. The ones in the background stay there.
+/// Puts the windows next to each other as small boxes, on the screen where this window is. The ones in the background stay there.
 pub fn grid(players: &[Arc<Player>], beside: HWND) -> Out<usize> {
-    let windows: Vec<HWND> = players.iter().filter(|player| !is_away(player)).filter_map(|player| player.window()).collect();
+    let windows: Vec<(u32, HWND)> = players.iter().filter(|player| !is_away(player)).filter_map(|player| Some((player.id, player.window()?))).collect();
     if windows.is_empty() { return problem("There is no Roblox window to arrange") }
 
     let mut screen = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
     unsafe { if !GetMonitorInfoW(MonitorFromWindow(beside, MONITOR_DEFAULTTONEAREST), &mut screen).as_bool() { return problem("This screen could not be read") } }
     let room = screen.rcWork;
-    let (columns, rows) = shape(windows.len());
+    let ((wide, high), columns, rows) = boxes(windows.len(), (room.right - room.left, room.bottom - room.top), small(beside));
 
-    for (index, window) in windows.iter().enumerate() {
-        let (column, row) = (index % columns, index / columns);
-        // The last row shares the whole width.
-        let here = if row + 1 == rows { windows.len() - row * columns } else { columns };
-        let part = |from: i32, to: i32, index: usize, of: usize| from + ((to - from) as i64 * index as i64 / of as i64) as i32;
-        let wanted = RECT { left: part(room.left, room.right, column, here), right: part(room.left, room.right, column + 1, here), top: part(room.top, room.bottom, row, rows), bottom: part(room.top, room.bottom, row + 1, rows) };
-        place(*window, wanted);
+    for (index, (id, window)) in windows.iter().enumerate() {
+        if let Some(boxes) = lock(&BOXES).as_mut() { boxes.remove(id); }
+        let (left, top) = (room.left + wide * (index % columns) as i32, room.top + high * (index / columns % rows) as i32);
+        place(*window, RECT { left, top, right: left + wide, bottom: top + high });
     }
     Ok(windows.len())
 }
@@ -207,5 +295,11 @@ pub fn end(players: &[Arc<Player>]) { fade(players, 100.0); for player in player
 #[cfg(test)]
 #[test]
 fn grids_have_room_for_everyone() {
-    for (count, expected) in [(1, (1, 1)), (2, (2, 1)), (3, (2, 2)), (4, (2, 2)), (5, (3, 2)), (9, (3, 3)), (10, (4, 3))] { assert_eq!(shape(count), expected, "{count}"); }
+    for count in 1..=150 {
+        let ((wide, high), columns, rows) = boxes(count, (1920, 1040), SMALL);
+        assert!(columns * rows >= count && wide * columns as i32 <= 1920 && high * rows as i32 <= 1040, "{count}: {wide}x{high}, {columns} and {rows}");
+        assert_eq!((wide, high) == SMALL, count <= 12, "{count}: {wide}x{high}");
+    }
+    let ((wide, high), columns, rows) = boxes(2, (400, 200), SMALL);
+    assert!(columns * rows >= 2 && wide * columns as i32 <= 400 && high * rows as i32 <= 200, "a tiny screen: {wide}x{high}");
 }

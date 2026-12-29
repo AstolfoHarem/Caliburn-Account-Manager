@@ -125,7 +125,7 @@ pub fn again(account: &Login, destination: &Destination) -> Out {
 }
 
 fn start(account: &Login, destination: &Destination, close_last: bool, may_ask: bool) -> Out {
-    let mut destination = destination.clone();
+    let (mut destination, begun) = (destination.clone(), Instant::now());
 
     {
         let _one = lock(&PREPARING);
@@ -166,7 +166,7 @@ fn start(account: &Login, destination: &Destination, close_last: bool, may_ask: 
     lock(&STARTS).get_or_insert_default().insert(account.user_id, Instant::now());
     super::account_control::wanted(account.user_id);
     let following = if destination.follow > 0 { format!(", following {}", destination.follow) } else { String::new() };
-    log::info(&format!("Started {} for place {}{following} {}", account.username(), destination.place, destination.job));
+    log::info(&format!("Started {} for place {}{following} {} after {:.1} s", account.username(), destination.place, destination.job, begun.elapsed().as_secs_f64()));
     accounts::save();
 
     let account = account.clone();

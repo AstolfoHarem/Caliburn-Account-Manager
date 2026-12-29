@@ -84,7 +84,7 @@ pub fn end() {
     STOP.stop();
     if !STARTED.load(Ordering::Acquire) { return }
     let until = Instant::now() + Duration::from_secs(3);
-    while afk::pressing() && Instant::now() < until { pause(20) }
+    while (afk::pressing() || super::stage::peeking()) && Instant::now() < until { pause(20) }
 
     let players = players::all();
     power::end(&players);

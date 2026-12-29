@@ -447,6 +447,8 @@ fn play() {
     extern "system" fn message(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
         unsafe {
             if message == WM_TIMER && w.0 == HIDE { let _ = ShowWindow(window, SW_HIDE); }
+            // Roblox does not want to be smaller either.
+            if message == WM_GETMINMAXINFO { (*(l.0 as *mut MINMAXINFO)).ptMinTrackSize = windows::Win32::Foundation::POINT { x: 816, y: 638 }; return LRESULT(0) }
             // Writes down which keys arrive, for the checks of Anti-AFK.
             if message == WM_KEYDOWN || message == WM_KEYUP {
                 use std::io::Write;

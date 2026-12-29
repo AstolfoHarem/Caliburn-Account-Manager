@@ -4,7 +4,7 @@ use super::account::Account;
 use super::http::{self, Request, Trouble};
 use super::players::Player;
 use super::tools::{Json, Later, lock, new_id, pause};
-use super::{Fail, Out, live, log, problem, settings, ui};
+use super::{Fail, Out, live, log, problem, settings, stage, ui};
 use serde_json::{Value, json};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -158,7 +158,7 @@ pub fn report(pictures: bool, asked: bool) -> Out {
         let (mut photos, mut text, mut embeds): (Vec<Vec<u8>>, Vec<String>, Vec<Value>) = (vec![], vec![], vec![]);
 
         for (player, line) in part {
-            let photo = if pictures { photo(player) } else { None };
+            let photo = if !pictures { None } else if player.is_minimized() { stage::peek(player, || photo(player)) } else { photo(player) };
             // A window with a picture has its line next to the picture.
             let Some(photo) = photo else { text.push(plain(line) + if !pictures { "" } else if player.is_minimized() { " (minimized, no picture)" } else { " (no picture)" }); continue };
             embeds.push(json!({ "description": plain(line), "color": Kind::Joined.color(), "image": { "url": format!("attachment://window{}.jpg", photos.len()) } }));
@@ -174,7 +174,7 @@ pub fn report(pictures: bool, asked: bool) -> Out {
     Ok(())
 }
 
-/// What a window shows, also when other windows lie over it. A minimized one shows nothing.
+/// What a window shows, also when other windows lie over it. A minimized one shows nothing, so it is opened for that.
 fn photo(player: &Player) -> Option<Vec<u8>> {
     const INSIDE_AND_EVERYTHING: PRINT_WINDOW_FLAGS = PRINT_WINDOW_FLAGS(1 | 2);
     if player.is_minimized() { return None }

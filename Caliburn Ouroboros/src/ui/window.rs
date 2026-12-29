@@ -37,6 +37,12 @@ impl Window {
         if there { self.wait.set(None) }
         there
     }
+    /// Where it is on which screens, for the log
+    pub fn about(&self) -> String {
+        let [x, y, w, h] = self.bounds();
+        let (number, area) = (unsafe { GetSystemMetrics(SM_CMONITORS) }, self.area());
+        format!("{number} with {} x {} for windows, {} %, window {w} x {h} at {x}, {y}{}", area.right - area.left, area.bottom - area.top, (self.dpi() * 100.0).round(), if crate::cover::away(self.handle) { ", not shown" } else { "" })
+    }
     pub fn minimized(&self) -> bool { unsafe { IsIconic(self.handle).as_bool() } }
     fn centered(&self, w: i32, h: i32) -> [i32; 4] {
         let area = self.area();
@@ -50,16 +56,23 @@ impl Window {
     }
     /// `scale` = screen pixels per point.
     pub fn set_mode(&mut self, mode: Mode, scale: f32, bounds: &str, pill: &str, top: bool) {
-        let saved = |text: &str| text.split(',').map(|x| x.trim().parse::<i32>()).collect::<Result<Vec<_>, _>>().unwrap_or_default();
-        let px = |w: f32, h: f32| ((w * scale).round() as i32, (h * scale).round() as i32);
         self.mode = mode;
         self.before = None;
-        let place = match mode {
+        self.place(self.usual(scale, bounds, pill), top || mode == Mode::Pill);
+    }
+    /// The screens changed, for example because the laptop was closed. Goes to where it was last left, or as close to it as the screens allow now.
+    pub fn fit(&self, scale: f32, bounds: &str, pill: &str, top: bool) {
+        let place = if self.before.is_some() { let a = self.area(); [a.left, a.top, a.right - a.left, a.bottom - a.top] } else { self.usual(scale, bounds, pill) };
+        if place != self.bounds() { self.place(place, top || self.mode == Mode::Pill) }
+    }
+    fn usual(&self, scale: f32, bounds: &str, pill: &str) -> [i32; 4] {
+        let saved = |text: &str| text.split(',').map(|x| x.trim().parse::<i32>()).collect::<Result<Vec<_>, _>>().unwrap_or_default();
+        let px = |w: f32, h: f32| ((w * scale).round() as i32, (h * scale).round() as i32);
+        match self.mode {
             Mode::Card => { let (w, h) = px(560.0, 340.0); self.centered(w, h) }
             Mode::Full => if let [x, y, w, h] = saved(bounds)[..] { on_screen([x, y, w, h]) } else { let (w, h) = px(1144.0, 804.0); self.centered(w, h) },
             Mode::Pill => { let (w, h) = px(247.0, 75.0); let area = self.area(); on_screen(if let [x, y] = saved(pill)[..] { [x, y, w, h] } else { [area.right - w, area.bottom - h, w, h] }) }
-        };
-        self.place(place, top || mode == Mode::Pill);
+        }
     }
     /// Fills the screen without covering the taskbar, or goes back.
     pub fn toggle_maximized(&mut self, top: bool) {
@@ -109,6 +122,46 @@ impl Window {
             let scale = x as f32 / 96.0 * scale_setting;
             let (area, w, h) = (area_of(monitor), (560.0 * scale) as i32, (340.0 * scale) as i32);
             ([area.left + (area.right - area.left - w) / 2, area.top + (area.bottom - area.top - h) / 2, w, h], x as f32 / 96.0)
+        }
+    }
+}
+
+#[cfg(test)]
+mod check {
+    use super::*;
+    use windows::core::w;
+
+    /// A window the screens left behind comes back, and goes home when its place exists again.
+    #[test]
+    fn fits_the_screens() {
+        unsafe {
+            let handle = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, w!("STATIC"), w!("Test"), WS_POPUP, 50, 40, 400, 300, None, None, None, None).expect("a window");
+            let mut window = Window::new(handle);
+            window.mode = Mode::Full;
+            let area = window.area();
+            let inside = |[x, y, w, h]: [i32; 4]| x >= area.left && y >= area.top && x + w <= area.right && y + h <= area.bottom;
+
+            // Where the bigger screen was
+            for lost in [[9000, 7000, 400, 300], [-9000, -7000, 400, 300], [area.right - 60, area.bottom - 40, 400, 300], [area.left, area.top, 9000, 9000]] {
+                let [x, y, w, h] = lost;
+                SetWindowPos(handle, None, x, y, w, h, SWP_NOACTIVATE | SWP_NOZORDER).expect("moves");
+                window.fit(1.0, &format!("{x},{y},{w},{h}"), "", false);
+                assert!(inside(window.bounds()), "{lost:?}: {:?}", window.bounds());
+            }
+
+            window.fit(1.0, "50,40,400,300", "", false);
+            assert_eq!(window.bounds(), [50, 40, 400, 300], "goes back to where it was left");
+            window.fit(1.0, "", "", false);
+            assert!(inside(window.bounds()), "without a place it goes to the middle");
+            window.before = Some([50, 40, 400, 300]);
+            window.fit(1.0, "50,40,400,300", "", false);
+            assert_eq!(window.bounds(), [area.left, area.top, area.right - area.left, area.bottom - area.top], "a maximized one fills the new screen");
+            assert_eq!(window.before, Some([50, 40, 400, 300]), "and still knows its size");
+            window.before = None;
+            window.mode = Mode::Pill;
+            window.fit(0.5, "50,40,400,300", "9000,9000", false);
+            assert!(inside(window.bounds()) && window.bounds()[2] < 200, "the small one too: {:?}", window.bounds());
+            let _ = DestroyWindow(handle);
         }
     }
 }

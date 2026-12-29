@@ -144,7 +144,7 @@ pub struct App {
     pub menu: Option<OpenMenu>, pub layers: Vec<Layer>, pub dialog: Option<Dialog>, pub toasts: Vec<Toast>, pub toast_count: u64,
     pub loading: Option<Loading>, pub servers: ServerView, pub avatars: AvatarView, pub friends: super::friends::FriendView, pub items: super::items::ItemView, pub find: super::find::FindView, pub icons: Icons, pub control: ControlView, pub set: SettingsView, pub store: Store,
     pub look_from: Pal, pub look_to: Pal, pub look_key: String, pub inputs: HashMap<Id, String>,
-    remember_at: f64, had_focus: bool, saved_bounds: Option<[i32; 4]>, pub dropped: Arc<Mutex<Vec<super::drop::Dropped>>>, pub shots: Vec<(f64, String)>, pub steps: Vec<(f64, String)>, pub swap_way: f32, pub keep_count: u64,
+    remember_at: f64, had_focus: bool, saved_bounds: Option<[i32; 4]>, /** The screens changed, until when it adapts */ screens: f64, pub dropped: Arc<Mutex<Vec<super::drop::Dropped>>>, pub shots: Vec<(f64, String)>, pub steps: Vec<(f64, String)>, pub swap_way: f32, pub keep_count: u64,
 }
 
 /// Pictures whose address is only asked for when they come into sight, many at once.
@@ -198,7 +198,7 @@ impl App {
             drawn: (0.0, std::time::Instant::now()),
             shell: Rect::NOTHING, open: false, pill: false, leaving: false, exiting: false, menu: None, layers: vec![], dialog: None, toasts: vec![], toast_count: 0,
             loading: None, servers: Default::default(), avatars: Default::default(), friends: Default::default(), items: Default::default(), find: Default::default(), icons: Default::default(), control: Default::default(), set: Default::default(), store: Default::default(),
-            look_from: Pal::day(), look_to: Pal::day(), look_key: String::new(), inputs: HashMap::new(), remember_at: 0.0, had_focus: false, saved_bounds: None, dropped: Default::default(), shots: vec![], steps: vec![], swap_way: 1.0, keep_count: 0,
+            look_from: Pal::day(), look_to: Pal::day(), look_key: String::new(), inputs: HashMap::new(), remember_at: 0.0, had_focus: false, saved_bounds: None, screens: 0.0, dropped: Default::default(), shots: vec![], steps: vec![], swap_way: 1.0, keep_count: 0,
         }
     }
 
@@ -258,6 +258,7 @@ impl App {
             "update" => self.update_news(data),
             "browser" => self.browser_news(data),
             "maximize" => if self.window.mode == Mode::Full { let top = self.on("Interface", "AlwaysOnTop"); self.window.toggle_maximized(top) },
+            "screens" => { self.screens = motion::now() + 3.0; motion::stop(Id::new("screens")) }
             "reveal" => { self.window.show(); self.leave_pill() }
             "exit" => self.leave_app(),
             _ => {}
@@ -408,7 +409,21 @@ impl App {
         self.window.set_mode(mode, scale, &bounds, &pill, top);
         self.saved_bounds = Some(self.window.bounds());
     }
+    /// Screens that change report it before everything is in place, so it looks again for a moment. Drawing again also brings back what the graphics card forgot.
+    fn fit_screens(&mut self) {
+        let now = motion::now();
+        if self.screens == 0.0 || self.window.minimized() { return }
+        self.ctx.request_repaint();
+        if motion::over(Id::new("screens"), 0.5) {
+            motion::start(Id::new("screens"));
+            let (scale, bounds, pill, top) = (self.pixels(), self.setting("Interface", "Bounds").to_owned(), self.setting("Interface", "PillPosition").to_owned(), self.on("Interface", "AlwaysOnTop"));
+            self.window.fit(scale, &bounds, &pill, top);
+            self.saved_bounds = Some(self.window.bounds());
+        }
+        if now >= self.screens { self.screens = 0.0; crate::core::log::info(&format!("The screens changed: {}", self.window.about())) }
+    }
     fn remember_bounds(&mut self) {
+        if self.screens > 0.0 { return }
         if self.window.away.is_some() || self.window.minimized() || self.window.before.is_some() || !self.open && !self.pill { return }
         let now = self.window.bounds();
         if self.saved_bounds == Some(now) { return }
@@ -530,6 +545,7 @@ impl eframe::App for App {
         super::paint::more_fonts(&ctx);
         self.receive();
         self.apply_look();
+        self.fit_screens();
         // Windows asked to close it, for example from the taskbar.
         if ctx.input(|i| i.viewport().close_requested()) && !self.exiting { ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose); self.leave_app() }
 

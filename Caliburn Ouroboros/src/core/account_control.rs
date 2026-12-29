@@ -293,18 +293,19 @@ pub fn keep_minimized(players: &[Arc<Player>], front: u32) {
 
 /// Minimizes a Roblox once it is in its game.
 fn minimize_joined(players: &[Arc<Player>]) {
+    if super::stage::peeking() { return }
     let mut done = lock(&MINIMIZED);
     done.retain(|id| players.iter().any(|player| player.id == *id));
     for player in players.iter().filter(|player| !player.tray) {
         if done.contains(&player.id) { continue }
         if !joined(player) || player.window().is_none() { continue }
-        if player.account().is_some_and(|account| minimizes(&account)) { player.minimize(); }
+        if player.account().is_some_and(|account| minimizes(&account)) { super::stage::shrink(player); player.minimize(); }
         done.push(player.id)
     }
 }
 
 pub fn limit(players: &[Arc<Player>]) {
-    if on("AutoMinimize") { keep_minimized(players, super::players::in_front()) }
+    if on("AutoMinimize") && !super::stage::peeking() { keep_minimized(players, super::players::in_front()) }
 
     let limit = settings::number("AccountControl", "MaximumInstances", 0.0, 100.0) as usize;
 
