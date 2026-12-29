@@ -16,7 +16,7 @@ use windows::core::Interface;
 pub const LIMIT: &str = "CpuLimit";
 
 #[derive(Default)]
-struct Applied { saving: bool, limit: f64, job: Option<Handle> }
+struct Applied { opened: bool, saving: bool, limit: f64, job: Option<Handle> }
 
 #[derive(Default)]
 struct State { windows: HashMap<u32, Applied>, quiet: Vec<u32>, next_sound: Option<Instant> }
@@ -44,7 +44,9 @@ pub fn tick(players: &[Arc<Player>]) {
 
         player.name(account.as_deref().and_then(name_of).as_deref());
 
-        let saving = player.id != front && (on("SavePower") || account.as_deref().is_some_and(super::account_control::minimizes) && player.is_minimized());
+        // Without a window yet it is still loading, and would only take longer.
+        applied.opened = applied.opened || player.has_window();
+        let saving = applied.opened && player.id != front && (on("SavePower") || account.as_deref().is_some_and(super::account_control::minimizes) && player.is_minimized());
         if saving != applied.saving || left {
             applied.saving = saving;
             if let Err(error) = save_power(player.id, saving) { log::warn(&format!("Efficiency mode of Roblox {}: {error}", player.id)) }

@@ -472,6 +472,13 @@ fn play() {
         if std::env::var("PRETEND_WORK").is_ok() { std::thread::spawn(|| { let start = std::time::Instant::now(); while start.elapsed().as_secs() < 30 { std::hint::spin_loop() } }); }
         let _sound = std::env::var("PRETEND_SOUND").ok().and_then(|_| silence().ok());
 
+        // Loads for a while with only an empty helper window.
+        if let Some(late) = std::env::var("PRETEND_LATE").ok().and_then(|late| late.parse().ok()) {
+            let helper = CreateWindowExW(WINDOW_EX_STYLE(0), w!("Static"), w!(""), WS_POPUP | WS_VISIBLE, 0, 0, 0, 0, None, None, None, None);
+            std::thread::sleep(std::time::Duration::from_millis(late));
+            if let Ok(helper) = helper { let _ = DestroyWindow(helper); }
+        }
+
         if has("--launch-to-tray") { minutes = 100 * 1000 } else {
             let class = WNDCLASSW { lpfnWndProc: Some(message), lpszClassName: w!("PretendRoblox"), hbrBackground: CreateSolidBrush(COLORREF(0x5A3C28)), ..Default::default() };
             RegisterClassW(&class);

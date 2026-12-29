@@ -212,6 +212,9 @@ impl Player {
         search.found
     }
 
+    /// Whether there is a window with something in it. An empty helper window comes first while Roblox is still loading.
+    pub fn has_window(&self) -> bool { self.window().is_some_and(|window| main_window(window, self.id) == Some(true)) }
+
     /// What is written on the window right now.
     pub fn shown_title(&self) -> String {
         let Some(window) = self.window() else { return String::new() };

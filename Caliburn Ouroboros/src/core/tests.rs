@@ -923,7 +923,7 @@ mod checks {
     }
 
     pub fn names_and_limits() {
-        let accounts = fresh(&["One", "Two"]);
+        let accounts = fresh(&["One", "Two", "Late"]);
         accounts[0].edit(|data| data.alias = "Farm A".into());
         let (player, other) = (open_with(&accounts[0], "PRETEND_WORK"), open_with(&accounts[1], "PRETEND_SOUND"));
         let both = [player.clone(), other.clone()];
@@ -949,6 +949,22 @@ mod checks {
         set("Performance", "SavePower", "false");
         power::tick(&both);
         check("and back to normal", priority(&player) == NORMAL);
+
+        // One that is still loading keeps its full speed
+        set("Performance", "SavePower", "true");
+        unsafe { std::env::set_var("PRETEND_LATE", "2500") }
+        launcher::launch(&accounts[2], &to(1818), true).unwrap();
+        unsafe { std::env::remove_var("PRETEND_LATE") }
+        until(|| players::of(&accounts[2]).iter().any(|player| player.window().is_some()));
+        let late = players::of(&accounts[2]).pop().unwrap();
+        power::tick(&[late.clone()]);
+        check_with("no efficiency mode while it is loading", !late.has_window() && priority(&late) == NORMAL, format!("{:?}, window: {}", priority(&late), late.has_window()));
+        until(|| { power::tick(&players::all()); late.has_window() });
+        power::tick(&players::all());
+        check_with("but as soon as it has its window", priority(&late) == (0x4000, 1), format!("{:?}, in front: {}", priority(&late), players::in_front() == late.id));
+        late.close();
+        set("Performance", "SavePower", "false");
+        power::tick(&both);
 
         // The limit counts the whole PC, like the Task Manager.
         let cores = std::thread::available_parallelism().unwrap().get() as f64;

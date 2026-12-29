@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.1.8
+
+- Efficiency mode in background waits until Roblox has its window, so it no longer slows down loading
+
 ## 5.1.7
 
 - Menus with an arrow, like Copy, Browser and Tags, open to the side when the mouse is on them
