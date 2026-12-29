@@ -1,0 +1,41 @@
+/* Keep the illustration clear of window controls. */
+.pair>.dd{flex:1;min-width:0}
+.control .pair>.btn{flex:none;width:auto;padding:0 10px;height:37px;font-size:calc(13*var(--t))}
+.desc.accent{color:var(--rose)}
+#toast{pointer-events:none}
+.ic.pink{color:#26121d}
+@media(min-width:760px){
+ header{background:radial-gradient(ellipse at 99% 108%,#ff72aa73,transparent 32%),linear-gradient(105deg,var(--light) 51%,#ffd1e4)}
+ .night header{background:linear-gradient(105deg,var(--light) 51%,#351428)}
+ header:before{inset:-3px 0 -3px 0;background-size:auto 102%;background-position:calc(100% - 130px) 70%;mask-image:linear-gradient(90deg,transparent 36%,#000 55%,#000 calc(100% - 190px),transparent calc(100% - 130px))}
+ #summary:before{content:'';position:absolute;z-index:-1;inset:-107px -900px -25px -32px;background:radial-gradient(#ed679d62 1.2px,transparent 1.3px) 0 0/6px 6px;mask-image:linear-gradient(116deg,transparent 37%,#0006 47%,transparent 53%,transparent 89%,#000 98%)}
+ header{isolation:isolate}
+ .orn{position:absolute;top:34%;left:49%;color:var(--pink);transform:rotate(9deg);height:30px;width:30px;pointer-events:none}
+ .orn.second{top:65%;left:46%;width:15px;height:15px;opacity:.65}
+ .orn.third{left:auto;right:36px;top:61%;width:23px;height:23px;color:#fff}
+ #work{background:linear-gradient(#1d131e 0%,#140d17b8 38%,#0e08117a 80%,#110b12af),var(--art) 57% bottom/165% auto no-repeat}
+ .card{background:linear-gradient(119deg,#261b27ed,#1a121cca 80%)}
+ #rows{background:#140e161a}
+ #columns{--panelH:clamp(440px,calc(100dvh - 311px),562px)}
+ .card{height:var(--panelH)}
+ .account{min-height:calc((var(--panelH) - 161px) / 6 - 2px)}
+ #listbar{flex:none;height:58px}#tablehead{height:34px}#range{height:55px}
+ #slotlist{min-height:57px;flex:1;overflow-y:auto;display:flex;flex-direction:column}
+ #slotlist .slot{flex:none;width:100%;padding:4px 8px;height:41px}
+ #slotlist .thumb{height:30px;width:30px}
+ #slotlist .slot strong,#slotlist .slot small{line-height:1.16}
+ .control.games{min-height:236px;gap:7px}
+ .control.games .note{max-height:78px;padding:7px 10px}
+ .control.games #slotlist{margin-right:-6px;padding-right:6px}
+ .control.games>.pink{min-height:35px;height:35px}
+ .control.games .gameHead{min-height:23px;height:23px}
+ .control.games .gameHead .ic{height:25px}
+ .control.games .gameHead .ic svg{width:15px}
+ .player .handle{margin-top:2px}
+}
+@media(min-width:760px) and (max-width:970px){
+ header:before{background-size:auto 101%;background-position:calc(100% - 15px) center;mask-image:linear-gradient(90deg,transparent 32%,#000 56%,#000 calc(100% - 120px),transparent calc(100% - 19px))}
+ #window{flex-direction:column;right:10px;top:14px}header .orn{display:none}
+}
+@media(max-width:759px){.orn{display:none}}
+@media(min-height:841px) and (min-width:760px){.account{min-height:calc((var(--panelH) - 161px) / 7 - 2px)}}

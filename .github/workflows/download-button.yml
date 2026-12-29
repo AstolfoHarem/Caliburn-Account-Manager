@@ -1,0 +1,32 @@
+# Points the download buttons in the README at the files of the newest release
+name: Download button
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  button:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Update README
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          link() { gh release view --json assets --jq "[.assets[].url | select(endswith(\"$1\"))][0] // empty"; }
+          export SETUP=$(link -Setup.exe) ZIP=$(link .zip)
+          if [ -z "$SETUP" ] || [ -z "$ZIP" ]; then echo "The newest release has no installer or no zip"; exit 1; fi
+          perl -0777 -i -pe 's#(<!-- sDOWNLOAD -->).*?(<!-- eDOWNLOAD -->)#$1\n[![Installer](https://img.shields.io/badge/Download-installer-ff6fa5?style=for-the-badge)]($ENV{SETUP}) [![Zip](https://img.shields.io/badge/Download-zip-2b202c?style=for-the-badge)]($ENV{ZIP})\n$2#s' README.md
+          if git diff --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Update the download button"
+          git push

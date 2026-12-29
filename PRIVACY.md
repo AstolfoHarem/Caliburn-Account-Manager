@@ -1,0 +1,45 @@
+# Privacy
+
+## Files on your PC
+
+All of these are next to the exe. If that folder is read-only they are in `%LOCALAPPDATA%\Caliburn Account Manager`.
+
+| File | What is in it |
+| --- | --- |
+| `AccountData.json` | Accounts, cookies and saved passwords. Encrypted by Windows or by your password |
+| `AccountData.json.backup`, `.bak` | Copies of it, encrypted the same way |
+| `RAMSettings.ini`, `RAMTheme.ini` | Settings, including your NopeCHA key and Discord webhook if you use them |
+| `RecentGames.json`, `FavoriteGames.json` | Games and private server links |
+| `GameData` | Game storage and its pictures |
+| `Interface.json`, `LoginChecks.json` | Which account and groups were open, and when logins were last checked |
+| `CustomClientAppSettings.json` | Your own Roblox settings file, if you use one |
+| `BrowserConfig.json`, `proxies.txt`, `extension` | Browser settings you add yourself |
+| `Browsers`, `WebView` | Downloaded browsers and the cache of the built-in one |
+| `AccountDumps` | Account details, only when you use Dump Details |
+| `log.txt` | What the app did, with usernames and place IDs. Cookies and tickets are left out |
+
+Git ignores all of them. Never share them.
+
+If you turn encryption off with the `NoEncryption` file, anyone who can read the folder can use your accounts.
+
+## Addresses
+
+- **roblox.com** and its subdomains: everything about accounts, games and joining. Cookies are only ever sent here.
+- **clientsettingscdn.roblox.com**: the current Roblox version, without a cookie.
+- **api.github.com**, **github.com**: looking for a new version of this app. Can be turned off.
+- **ip-api.com**: the region of game servers. It gets the address of the server, and you can enter another service.
+- **storage.googleapis.com**: Chromium, only if you pick it.
+- **api.nuget.org**: CefSharp, only if you pick it.
+- **discord.com**: only with your own webhook link. It gets the messages and screenshots you turned on.
+- **api.nopecha.com**: only with your own NopeCHA key. It gets that key and the captcha.
+
+Links such as Discord open in your browser. Proxies from `proxies.txt` are only used when you turn them on.
+
+There is no telemetry, no remote control and no way for another program to ask this app for cookies.
+
+## Other things it reads or changes
+
+- Roblox logs in `%LOCALAPPDATA%\Roblox\logs` for Server Sync and the watcher. They stay on your PC.
+- `GlobalBasicSettings` of Roblox, if you change the frame rate limit, and `ClientAppSettings.json` in the Roblox folder, if you use your own file.
+- The Windows startup entry, if you turn on "Start with Windows".
+- With the installer: its shortcuts and the entry in the list of installed apps. Removing the app removes them. Accounts and settings stay in the folder unless you choose to delete them.

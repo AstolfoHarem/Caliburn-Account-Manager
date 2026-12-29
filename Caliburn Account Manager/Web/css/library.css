@@ -1,0 +1,92 @@
+.state.expired,.expiredInfo{color:#ff958f}
+.state.expired svg{width:15px;height:15px;stroke-width:2.3}
+.expiredInfo{display:flex;align-items:center;gap:10px;border:1px solid #ff857850;background:#a735321c;padding:8px 11px;border-radius:11px}
+.expiredInfo small{display:block}
+body:has(#library:not([hidden])){overflow:hidden}
+#library,#viewer{position:fixed;inset:0;display:grid;place-items:center;z-index:70;background:#0c0711ab;backdrop-filter:blur(5px)}
+.library{width:min(1230px,94vw);height:min(950px,94dvh);display:flex;flex-direction:column;overflow:hidden;border-radius:23px;box-shadow:0 25px 85px #08030bca;border:1px solid #ffb8d476;background:linear-gradient(170deg,#1c121d 20%,#130c16c9),var(--art) center bottom/cover}
+.library .band{height:clamp(95px,14dvh,142px);padding:0 25px 7px;gap:8px;background:linear-gradient(98deg,var(--light) 50%,#ff92bd)}
+.night .library .band{background:linear-gradient(98deg,var(--light) 50%,#501735)}
+.library .band:before{background-size:auto 106%;background-position:calc(100% - 78px) center;mask-image:linear-gradient(90deg,transparent 32%,#000 58%,#000 calc(100% - 140px),transparent calc(100% - 75px))}
+.library .band h2{display:flex;align-items:center;gap:10px;font-size:clamp(25px,4.2dvh,36px);letter-spacing:-1.4px;text-shadow:1px 2px #ff94b8}
+.night .library h2#libraryTitle{text-shadow:1px 2px #df4e91}
+.library .band h2 svg{color:#ff5493;width:24px;height:25px}
+.library .band .ic{background:#180f1bd9;color:white;top:15px;right:16px;border-radius:50%;width:34px;height:34px;border:1px solid #ffcadd66}
+.byline,.gameBar,.slotBar,.slotTitle,.photoTop,.slotFind,.lightbox,.photoTag,.attachEmpty{display:flex;align-items:center;gap:9px}
+.byline{width:max-content;max-width:48%;background:#21111feb;color:#fff;padding:5px 13px;border-radius:19px;font-size:calc(13*var(--t))}
+.byline b{font-weight:580}
+.byline .state{border-left:1px solid #ffffff35;padding-left:10px}
+.gameBar,.slotBar{margin-inline:22px;flex:none}
+.gameBar{padding:16px 0 13px;border-bottom:1px solid var(--edge)}
+.gameBar .dd{width:29%;min-width:200px;color:var(--rose);font-size:calc(16*var(--t))}
+.gameNote{min-width:0;flex:1;justify-content:flex-start;color:var(--dim);font-weight:450;padding:8px;margin-left:6px}
+.gameNote svg,.slotBar>svg,.slotFind svg,.attachEmpty,.emptyGame svg{color:var(--pink)}
+.slotBar{padding:12px 0}
+.slotBar .btn,.slotFind{height:36px}
+.slotFind{padding:0 10px;border-radius:10px;border:1px solid var(--edge);background:#0f0913b0;max-width:32%;width:245px}
+.slotFind input{width:100%;outline:none;font-weight:450}
+.slotFind:focus-within{border-color:var(--pink)}
+.slotFind kbd{white-space:nowrap;flex:none;font:500 calc(11*var(--t)) Outfit;padding:2px 6px}
+.slotFind input{flex:1}
+#cards{grid-auto-rows:max-content}
+#cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-content:start;gap:14px;min-height:0;overflow-y:auto;margin:0 8px 0 16px;padding:2px 8px 17px 2px;overscroll-behavior:contain}
+#cards article,.addTile{overflow:hidden;border-radius:16px;border:1px solid var(--edge);background:linear-gradient(115deg,#2e202e,#1e1522);box-shadow:0 6px 14px #0d071334}
+#cards article:hover,.addTile:hover{border-color:#ff97be9e}
+.cover{width:100%;height:clamp(126px,calc((min(950px,94dvh) - clamp(95px,14dvh,142px) - 361px)/2),235px);border-radius:0;overflow:hidden;position:relative;background:radial-gradient(ellipse at center,#463044,#170f1a);border-bottom:1px solid #ffcadd1f}
+.cover img{height:100%;max-width:100%;object-fit:contain}
+.cover[data-do=viewPhoto]{cursor:zoom-in}
+.photoTag,.number{position:absolute;top:10px;right:10px;border-radius:9px;font-size:calc(12*var(--t));line-height:22px;font-weight:580;background:#140b17d9;border:1px solid #ffceea36;color:white;padding:0 8px;gap:5px}
+.photoTag svg{width:14px;color:var(--rose)}
+.number{left:10px;right:auto;font:800 calc(13*var(--t))/22px Exo;color:var(--rose)}
+.slotTitle{margin:7px 10px 0 15px;gap:1px}
+.slotTitle .flex{font-size:calc(17*var(--t));justify-content:flex-start;font-weight:680}
+.slotTitle .ic{color:var(--rose)}
+.slotTitle .discard{color:#c5aebe}
+.slotTitle .discard:hover{color:#ff888e}
+.slotInfo{display:block;width:100%;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;font-weight:440;font-size:calc(14*var(--t));line-height:1.4;color:#decfdf;padding:1px 15px 14px}
+.slotInfo span{display:block;max-height:8.4em;overflow-y:auto;user-select:text}
+.addTile{flex-direction:column;gap:12px;font-size:calc(16*var(--t));min-height:154px;background:#ff91b608;color:var(--rose);border:1.5px dashed #ff95ba66}
+.addTile span{background:#ff91b620;padding:12px;border-radius:50%}
+.addTile svg,.emptyGame>svg{height:25px;width:25px}
+.addTile:hover{background:#ff95ba18}
+#cards .blank{grid-column:1/-1}
+.emptyGame{flex:1}
+#viewer{z-index:95;background:#09050be8}
+#viewer section{width:min(94vw,1150px);background:#19101c;border:1px solid var(--edge);border-radius:16px;overflow:hidden}
+.photoTop,#viewer p{padding:12px 18px}
+#viewer p{white-space:pre-wrap;overflow-wrap:anywhere;max-height:15dvh;overflow:auto;color:var(--dim)}
+.lightbox{height:69dvh;position:relative;justify-content:center;background:#0f0810}
+.lightbox img{width:100%;height:100%;object-fit:contain}
+.lightbox .ic{position:absolute;right:10px;background:#2c182af0;width:42px;height:42px;border-radius:50%;border:1px solid var(--edge);color:var(--rose)}
+.lightbox .previous{right:auto;left:10px;transform:rotate(180deg)}
+@media(max-width:900px){
+ #cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .gameBar{flex-wrap:wrap;gap:5px;padding:8px 0}
+ .gameBar .dd{flex:1;min-width:0}
+ .gameNote{flex-basis:100%;margin:0;padding:4px;font-size:calc(13*var(--t))}
+ .library .band:before{background-position:right center;mask-image:linear-gradient(90deg,transparent 34%,#000 62%)}
+ .slotFind kbd{display:none}
+}
+@media(max-width:620px){
+ .library{width:96vw;height:96dvh;border-radius:16px}
+ .library .band{padding:0 12px 6px;height:92px}
+ .library .band h2{font-size:calc(23*var(--t));max-width:74%;letter-spacing:-1px}
+ .library .band h2 svg,.slotBar .rule{display:none}
+ .library .band:before{background-position:right -22px center;mask-image:linear-gradient(90deg,transparent 39%,#000 71%)}
+ .library .band .ic{right:6px;top:6px;width:28px;height:28px}
+ .byline{font-size:calc(11*var(--t));max-width:60%;padding:4px 7px;gap:6px}
+ .byline .state{font-size:calc(11*var(--t));padding-left:6px}
+ .gameBar,.slotBar{margin:0 10px}
+ .gameBar .dd,.gameBar .btn{font-size:calc(13*var(--t));height:34px;padding-inline:7px}
+ .gameBar .dd>svg{display:none}
+ .slotBar{flex-wrap:wrap;padding:8px 0}
+ .slotBar .btn{margin-left:auto;height:33px}
+ .slotFind{order:5;width:100%;max-width:none;height:32px}
+ #cards{grid-template-columns:minmax(0,1fr);margin:0 1px 0 7px;gap:10px}
+ .cover{height:177px}
+}
+@media(max-height:550px){
+ .library{overflow-y:auto;display:block}
+ #cards{overflow:visible}
+ .lightbox{height:57dvh}
+}

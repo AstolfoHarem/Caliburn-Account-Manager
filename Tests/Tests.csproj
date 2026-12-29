@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Builds the app's own files together with made-up accounts and a pretend Roblox. Nothing here signs in anywhere. -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Tests</AssemblyName>
+    <RootNamespace>Caliburn.Tests</RootNamespace>
+    <StartupObject>Caliburn.Tests.Runner</StartupObject>
+    <Version>4.0.1</Version>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>12</LangVersion>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationManifest>..\Caliburn Account Manager\app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\Caliburn Account Manager\Resources\Caliburn.ico</ApplicationIcon>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <DebugType>none</DebugType>
+    <NoWarn>$(NoWarn);NU1701;CS1591</NoWarn>
+    <App>..\Caliburn Account Manager\</App>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(App)**\*.cs" Exclude="$(App)bin\**;$(App)obj\**" LinkBase="App" />
+    <None Include="$(App)Web\**\*" LinkBase="Web" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(App)Tools\handle.exe" Link="Tools\handle.exe" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Pkglibsodium-net)\output\libsodium-64.dll" Link="libsodium-64.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageReference Include="PuppeteerSharp" Version="10.0.0" />
+    <PackageReference Include="PuppeteerExtraSharp" Version="2.0.0" />
+    <PackageReference Include="Yove.Proxy" Version="1.1.1" />
+    <PackageReference Include="SharpZipLib" Version="1.4.2" />
+    <PackageReference Include="libsodium-net" Version="0.10.0" GeneratePathProperty="true" />
+    <PackageReference Include="Baseclass.Contrib.Nuget.Output" Version="2.1.0" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="System.Text.Json" Version="8.0.6" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="System.Management" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Security" />
+    <Reference Include="System.Web" />
+    <Reference Include="CefSharp"><HintPath>$(App)lib\CefSharp\CefSharp.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="CefSharp.Core"><HintPath>$(App)lib\CefSharp\CefSharp.Core.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="CefSharp.WinForms"><HintPath>$(App)lib\CefSharp\CefSharp.WinForms.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+</Project>

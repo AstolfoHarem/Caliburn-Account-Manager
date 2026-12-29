@@ -1,0 +1,217 @@
+//! RAMSettings.ini, with the same names the original account manager used.
+use super::ini::Ini;
+use super::tools::lock;
+use super::{Out, log, paths};
+use serde_json::{Map, Value};
+use std::sync::{Arc, Mutex};
+
+const EMPTY: &str = "\"\""; // the file drops empty values, which would bring the default back
+
+static INI: Mutex<Option<Ini>> = Mutex::new(None);
+static CHANGED: Mutex<Vec<Arc<dyn Fn(&str, &str) + Send + Sync>>> = Mutex::new(Vec::new());
+
+const DEFAULTS: &[(&str, &[(&str, &str)])] = &[
+    ("General", &[
+        ("CheckForUpdates", "true"),
+        ("AccountJoinDelay", "8"),
+        ("AsyncJoin", "false"),
+        ("EnableMultiRbx", "true"),
+        ("HideRbxAlert", "false"),
+        ("CloseTrayRoblox", "true"),
+        ("DisableAgingAlert", "false"),
+        ("DisableImages", "false"),
+        ("HideUsernames", "false"),
+        ("SavePasswords", "true"),
+        ("ServerRegionFormat", "<city>, <countryCode>"),
+        ("MaxRecentGames", "8"),
+        ("ShuffleJobId", "false"),
+        ("ShuffleChoosesLowestServer", "false"),
+        ("ShufflePageCount", "5"),
+        ("IPApiLink", "http://ip-api.com/json/<ip>"),
+        ("WindowScale", "1.0"),
+        ("ScaleFonts", "true"),
+        ("AutoCookieRefresh", "true"),
+        ("AutoCloseLastProcess", "true"),
+        ("ShowPresence", "true"),
+        ("PresenceUpdateRate", "5"),
+        ("CheckSessions", "true"),
+        ("ConfirmBatch", "true"),
+        ("UnlockFPS", "false"),
+        ("MaxFPSValue", "120"),
+        ("FpsBefore", ""), // what Roblox had before
+        ("CustomClientSettings", ""),
+        ("SavedPlaceId", "5315046213"),
+        ("SavedJobId", ""),
+        ("SavedFollowUser", ""),
+        ("IsTeleport", "false"),
+        ("UseOldJoin", "false"),
+        ("Browser", ""),
+        ("Stealth", "true"),
+        ("UseProxies", "false"),
+        ("ProxyTimeout", "3000"),
+        ("ProxyTestLimit", "10"),
+        ("NopechaKey", ""),
+        ("NopechaAutoSolve", "false"),
+        ("ShowGroups", "true"),
+        ("Sort", "manual"),
+        ("WindowNames", "true"),
+    ]),
+    ("Interface", &[
+        ("Theme", "sakura"),
+        ("Sounds", "50"),
+        ("Animations", "true"),
+        ("LoadingScreen", "true"),
+        ("AlwaysOnTop", "false"),
+        ("Bounds", ""),
+        ("PillPosition", ""),
+        ("MinimizeAfterLaunch", "false"),
+        ("ServerView", "list"),
+    ]),
+    ("Developer", &[("DevMode", "false")]),
+    ("AccountControl", &[
+        ("StartOnLaunch", "false"),
+        ("AutoMinimize", "false"),
+        ("AutoCloseExcess", "false"),
+        ("MaximumInstances", "0"),
+        ("AutoRelaunch", "false"),
+        ("RelaunchWait", "30"), // out of its game for this long before anything is asked or started
+        ("RelaunchDelay", "60"),
+        ("RelaunchPlaceId", ""),
+        ("RelaunchJobId", ""),
+        ("SyncSource", ""),
+        ("SyncTargets", ""),
+        ("PersistenceFollow", "false"),
+        ("AutoGrid", "false"),
+    ]),
+    ("AntiAfk", &[
+        ("Enabled", "false"),
+        ("Way", "press"), // or "rejoin": no keys, only join again after the kick
+        ("Key", "zoom"),
+        ("Minutes", "17"),
+        ("NotFullScreen", "false"),
+        ("Slow", "false"), // turned on when a window was kicked although a key was pressed
+    ]),
+    ("Rejoin", &[
+        ("Enabled", "false"),
+        ("SameServer", "true"),
+        ("Wait", "5"),
+        ("Tries", "5"),
+    ]),
+    ("Performance", &[
+        ("MuteBackground", "false"),
+        ("SavePower", "false"),
+        ("Muted", "false"), // Windows remembers a muted Roblox, so the app has to remember that it did it
+        ("Saving", "false"), // the same for the efficiency mode, in case the app is ended
+    ]),
+    ("Discord", &[
+        ("Webhook", ""),
+        ("Joined", "true"),
+        ("Lost", "true"),
+        ("Rejoined", "true"),
+        ("Failed", "true"),
+        ("Opened", "false"),
+        ("Closed", "false"),
+        ("Report", "false"),
+        ("Pictures", "false"),
+        ("Minutes", "30"),
+    ]),
+    ("Watcher", &[
+        ("Enabled", "false"),
+        ("ScanInterval", "6"),
+        ("ReadInterval", "250"),
+        ("ExitOnBeta", "false"),
+        ("ExitIfNoConnection", "false"),
+        ("NoConnectionTimeout", "60"),
+        ("VerifyDataModel", "true"),
+        ("IgnoreExistingProcesses", "true"),
+        ("CloseRbxMemory", "false"),
+        ("MemoryLowValue", "200"),
+        ("CloseRbxWindowTitle", "false"),
+        ("ExpectedWindowTitle", "Roblox"),
+        ("SaveWindowPositions", "false"),
+    ]),
+];
+
+fn default(section: &str, name: &str) -> Option<&'static str> {
+    DEFAULTS.iter().find(|entry| entry.0 == section)?.1.iter().find(|entry| entry.0 == name).map(|entry| entry.1)
+}
+
+/// Runs whenever a setting got another value.
+pub fn on_change(work: impl Fn(&str, &str) + Send + Sync + 'static) { lock(&CHANGED).push(Arc::new(work)) }
+
+pub fn load() -> Out {
+    let file = paths::settings();
+    let mut ini = if file.exists() { Ini::load(&file)? } else { Ini::default() };
+    let general = ini.section("General");
+
+    // Old switch for the browser choice.
+    if !general.exists("Browser") && general.get("UseCefSharpBrowser") == Some("true") { general.set("Browser", "cefsharp") }
+
+    // The original wrote "false" on its first start, whether anyone chose that or not.
+    if !general.exists("SettingsFrom") {
+        general.set("SettingsFrom", "4");
+        general.set("EnableMultiRbx", "true");
+    }
+
+    *lock(&INI) = Some(ini);
+    Ok(())
+}
+
+pub fn get(section: &str, name: &str) -> String { value(lock(&INI).as_ref(), section, name) }
+
+fn value(ini: Option<&Ini>, section: &str, name: &str) -> String {
+    match ini.and_then(|ini| ini.find(section, name)) {
+        Some(EMPTY) => String::new(),
+        Some(value) => value.into(),
+        None => default(section, name).unwrap_or_default().into(),
+    }
+}
+
+pub fn on(section: &str, name: &str) -> bool { get(section, name).eq_ignore_ascii_case("true") }
+
+pub fn number(section: &str, name: &str, minimum: f64, maximum: f64) -> f64 {
+    let read = |text: &str| text.trim().parse::<f64>().ok().filter(|value| value.is_finite());
+    let value = read(&get(section, name)).or_else(|| read(default(section, name)?)).unwrap_or(0.0);
+    value.max(minimum).min(maximum)
+}
+
+/// Saves a value. A file that can't be written is noted in the log.
+pub fn set(section: &str, name: &str, value: &str) {
+    if let Err(error) = change(section, name, value) { log::error("Settings could not be saved", &error) }
+}
+
+/// The same, and tells when it could not be written.
+pub fn change(section: &str, name: &str, value: &str) -> Out {
+    let value = value.replace(['\r', '\n'], " ");
+
+    {
+        let mut open = lock(&INI);
+        if self::value(open.as_ref(), section, name) == value { return Ok(()) }
+        let Some(ini) = open.as_mut() else { return Ok(()) };
+
+        ini.section(section).set(name, if value.trim().is_empty() { EMPTY } else { &value });
+        ini.save(&paths::settings())?;
+    }
+
+    let listeners = lock(&CHANGED).clone();
+    for listener in listeners { listener(section, name) }
+    Ok(())
+}
+
+/// Only names listed above can be changed from the window.
+pub fn known(section: &str, name: &str) -> bool { default(section, name).is_some() }
+
+pub fn has(section: &str, name: &str) -> bool { lock(&INI).as_ref().is_some_and(|ini| ini.find(section, name).is_some()) }
+
+pub fn clear(section: &str) -> Out {
+    let mut open = lock(&INI);
+    let Some(ini) = open.as_mut() else { return Ok(()) };
+    ini.section(section).clear();
+    ini.save(&paths::settings())
+}
+
+pub fn all() -> Value {
+    let ini = lock(&INI);
+    let section = |section: &str, names: &[(&str, &str)]| Value::Object(names.iter().map(|(name, _)| (name.to_string(), value(ini.as_ref(), section, name).into())).collect());
+    Value::Object(DEFAULTS.iter().map(|(name, names)| (name.to_string(), section(name, names))).collect::<Map<_, _>>())
+}

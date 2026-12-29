@@ -1,0 +1,68 @@
+//! Opens the window and keeps it running.
+use super::{app::{App, Backend, Msg}, drop, paint, window::Window};
+use std::sync::mpsc;
+use windows::Win32::{Foundation::{HWND, LPARAM, LRESULT, WPARAM}, UI::{Shell::{DefSubclassProc, SetWindowSubclass}, WindowsAndMessaging::{SC_MAXIMIZE, WM_SYSCOMMAND}}};
+
+/// How the window is opened.
+pub struct Start {
+    pub backend: Backend,
+    /// Hands out the way for news, before anything is asked.
+    pub news: Box<dyn FnOnce(News)>,
+    /// The saved window size, before the settings are read by the page
+    pub scale: f32,
+    /// The message a second copy sends to show this one
+    pub show: u32,
+    /// Tests stay outside the screen.
+    pub away: Option<(i32, i32)>,
+    /// Pictures of the window, for tests: seconds, file
+    pub shots: Vec<(f64, String)>,
+    /// What a test does by itself: seconds, step
+    pub steps: Vec<(f64, String)>,
+    pub ready: Box<dyn FnOnce(HWND)>,
+}
+/// Sends news to the window from any thread.
+#[derive(Clone)]
+pub struct News { tx: mpsc::Sender<Msg>, ctx: egui::Context }
+impl News { pub fn send(&self, name: &str, data: serde_json::Value) { self.tx.send(Msg::Event(name.into(), data)).ok(); self.ctx.request_repaint() } }
+
+struct Hook { show: u32, news: News }
+unsafe extern "system" fn hook(window: HWND, message: u32, w: WPARAM, l: LPARAM, _: usize, data: usize) -> LRESULT {
+    let hook = unsafe { &*(data as *const Hook) };
+    // The system menu can maximize it too, and must not cover the taskbar.
+    if message == WM_SYSCOMMAND && w.0 as u32 & 0xfff0 == SC_MAXIMIZE { hook.news.send("maximize", serde_json::Value::Null); return LRESULT(0) }
+    if message == hook.show && message != 0 { hook.news.send("reveal", serde_json::Value::Null); return LRESULT(0) }
+    unsafe { DefSubclassProc(window, message, w, l) }
+}
+
+pub fn run(start: Start) -> eframe::Result {
+    let ([x, y, w, h], dpi) = Window::start(start.scale);
+    let place = start.away.map_or([x as f32 / dpi, y as f32 / dpi], |(x, y)| [x as f32 / dpi, y as f32 / dpi]);
+    let icon = image::load_from_memory(include_bytes!("../../assets/Icon.png")).map(|i| i.into_rgba8()).ok().map(|i| egui::IconData { width: i.width(), height: i.height(), rgba: i.into_raw() }).unwrap_or_default();
+    let mut viewport = egui::ViewportBuilder::default().with_title("Caliburn Account Manager").with_transparent(true).with_decorations(false).with_has_shadow(false).with_drag_and_drop(false).with_icon(icon).with_inner_size([w as f32 / dpi, h as f32 / dpi]).with_position(place);
+    if start.away.is_some() { viewport = viewport.with_taskbar(false).with_active(false) }
+    // The driver's own wait for the screen keeps a processor core busy. `screen::pace` waits instead.
+    let vsync = std::env::var("CALIBURN_PACE").is_ok_and(|p| p == "driver");
+    let mut options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
+    options.glow_options.vsync = vsync;
+    eframe::run_native("Caliburn Account Manager", options, Box::new(move |cc| {
+        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        let handle = match cc.window_handle()?.as_raw() { RawWindowHandle::Win32(h) => HWND(h.hwnd.get() as _), _ => return Err("no window".into()) };
+        paint::install(&cc.egui_ctx);
+        let (tx, rx) = mpsc::channel();
+        let news = News { tx: tx.clone(), ctx: cc.egui_ctx.clone() };
+        let data = Box::leak(Box::new(Hook { show: start.show, news: news.clone() }));
+        unsafe { _ = SetWindowSubclass(handle, Some(hook), 1, data as *const Hook as usize) };
+        (start.news)(news);
+        let mut window = Window::new(handle);
+        window.away = start.away;
+        let mut app = App::new(cc.egui_ctx.clone(), window, start.backend, tx, rx);
+        app.shots = start.shots;
+        app.steps = start.steps;
+        drop::listen(handle, app.dropped.clone(), cc.egui_ctx.clone());
+        // A test window never takes the keyboard away from the person at the computer.
+        if start.away.is_some() { unsafe { use windows::Win32::UI::WindowsAndMessaging::*; SetWindowLongPtrW(handle, GWL_EXSTYLE, GetWindowLongPtrW(handle, GWL_EXSTYLE) | WS_EX_NOACTIVATE.0 as isize); } }
+        (start.ready)(handle);
+        app.start();
+        Ok(Box::new(app))
+    }))
+}

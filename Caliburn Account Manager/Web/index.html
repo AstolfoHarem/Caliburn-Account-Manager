@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';img-src 'self' data: https://photos.example https://*.rbxcdn.com;style-src 'self' 'unsafe-inline';script-src 'self';font-src 'self';connect-src 'none';form-action 'none';base-uri 'none'">
+<title>Caliburn Account Manager</title>
+<link rel="stylesheet" href="css/manager.css">
+<link rel="stylesheet" href="css/panels.css">
+<link rel="stylesheet" href="css/library.css">
+<link rel="stylesheet" href="css/advanced.css">
+<link rel="stylesheet" href="css/finish.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<section id="loading" role="status" aria-label="Loading" hidden>
+  <div id="loadIcon"></div><div id="loadText"></div><div id="loadNumber"></div>
+  <div id="track"><div id="fill"></div></div>
+  <div id="tip"><img src="assets/Spark.png" alt=""></div>
+</section>
+
+<section id="shell" aria-label="Caliburn Account Manager" hidden>
+  <header>
+    <div id="logo">Caliburn<span>ACCOUNT MANAGER</span><svg viewBox="0 0 28 30"><path d="M11 1Q12 11 22 13Q12 14 11 26Q10 14 0 13Q10 11 11 1M21 0Q21 5 26 5Q21 6 21 11Q20 5 16 5Q20 5 21 0"/></svg></div>
+    <div id="summary"></div>
+    <div id="window"></div>
+  </header>
+  <div id="work">
+    <div id="bar">
+      <div id="groups"></div>
+      <label id="find"><i data-icon="search"></i><input type="search" id="query" aria-label="Find accounts, descriptions, games or slots" autocomplete="off" spellcheck="false" placeholder="Search names, descriptions, games…"><kbd>Ctrl F</kbd></label>
+      <button class="btn" data-do="servers"><i data-icon="globe"></i>Servers</button>
+      <button class="btn" data-do="control"><i data-icon="settings"></i>Account control</button>
+      <button class="btn pink" data-do="addAccount"><i data-icon="plus"></i>Add account</button>
+    </div>
+    <div id="columns">
+      <section class="card" id="accounts"><div id="listbar"></div><div id="tablehead"></div><div id="rows"></div><div id="range"></div></section>
+      <section class="card" id="inspector"></section>
+    </div>
+    <footer><div id="local"></div><div id="foot"></div></footer>
+  </div>
+</section>
+
+<button id="pill" hidden></button>
+
+<div id="library" class="layer" hidden></div>
+<div id="sheet" class="layer" hidden></div>
+<div id="finder" class="layer" hidden></div>
+<div id="popup" class="layer" hidden></div>
+<div id="viewer" class="layer" hidden></div>
+<div id="menu" role="menu" hidden></div>
+<div id="toasts" role="status"></div>
+
+<i class="edge n"></i><i class="edge s"></i><i class="edge w"></i><i class="edge e"></i><i class="edge nw"></i><i class="edge ne"></i><i class="edge sw"></i><i class="edge se"></i>
+
+<script src="js/bridge.js"></script>
+<script src="js/core.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/menu.js"></script>
+<script src="js/layers.js"></script>
+<script src="js/accounts.js"></script>
+<script src="js/inspector.js"></script>
+<script src="js/dialogs.js"></script>
+<script src="js/storage.js"></script>
+<script src="js/finder.js"></script>
+<script src="js/servers.js"></script>
+<script src="js/private.js"></script>
+<script src="js/avatars.js"></script>
+<script src="js/control.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/loading.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

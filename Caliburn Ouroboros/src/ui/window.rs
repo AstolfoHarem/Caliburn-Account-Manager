@@ -1,0 +1,112 @@
+//! Size and place of the real window. All numbers are screen pixels.
+use windows::Win32::{
+    Foundation::{HWND, POINT, RECT},
+    Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint, MonitorFromRect, MonitorFromWindow},
+    UI::{HiDpi::GetDpiForWindow, Input::KeyboardAndMouse::{GetAsyncKeyState, GetKeyState}, WindowsAndMessaging::*},
+};
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Mode { Card, Full, Pill }
+
+pub struct Window { hidden: std::cell::Cell<(bool, Option<std::time::Instant>)>, wait: std::cell::Cell<Option<([i32; 2], std::time::Instant)>>, pub handle: HWND, pub mode: Mode, pub before: Option<[i32; 4]> /* place before it was maximized */, pub away: Option<(i32, i32)> /* tests stay outside the screen */ }
+
+fn area_of(monitor: HMONITOR) -> RECT {
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    unsafe { _ = GetMonitorInfoW(monitor, &mut info) };
+    info.rcWork
+}
+/// Brings a saved place back into view when screens have changed.
+fn on_screen([mut x, mut y, mut w, mut h]: [i32; 4]) -> [i32; 4] {
+    let area = area_of(unsafe { MonitorFromRect(&RECT { left: x, top: y, right: x + w, bottom: y + h }, MONITOR_DEFAULTTONEAREST) });
+    w = w.min(area.right - area.left);
+    h = h.min(area.bottom - area.top);
+    x = x.min(area.right - w).max(area.left);
+    y = y.min(area.bottom - h).max(area.top);
+    [x, y, w, h]
+}
+
+impl Window {
+    pub fn new(handle: HWND) -> Window { Window { hidden: Default::default(), wait: Default::default(), handle, mode: Mode::Card, before: None, away: None } }
+    fn area(&self) -> RECT { area_of(unsafe { MonitorFromWindow(self.handle, MONITOR_DEFAULTTONEAREST) }) }
+    pub fn dpi(&self) -> f32 { unsafe { GetDpiForWindow(self.handle) as f32 / 96.0 } }
+    pub fn bounds(&self) -> [i32; 4] { let mut r = RECT::default(); unsafe { _ = GetWindowRect(self.handle, &mut r) }; [r.left, r.top, r.right - r.left, r.bottom - r.top] }
+    /// False for the moment between asking for another size and getting it.
+    pub fn settled(&self, size: egui::Vec2) -> bool {
+        let Some(([w, h], since)) = self.wait.get() else { return true };
+        let there = (size.x - w as f32).abs() < 3.0 && (size.y - h as f32).abs() < 3.0 || since.elapsed().as_millis() > 400;
+        if there { self.wait.set(None) }
+        there
+    }
+    pub fn minimized(&self) -> bool { unsafe { IsIconic(self.handle).as_bool() } }
+    fn centered(&self, w: i32, h: i32) -> [i32; 4] {
+        let area = self.area();
+        let (w, h) = (w.min(area.right - area.left), h.min(area.bottom - area.top));
+        [area.left + (area.right - area.left - w) / 2, area.top + (area.bottom - area.top - h) / 2, w, h]
+    }
+    pub fn place(&self, [x, y, w, h]: [i32; 4], top: bool) {
+        let (x, y) = self.away.unwrap_or((x, y));
+        self.wait.set(Some(([w, h], std::time::Instant::now())));
+        unsafe { _ = SetWindowPos(self.handle, Some(if top { HWND_TOPMOST } else { HWND_NOTOPMOST }), x, y, w, h, SWP_NOACTIVATE | SWP_NOOWNERZORDER) }
+    }
+    /// `scale` = screen pixels per point.
+    pub fn set_mode(&mut self, mode: Mode, scale: f32, bounds: &str, pill: &str, top: bool) {
+        let saved = |text: &str| text.split(',').map(|x| x.trim().parse::<i32>()).collect::<Result<Vec<_>, _>>().unwrap_or_default();
+        let px = |w: f32, h: f32| ((w * scale).round() as i32, (h * scale).round() as i32);
+        self.mode = mode;
+        self.before = None;
+        let place = match mode {
+            Mode::Card => { let (w, h) = px(560.0, 340.0); self.centered(w, h) }
+            Mode::Full => if let [x, y, w, h] = saved(bounds)[..] { on_screen([x, y, w, h]) } else { let (w, h) = px(1144.0, 804.0); self.centered(w, h) },
+            Mode::Pill => { let (w, h) = px(247.0, 75.0); let area = self.area(); on_screen(if let [x, y] = saved(pill)[..] { [x, y, w, h] } else { [area.right - w, area.bottom - h, w, h] }) }
+        };
+        self.place(place, top || mode == Mode::Pill);
+    }
+    /// Fills the screen without covering the taskbar, or goes back.
+    pub fn toggle_maximized(&mut self, top: bool) {
+        match self.before.take() {
+            Some(before) => self.place(on_screen(before), top),
+            None => { self.before = Some(self.bounds()); let a = self.area(); self.place([a.left, a.top, a.right - a.left, a.bottom - a.top], top) }
+        }
+    }
+    /// Dragging a maximized window makes it small again under the mouse.
+    pub fn free_under_mouse(&mut self, top: bool) {
+        let Some([_, _, w, h]) = self.before.take() else { return };
+        let mut q = POINT::default();
+        unsafe { _ = GetCursorPos(&mut q) };
+        let [x, y, wide, _] = self.bounds();
+        let share = (q.x - x) as f32 / wide.max(1) as f32;
+        self.place([q.x - (w as f32 * share) as i32, y.min(q.y - 10), w, h], top)
+    }
+    /// Whether nobody can see it: covered by other windows, on another desktop, or the PC is locked. Looks once a second.
+    pub fn behind(&self) -> bool {
+        if self.in_front() { self.hidden.set((false, None)); return false }
+        let (hidden, last) = self.hidden.get();
+        if last.is_some_and(|last| last.elapsed().as_millis() < 900) { return hidden }
+        let hidden = crate::cover::away(self.handle) || crate::cover::covered(self.handle);
+        self.hidden.set((hidden, Some(std::time::Instant::now())));
+        hidden
+    }
+    pub fn in_front(&self) -> bool { unsafe { GetForegroundWindow() == self.handle } }
+    /// Ctrl and V are held in this window.
+    pub fn paste_key(&self) -> bool { unsafe { self.in_front() && GetKeyState(0x11) < 0 && GetKeyState(0x56) < 0 } }
+    pub fn grow(&self, change: f32, top: bool) { let [x, y, w, h] = self.bounds(); self.place(on_screen([x, y, (w as f32 * change) as i32, (h as f32 * change) as i32]), top) }
+    pub fn set_top(&self, top: bool) { unsafe { _ = SetWindowPos(self.handle, Some(if top { HWND_TOPMOST } else { HWND_NOTOPMOST }), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) } }
+    /// A quick flick may already be over. Without a pressed button the window would stick to the mouse.
+    pub fn button_down() -> bool { unsafe { let swapped = GetSystemMetrics(SM_SWAPBUTTON) != 0; GetAsyncKeyState(if swapped { 2 } else { 1 }) < 0 } }
+    // Windows brings another window to the front then, which a test must not do.
+    pub fn minimize(&self) { if self.away.is_none() { unsafe { _ = ShowWindow(self.handle, SW_MINIMIZE); } } }
+    pub fn show(&self) { if self.away.is_some() { return } unsafe { if self.minimized() { _ = ShowWindow(self.handle, SW_RESTORE); } _ = SetForegroundWindow(self.handle); } }
+    /// The screen the mouse is on, for the first place of the window.
+    pub fn start(scale_setting: f32) -> ([i32; 4], f32) {
+        let mut at = POINT::default();
+        unsafe {
+            _ = GetCursorPos(&mut at);
+            let monitor = MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST);
+            let (mut x, mut y) = (96, 96);
+            _ = windows::Win32::UI::HiDpi::GetDpiForMonitor(monitor, windows::Win32::UI::HiDpi::MDT_EFFECTIVE_DPI, &mut x, &mut y);
+            let scale = x as f32 / 96.0 * scale_setting;
+            let (area, w, h) = (area_of(monitor), (560.0 * scale) as i32, (340.0 * scale) as i32);
+            ([area.left + (area.right - area.left - w) / 2, area.top + (area.bottom - area.top - h) / 2, w, h], x as f32 / 96.0)
+        }
+    }
+}

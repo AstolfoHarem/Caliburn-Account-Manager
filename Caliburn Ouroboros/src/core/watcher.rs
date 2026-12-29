@@ -1,0 +1,267 @@
+//! Watches running Roblox windows and closes the ones that got stuck: back in the home menu, disconnected,
+//! using too little memory or showing the wrong title. Also remembers window positions.
+use super::account_control::{lines, open_log, player_logs, user_in};
+use super::players::{self, Player};
+use super::shell::{self, Program};
+use super::tools::lock;
+use super::{Fail, Out, log, paths, problem, settings};
+use std::collections::{HashMap, HashSet};
+use std::fs::File;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
+
+#[derive(Default)]
+struct State { existing: Option<HashSet<u32>>, readers: HashMap<u32, Reader>, next_scan: Option<Instant>, next_read: Option<Instant> }
+
+static STATE: Mutex<Option<State>> = Mutex::new(None);
+
+fn on(name: &str) -> bool { settings::on("Watcher", name) }
+fn number(name: &str, minimum: f64, maximum: f64) -> f64 { settings::number("Watcher", name, minimum, maximum) }
+pub fn running() -> bool { on("Enabled") }
+
+/// Called several times a second; does its work at the intervals from the settings.
+pub fn tick(players: &[Arc<Player>]) {
+    let mut state = lock(&STATE);
+    let state = state.get_or_insert_default();
+
+    if !running() {
+        if state.existing.take().is_some() { state.readers.clear() }
+        return;
+    }
+
+    state.existing.get_or_insert_with(|| players.iter().map(|player| player.id).collect());
+    let now = Instant::now();
+
+    if state.next_scan.is_none_or(|next| now >= next) {
+        state.next_scan = Some(now + Duration::from_secs_f64(number("ScanInterval", 1.0, 3600.0)));
+        scan(state, players);
+    }
+
+    if state.next_read.is_none_or(|next| now >= next) {
+        state.next_read = Some(now + Duration::from_secs_f64(number("ReadInterval", 50.0, 60_000.0) / 1000.0));
+        for reader in state.readers.values_mut() { reader.read() }
+    }
+}
+
+fn scan(state: &mut State, players: &[Arc<Player>]) {
+    let focused = players::focused();
+    state.readers.retain(|id, _| players.iter().any(|player| player.id == *id));
+
+    for player in players {
+        let settled = player.seconds() > 30.0;
+        if settled && on("SaveWindowPositions") { players::remember_position(player) }
+
+        if on("IgnoreExistingProcesses") && state.existing.as_ref().is_some_and(|existing| existing.contains(&player.id)) { continue }
+        if player.window() == Some(focused) { continue } // never touch the window in use
+
+        if settled {
+            let least = number("MemoryLowValue", 1.0, 100_000.0) as u64;
+            if on("CloseRbxMemory") && let Some(memory) = player.memory() && memory < least { player.kill(&format!("uses {memory} MB, less than {least}")); continue }
+
+            let (title, expected) = (player.title(), settings::get("Watcher", "ExpectedWindowTitle"));
+            if on("CloseRbxWindowTitle") && title != expected { player.kill(&format!("title is \"{title}\", not \"{expected}\"")); continue }
+        }
+
+        state.readers.entry(player.id).or_insert_with(|| Reader::new(player.clone()));
+    }
+}
+
+// Handle.exe, the way the original found logs. Only used when the log can't be found by its time.
+
+fn handle_tool() -> PathBuf { paths::app().join("Tools").join("handle.exe") }
+
+pub fn handle_accepted() -> bool {
+    const KEY: &str = r"SOFTWARE\Sysinternals\Handle";
+    shell::user_number(KEY, "EulaAccepted") == Some(1) || shell::user_text(KEY, "EulaAccepted").as_deref() == Some("1")
+}
+
+/// Opens Handle once so the user can read and accept its terms.
+pub fn show_handle_terms() -> Out {
+    if handle_accepted() || !handle_tool().exists() { return Ok(()) }
+    shell::start(&Program { file: handle_tool().to_string_lossy().into(), ..Default::default() })
+}
+
+// Logs
+
+/// The log of a window. Its name carries the time it was made, which is a few seconds after the window started.
+pub fn log_of(player: &Player) -> Option<PathBuf> { log_without(player, &[]) }
+
+/// The same, without the ones that turned out to be wrong.
+fn log_without(player: &Player, wrong: &[PathBuf]) -> Option<PathBuf> {
+    let seconds = |time: SystemTime| time.duration_since(SystemTime::UNIX_EPOCH).map_or(0.0, |time| time.as_secs_f64());
+    let started = seconds(player.started);
+
+    let mut found: Vec<_> = player_logs().into_iter().filter(|file| !paths::file_name(file).contains("CrashHandler")).filter_map(|file| {
+        let after = made_at(&file)? - started;
+        (!wrong.contains(&file) && (-2.0..40.0).contains(&after)).then_some((after, file))
+    }).collect();
+    found.sort_by(|one, other| one.0.total_cmp(&other.0));
+
+    // Two windows opened at the same moment: read who joined instead of guessing.
+    if found.len() > 1 && let Some(account) = player.account()
+        && let Some(own) = found.iter().find(|(_, file)| lines(file).find_map(|line| user_in(&line)) == Some(account.user_id))
+    {
+        return Some(own.1.clone());
+    }
+
+    if !found.is_empty() { return Some(found.swap_remove(0).1) }
+    if handle_accepted() { ask_handle(player).filter(|file| !wrong.contains(file)) } else { None }
+}
+
+/// Seconds since 1970.
+fn made_at(file: &Path) -> Option<f64> {
+    let name = paths::file_name(file);
+    let written = regex!(r"_(\d{8}T\d{6})Z_").captures(&name).and_then(|time| chrono::NaiveDateTime::parse_from_str(&time[1], "%Y%m%dT%H%M%S").ok());
+    if let Some(time) = written { return Some(time.and_utc().timestamp() as f64) }
+    Some(std::fs::metadata(file).ok()?.created().ok()?.duration_since(SystemTime::UNIX_EPOCH).ok()?.as_secs_f64())
+}
+
+fn ask_handle(player: &Player) -> Option<PathBuf> {
+    use std::os::windows::process::CommandExt;
+    const NO_WINDOW: u32 = 0x0800_0000;
+    if !handle_tool().exists() { return None }
+
+    let mut tool = std::process::Command::new(handle_tool()).args(["-nobanner", "-p", &player.id.to_string()]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).creation_flags(NO_WINDOW).spawn().ok()?;
+    let mut output = tool.stdout.take()?;
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || { let mut text = vec![]; let _ = output.read_to_end(&mut text); send.send(text) });
+
+    let Ok(text) = receive.recv_timeout(Duration::from_secs(6)) else { let _ = tool.kill(); return None };
+    let _ = tool.wait();
+    let name = regex!(r"\\logs\\([\d+.]+_\w+_Player_\w+_last\.log)").captures(&String::from_utf8_lossy(&text))?[1].to_string();
+    Some(paths::roblox_data().join("logs").join(name)).filter(|file| file.exists())
+}
+
+/// Opens the logs of the running windows, or the folder when nothing runs.
+pub fn open_logs() -> Out<usize> {
+    let mut logs: Vec<_> = players::all().iter().filter_map(|player| log_of(player)).collect();
+    logs.sort();
+    logs.dedup();
+
+    for log in &logs { shell::start(&Program { file: "notepad.exe".into(), arguments: format!("\"{}\"", log.display()), ..Default::default() })? }
+
+    if logs.is_empty() {
+        let folder = paths::roblox_data().join("logs");
+        if !folder.is_dir() { return problem("Roblox has no logs yet") }
+        shell::open(&folder.to_string_lossy())?;
+    }
+
+    Ok(logs.len())
+}
+
+/// Looking for the log takes a moment, so it happens on another thread.
+#[derive(Default)]
+struct Found { looking: bool, file: Option<(File, PathBuf)> }
+
+/// Reads what is new in the log of one window.
+pub struct Follower { player: Arc<Player>, found: Arc<Mutex<Found>>, file: Option<(File, PathBuf)>, rest: Vec<u8>, tries: u32, next_try: Instant, wrong: Vec<PathBuf> }
+
+const BLOCK: u64 = 256 * 1024;
+
+impl Follower {
+    pub fn new(player: Arc<Player>) -> Self { Follower { player, found: Default::default(), file: None, rest: vec![], tries: 0, next_try: Instant::now(), wrong: vec![] } }
+    pub fn found(&self) -> bool { self.file.is_some() }
+
+    /// The log belongs to another window. The next one is looked for right away.
+    pub fn is_wrong(&mut self) {
+        if let Some((_, path)) = self.file.take() { log::info(&format!("{} is not the log of Roblox {}", paths::file_name(&path), self.player.id)); self.wrong.push(path) }
+        self.rest.clear();
+        (self.tries, self.next_try) = (0, Instant::now());
+    }
+
+    /// The next lines, or nothing when there are none yet. A log can be many megabytes, so they come in blocks: ask until nothing is left.
+    pub fn read(&mut self) -> Option<String> {
+        if self.file.is_none() { self.file = lock(&self.found).file.take() }
+        let Some((file, _)) = &mut self.file else { self.find(); return None };
+
+        loop {
+            let count = file.by_ref().take(BLOCK).read_to_end(&mut self.rest).unwrap_or_else(|error| { log::warn(&format!("The log of Roblox {} could not be read: {error}", self.player.id)); 0 });
+            if count == 0 { return None }
+            // The rest never holds a whole line, so only the new part can end one.
+            let Some(end) = self.rest[self.rest.len() - count..].iter().rposition(|byte| *byte == b'\n').map(|end| self.rest.len() - count + end) else { continue };
+            let text = String::from_utf8_lossy(&self.rest[..end]).into_owned();
+            self.rest.drain(..=end);
+            return Some(text)
+        }
+    }
+
+    fn find(&mut self) {
+        if self.tries > 30 || Instant::now() < self.next_try || std::mem::replace(&mut lock(&self.found).looking, true) { return }
+        self.tries += 1;
+        self.next_try = Instant::now() + Duration::from_millis(1500);
+        let (player, found, wrong) = (self.player.clone(), self.found.clone(), self.wrong.clone());
+
+        std::thread::spawn(move || {
+            let look = || -> Out<Option<(File, PathBuf)>> {
+                let Some(file) = log_without(&player, &wrong) else { return Ok(None) };
+                let open = open_log(&file)?;
+                log::info(&format!("Watching Roblox {} with {}", player.id, paths::file_name(&file)));
+                Ok(Some((open, file)))
+            };
+
+            let file = super::ui::guarded(look).unwrap_or_else(|error: Fail| { log::warn(&format!("No log for Roblox {}: {error}", player.id)); None });
+            *lock(&found) = Found { looking: false, file };
+        });
+    }
+}
+
+/// Follows one log and decides when its window should be closed.
+struct Reader {
+    player: Arc<Player>,
+    log: Follower,
+    disconnected: Instant,
+    connected: bool,
+    paused: bool,
+    closing: bool,
+    model: Option<String>,
+    last: String,
+}
+
+impl Reader {
+    fn new(player: Arc<Player>) -> Self {
+        let now = Instant::now();
+        Reader { log: Follower::new(player.clone()), player, disconnected: now + Duration::from_secs(90), connected: false, paused: false, closing: false, model: None, last: String::new() }
+    }
+
+    fn read(&mut self) {
+        if self.closing { return }
+
+        let (timeout, without) = (number("NoConnectionTimeout", 0.0, 100_000.0), self.disconnected.elapsed().as_secs_f64());
+        if on("ExitIfNoConnection") && timeout > 0.0 && !self.connected && without > timeout { return self.close(&format!("no connection for {without:.0} seconds")) }
+
+        while let Some(new) = self.log.read() { for line in new.split('\n') { self.line(line); if self.closing { return } } }
+    }
+
+    fn line(&mut self, line: &str) {
+        let start = || {
+            let found = regex!(r"\[FLog::UGCGameController\] UGCGameController, initialized DataModel\((\w+)\)|\[FLog::SurfaceController\] SurfaceController\[_:1\]::start dataModel\((\w+)\)").captures(line)?;
+            Some(found.get(1).or(found.get(2))?.as_str().to_string())
+        };
+        let model = |pattern: &regex::Regex, line: &str| pattern.captures(line).map(|found| found[1].to_string());
+
+        if regex!(r"\[FLog::Output\] ! Joining game '[\w\-]{36}' place \d+ at").is_match(line) { self.connected = true }
+        else if regex!(r"\[FLog::Network\] Sending disconnect with reason: \d+").is_match(line) { self.connected = false; self.disconnected = Instant::now() }
+        else if self.model.is_none() && let Some(new) = start() { self.model = Some(new); self.paused = false }
+        else if self.model.is_some() && model(regex!(r"\[FLog::SurfaceController\] SurfaceController\[_:1\]::pause dataModel\((\w+)\)"), line) == self.model { self.paused = true }
+        else if regex!(r"\[FLog::SingleSurfaceApp\] returnToLuaApp: \.\.\. App (not yet|has been) initialized, returning from game").is_match(line) {
+            // Teleports pass through here too. Only a game that was really left counts.
+            let stopped = model(regex!(r"\[FLog::UGCGameController\] UGCGameController::leave \(blocking:\d+\) dataModel\((\w+)\)"), &self.last);
+            let left = !on("VerifyDataModel") || self.paused || stopped.is_some() && stopped == self.model;
+
+            if left {
+                self.model = None;
+                if on("ExitOnBeta") { self.close("back in the home menu") }
+            }
+        }
+        else if self.paused && on("VerifyDataModel") && regex!(r"\[FLog::SurfaceController\] SurfaceController\[_:1\]::stop").is_match(line) { self.model = None }
+
+        self.last = line.into();
+    }
+
+    fn close(&mut self, reason: &str) {
+        self.closing = true;
+        self.player.kill(reason);
+    }
+}

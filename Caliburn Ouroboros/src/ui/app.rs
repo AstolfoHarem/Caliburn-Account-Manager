@@ -1,0 +1,609 @@
+//! What the window knows, and how it talks to the rest of the program.
+use super::{control::ControlView, layers::{Dialog, Layer, Toast}, loading::Loading, menu::OpenMenu, motion, paint::{self, Pal}, servers::{AvatarView, ServerView}, settings::SettingsView, sound, storage::Store, window::{Mode, Window}};
+use egui::{Context, Id, Rect, TextureHandle, TextureId, Vec2, vec2};
+use serde_json::{Value, json};
+use std::{collections::{HashMap, HashSet}, rc::Rc, sync::{Arc, Mutex, mpsc}, time::{SystemTime, UNIX_EPOCH}};
+
+pub type Act = Box<dyn FnOnce(&mut App)>;
+pub type Rep = Rc<dyn Fn(&mut App)>;
+type Answer = Box<dyn FnOnce(&mut App, Result<Value, String>)>;
+/// Answers requests. The second part sends news to the window.
+pub type Backend = Arc<dyn Fn(&str, &Value) -> Result<Value, String> + Send + Sync>;
+
+pub enum Msg { Reply(u64, Result<Value, String>), Event(String, Value), Picture(String, Vec<(egui::ColorImage, f32)>), Art(&'static str, egui::ColorImage) }
+
+pub fn text(v: &Value, key: &str) -> String { match &v[key] { Value::String(s) => s.clone(), Value::Number(n) => n.to_string(), Value::Bool(b) => b.to_string(), _ => String::new() } }
+pub fn flag(v: &Value, key: &str) -> bool { v[key].as_bool().unwrap_or(false) }
+pub fn int(v: &Value, key: &str) -> i64 { v[key].as_i64().or_else(|| v[key].as_f64().map(|x| x as i64)).or_else(|| v[key].as_str().and_then(|s| s.parse().ok())).unwrap_or(0) }
+pub fn list(v: &Value) -> &[Value] { v.as_array().map_or(&[], |a| a) }
+pub fn plural(n: usize, word: &str) -> String { format!("{} {word}{}", thousands(n as i64), if n == 1 { "" } else { "s" }) }
+pub fn thousands(n: i64) -> String {
+    let digits = n.unsigned_abs().to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() { if i > 0 && (digits.len() - i) % 3 == 0 { out.push(',') } out.push(c) }
+    if n < 0 { out.insert(0, '-') }
+    out
+}
+pub fn size(mb: i64) -> String { if mb >= 1024 { format!("{:.1} GB", mb as f64 / 1024.0) } else { format!("{mb} MB") } }
+pub fn compact(n: i64) -> String {
+    let short = |x: f64, unit: &str| { let s = if x < 100.0 { format!("{x:.1}") } else { format!("{x:.0}") }; format!("{}{unit}", s.trim_end_matches(".0")) };
+    match n { 0..=999 => n.to_string(), 1000..=999_949 => short(n as f64 / 1e3, "K"), 999_950..=999_949_999 => short(n as f64 / 1e6, "M"), _ => short(n as f64 / 1e9, "B") }
+}
+pub fn millis() -> f64 { SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |t| t.as_millis() as f64) }
+pub fn ago(time: f64) -> String {
+    if time <= 0.0 { return "Never used".into() }
+    let minutes = (millis() - time) / 60000.0;
+    if minutes < 2.0 { return "Just now".into() }
+    if minutes < 60.0 { return format!("{} min ago", minutes as i64) }
+    if minutes < 1440.0 { return format!("{} h ago", (minutes / 60.0) as i64) }
+    let days = (minutes / 1440.0) as usize;
+    if days < 60 { plural(days, "day") + " ago" } else { plural(days / 30, "month") + " ago" }
+}
+pub fn new_id() -> String {
+    let mut b = [0u8; 16];
+    getrandom::fill(&mut b).ok();
+    b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128;
+    let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
+    format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..])
+}
+/// Sorts names the way people do: 2 before 10.
+pub fn natural(a: &str, b: &str) -> std::cmp::Ordering { natural_key(a).cmp(&natural_key(b)) }
+/// The same as something to sort by, for long lists.
+pub fn natural_key(text: &str) -> (Vec<(u64, String)>, String) {
+    let (mut parts, lower) = (vec![], text.to_lowercase());
+    let mut rest = lower.as_str();
+    while !rest.is_empty() {
+        let digits = &rest[..rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len())];
+        let after = &rest[digits.len()..];
+        let words = &after[..after.find(|c: char| c.is_ascii_digit()).unwrap_or(after.len())];
+        parts.push((digits.parse().unwrap_or(if digits.is_empty() { u64::MAX } else { u64::MAX - 1 }), words.to_owned()));
+        rest = &after[words.len()..];
+    }
+    (parts, text.to_owned())
+}
+
+#[derive(Clone, Default, PartialEq)]
+pub struct Account { pub id: String, pub user: String, pub alias: String, pub desc: String, pub group: String, pub fav: bool, pub used: f64, pub aging: f32, pub state: String, pub expired: bool, pub launching: String, pub presence: i64, pub playing: String, pub has_password: bool, pub limit: String, pub no_afk: bool, pub no_rejoin: bool, pub start_away: bool, pub saved_place: String, pub saved_job: String, pub keep_cookie: bool }
+impl Account {
+    fn read(v: &Value) -> Rc<Account> {
+        Rc::new(Account {
+            id: text(v, "id"), user: text(v, "user"), alias: text(v, "alias"), desc: text(v, "desc"), group: text(v, "group"), fav: flag(v, "fav"), used: v["used"].as_f64().unwrap_or(0.0), aging: v["aging"].as_f64().unwrap_or(-1.0) as f32,
+            state: text(v, "state"), expired: flag(v, "expired"), launching: text(v, "launching"), presence: int(&v["presence"], "type"), playing: text(&v["presence"], "text"), has_password: flag(v, "hasPassword"), limit: text(v, "limit"), no_afk: flag(v, "noAfk"), no_rejoin: flag(v, "noRejoin"), start_away: flag(v, "startAway"),
+            saved_place: text(v, "savedPlace"), saved_job: text(v, "savedJob"), keep_cookie: flag(v, "keepCookie"),
+        })
+    }
+    pub fn running(&self) -> bool { self.state == "running" }
+}
+
+#[derive(Clone, Default, PartialEq)]
+pub struct Place { pub id: String, pub place: i64, pub name: String, pub game: String, pub server: String, pub state: String, pub looked: f64, pub twin: String, pub code: String, pub icon: String, pub playing: Option<i64>, pub likes: Option<i64> }
+impl Place {
+    pub fn read(v: &Value) -> Rc<Place> {
+        Rc::new(Place { id: text(v, "id"), place: int(v, "placeId"), name: text(v, "name"), game: text(v, "game"), server: text(v, "server"), state: text(v, "state"), looked: v["looked"].as_f64().unwrap_or(0.0), twin: text(v, "twin"), code: text(v, "code"), icon: text(v, "icon"), playing: v["playing"].as_i64(), likes: v["likes"].as_i64() })
+    }
+    pub fn key(&self) -> String { if self.id.is_empty() { self.place.to_string() } else { self.id.clone() } }
+}
+
+#[derive(Clone, Default)]
+pub struct Slot { pub id: String, pub name: String, pub note: String, pub photos: Vec<String> }
+#[derive(Clone, Default)]
+pub struct Game { pub id: String, pub name: String, pub place: String, pub note: String, pub icon: String, pub slots: Vec<Slot> }
+impl Game {
+    fn read(v: &Value) -> Game {
+        Game { id: text(v, "id"), name: text(v, "name"), place: text(v, "place"), note: text(v, "note"), icon: text(v, "icon"), slots: list(&v["slots"]).iter().map(|s| Slot { id: text(s, "id"), name: text(s, "name"), note: text(s, "note"), photos: list(&s["photos"]).iter().filter_map(|p| p.as_str().map(str::to_owned)).collect() }).collect() }
+    }
+    pub fn write(&self) -> Value {
+        let mut v = json!({"id": self.id, "name": self.name, "place": self.place, "note": self.note, "slots": self.slots.iter().map(|s| json!({"id": s.id, "name": s.name, "note": s.note, "photos": s.photos})).collect::<Vec<_>>()});
+        if !self.icon.is_empty() { v["icon"] = json!(self.icon) }
+        v
+    }
+}
+
+pub struct Queue { pub done: usize, pub total: usize, pub user: String }
+
+/// Gone = it did not load. When to try again, and how often that was done.
+pub enum Pic { Wait(u32), Gone(f64, u32), Ready { frames: Vec<(TextureHandle, f32)>, used: f64, bytes: usize } }
+/// What only Roblox knows about an account: its Robux and whether a PIN is on. `again` = when it is asked next.
+#[derive(Default)]
+pub struct Facts { pub again: f64, pub known: Option<(Option<i64>, bool)> }
+
+pub struct App {
+    pub ctx: Context,
+    pub window: Window,
+    pub backend: Backend,
+    pub tx: mpsc::Sender<Msg>,
+    rx: mpsc::Receiver<Msg>,
+    waiting: HashMap<u64, Answer>,
+    last_call: u64,
+    timers: Vec<(f64, Act)>,
+    pictures: mpsc::Sender<String>,
+    pub pics: HashMap<String, Pic>,
+
+    // What it shows
+    pub accounts: Vec<Rc<Account>>, pub faces: HashMap<String, String>, pub settings: Value, pub theme: Value,
+    pub recent: Vec<Rc<Place>>, pub favorites: Vec<Rc<Place>>, pub checking: HashSet<String>, pub games: HashMap<String, Vec<Game>>,
+    pub active: String, pub group: String, pub stars: bool, pub checked: HashSet<String>, pub last_checked: String, pub closed: HashSet<String>, pub chosen_games: HashMap<String, String>,
+    pub tab: usize, pub join_by: usize, pub place: String, pub target: String, pub queue: Option<Queue>, pub version: String, pub blocker: String, pub locked: bool, pub problem: String,
+    pub search: String, /// Removals that can be taken back
+    pub undos: usize, pub facts: HashMap<String, Facts>, pub news: u64,
+    pub drag: Option<super::accounts::Drag>, pub fresh: String, pub rows_top: bool, pub show_row: String,
+
+    // Parts of the window
+    /// The time of the last picture, on both clocks
+    drawn: (f64, std::time::Instant),
+    pub shell: Rect, pub open: bool, pub pill: bool, pub leaving: bool, pub exiting: bool,
+    pub menu: Option<OpenMenu>, pub layers: Vec<Layer>, pub dialog: Option<Dialog>, pub toasts: Vec<Toast>, pub toast_count: u64,
+    pub loading: Option<Loading>, pub servers: ServerView, pub avatars: AvatarView, pub control: ControlView, pub set: SettingsView, pub store: Store,
+    pub look_from: Pal, pub look_to: Pal, pub look_key: String, pub inputs: HashMap<Id, String>,
+    remember_at: f64, had_focus: bool, saved_bounds: Option<[i32; 4]>, pub dropped: Arc<Mutex<Vec<super::drop::Dropped>>>, pub shots: Vec<(f64, String)>, pub steps: Vec<(f64, String)>, pub swap_way: f32, pub keep_count: u64,
+}
+
+pub fn read_games(v: &Value) -> HashMap<String, Vec<Game>> { v.as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), list(v).iter().map(Game::read).collect())).collect()).unwrap_or_default() }
+
+impl App {
+    pub fn new(ctx: Context, window: Window, backend: Backend, tx: mpsc::Sender<Msg>, rx: mpsc::Receiver<Msg>) -> App {
+        // A few threads that load pictures
+        let (pictures, wanted) = mpsc::channel::<String>();
+        let wanted = Arc::new(Mutex::new(wanted));
+        for _ in 0..6 {
+            let (wanted, tx, ctx) = (wanted.clone(), tx.clone(), ctx.clone());
+            std::thread::spawn(move || loop {
+                let Ok(url) = wanted.lock().map_err(|_| ()).and_then(|w| w.recv().map_err(|_| ())) else { return };
+                let frames = std::panic::catch_unwind(|| load_picture(&url)).unwrap_or_default();
+                if tx.send(Msg::Picture(url, frames)).is_err() { return }
+                ctx.request_repaint();
+            });
+        }
+        App {
+            ctx, window, backend, tx, rx, waiting: HashMap::new(), last_call: 0, timers: vec![], pictures, pics: HashMap::new(),
+            accounts: vec![], faces: HashMap::new(), settings: json!({}), theme: json!({}), recent: vec![], favorites: vec![], checking: HashSet::new(), games: HashMap::new(),
+            active: String::new(), group: String::new(), stars: false, checked: HashSet::new(), last_checked: String::new(), closed: HashSet::new(), chosen_games: HashMap::new(),
+            tab: 0, join_by: 0, place: String::new(), target: String::new(), queue: None, version: String::new(), blocker: String::new(), locked: false, problem: String::new(),
+            search: String::new(), undos: 0, facts: HashMap::new(), news: 1, drag: None, fresh: String::new(), rows_top: false, show_row: String::new(),
+            drawn: (0.0, std::time::Instant::now()),
+            shell: Rect::NOTHING, open: false, pill: false, leaving: false, exiting: false, menu: None, layers: vec![], dialog: None, toasts: vec![], toast_count: 0,
+            loading: None, servers: Default::default(), avatars: Default::default(), control: Default::default(), set: Default::default(), store: Default::default(),
+            look_from: Pal::day(), look_to: Pal::day(), look_key: String::new(), inputs: HashMap::new(), remember_at: 0.0, had_focus: false, saved_bounds: None, dropped: Default::default(), shots: vec![], steps: vec![], swap_way: 1.0, keep_count: 0,
+        }
+    }
+
+    // Requests
+
+    /// Asks for something on another thread. The answer comes back to this one.
+    pub fn ask(&mut self, op: &str, args: Value, answer: impl FnOnce(&mut App, Result<Value, String>) + 'static) {
+        self.last_call += 1;
+        let (id, op, tx, ctx, backend) = (self.last_call, op.to_owned(), self.tx.clone(), self.ctx.clone(), self.backend.clone());
+        self.waiting.insert(id, Box::new(answer));
+        std::thread::spawn(move || {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| backend(&op, &args))).unwrap_or_else(|_| Err("Something went wrong. Details are in log.txt".into()));
+            tx.send(Msg::Reply(id, result)).ok();
+            ctx.request_repaint();
+        });
+    }
+    /// Like `ask`, and shows what went wrong.
+    pub fn call(&mut self, op: &str, args: Value, done: impl FnOnce(&mut App, Value) + 'static) {
+        self.ask(op, args, |app, result| match result { Ok(v) => done(app, v), Err(e) => app.bad(&e) })
+    }
+    pub fn tell(&mut self, op: &str, args: Value) { self.call(op, args, |_, _| {}) }
+    /// Like `call`, with a short message when it worked.
+    pub fn call_ok(&mut self, op: &str, args: Value, message: impl Into<String>) { let message = message.into(); self.call(op, args, move |app, _| app.ok(message)) }
+    pub fn later(&mut self, seconds: f64, act: impl FnOnce(&mut App) + 'static) { self.timers.push((motion::now() + seconds, Box::new(act))) }
+
+    fn receive(&mut self) {
+        while let Ok(message) = self.rx.try_recv() {
+            match message {
+                Msg::Reply(id, result) => if let Some(answer) = self.waiting.remove(&id) { self.news += 1; answer(self, result) },
+                Msg::Event(name, data) => { self.news += 1; self.event(&name, data) }
+                Msg::Art(name, picture) => { let t = paint::upload(&self.ctx, name, picture); paint::look(|l| l.art.insert(name, t)); }
+                Msg::Picture(url, frames) => {
+                    let tries = if let Some(Pic::Wait(tries)) = self.pics.get(&url) { *tries } else { 0 };
+                    let pic = if frames.is_empty() { Pic::Gone(motion::now() + 15.0 * 4f64.powi(tries.min(5) as i32), tries + 1) } else { Pic::Ready { used: motion::now(), bytes: frames.iter().map(|(p, _)| p.width() * p.height() * 4).sum(), frames: frames.into_iter().map(|(p, t)| (paint::upload(&self.ctx, "picture", p), t)).collect() } };
+                    self.pics.insert(url, pic);
+                }
+            }
+        }
+        let now = motion::now();
+        while let Some(i) = self.timers.iter().position(|t| t.0 <= now) { let (_, act) = self.timers.remove(i); act(self) }
+        if let Some(next) = self.timers.iter().map(|t| t.0).min_by(f64::total_cmp) { self.ctx.request_repaint_after_secs((next - now).max(0.0) as f32) }
+    }
+
+    fn event(&mut self, name: &str, data: Value) {
+        match name {
+            "accounts" => self.accounts_news(data),
+            "faces" => { if let Some(o) = data.as_object() { for (id, url) in o { self.faces.insert(id.clone(), url.as_str().unwrap_or("").to_owned()); } } }
+            "launch" => self.queue = if flag(&data, "finished") { None } else { Some(Queue { done: int(&data, "done") as usize, total: int(&data, "total") as usize, user: text(&data, "user") }) },
+            "multi" => self.blocker = text(&data, "blocker"),
+            "places" => self.read_places(&data),
+            "servers" => self.servers_news(data),
+            "control" => for (key, place) in [("status", &mut self.control.status), ("relaunch", &mut self.control.relaunch), ("rejoin", &mut self.control.rejoin), ("afk", &mut self.control.afk), ("afkWaits", &mut self.control.afk_waits)] { if let Some(now) = data[key].as_str() { *place = now.to_owned() } },
+            "toast" => { let kind = match text(&data, "kind").as_str() { "ok" => "ok", "warn" => "warn", "bad" => "bad", _ => "info" }; self.toast(Toast::new(kind, text(&data, "text")).title(text(&data, "title"))) }
+            "prompt" => self.question(data),
+            "progress" => self.progress(&data),
+            "update" => self.update_news(data),
+            "browser" => self.browser_news(data),
+            "maximize" => if self.window.mode == Mode::Full { let top = self.on("Interface", "AlwaysOnTop"); self.window.toggle_maximized(top) },
+            "reveal" => { self.window.show(); self.leave_pill() }
+            "exit" => self.leave_app(),
+            _ => {}
+        }
+    }
+
+    pub fn read_accounts(&mut self, v: &Value) { self.accounts = list(v).iter().map(Account::read).collect() }
+    fn accounts_news(&mut self, data: Value) {
+        if data["all"].is_array() {
+            let known: HashSet<String> = self.accounts.iter().map(|a| a.id.clone()).collect();
+            self.read_accounts(&data["all"]);
+            let added = if known.is_empty() { None } else { self.accounts.iter().find(|a| !known.contains(&a.id)).map(|a| a.id.clone()) };
+            if let Some(id) = &added { self.fresh = id.clone(); motion::start(Id::new("new row")) }
+            let ids: HashSet<String> = self.accounts.iter().map(|a| a.id.clone()).collect();
+            self.checked.retain(|id| ids.contains(id));
+            if !ids.contains(&self.active) { self.active = added.or_else(|| self.visible().first().map(|a| a.id.clone())).or_else(|| self.accounts.first().map(|a| a.id.clone())).unwrap_or_default() }
+            if !self.group.is_empty() && !self.accounts.iter().any(|a| a.group == self.group) { self.group.clear() }
+        } else {
+            for v in list(&data["changed"]) { let a = Account::read(v); if let Some(old) = self.accounts.iter_mut().find(|b| b.id == a.id) { *old = a } }
+        }
+    }
+    pub fn read_places(&mut self, v: &Value) {
+        self.recent = list(&v["recent"]).iter().map(Place::read).collect();
+        self.favorites = list(&v["favorites"]).iter().map(Place::read).collect();
+        self.checking = list(&v["checking"]).iter().filter_map(|x| x.as_str().map(str::to_owned)).collect();
+    }
+
+    // Settings
+
+    pub fn setting(&self, section: &str, name: &str) -> &str { self.settings[section][name].as_str().unwrap_or("") }
+    pub fn on(&self, section: &str, name: &str) -> bool { self.setting(section, name).eq_ignore_ascii_case("true") }
+    pub fn number(&self, section: &str, name: &str, default: f32) -> f32 { self.setting(section, name).trim().parse().unwrap_or(default) }
+    pub fn put(&mut self, section: &str, name: &str, value: impl ToString) {
+        let value = value.to_string();
+        if self.setting(section, name) == value { return }
+        if !self.settings[section].is_object() { self.settings[section] = json!({}) }
+        self.settings[section][name] = json!(value);
+        self.news += 1;
+        self.tell("settings.set", json!({"section": section, "name": name, "value": value}));
+        match name {
+            "WindowScale" => { let before = self.ctx.zoom_factor(); let now = self.number("General", "WindowScale", 1.0).clamp(0.5, 3.0); if self.window.mode == Mode::Full && self.window.before.is_none() && (now - before).abs() > 0.001 { let top = self.on("Interface", "AlwaysOnTop"); self.window.grow(now / before, top) } }
+            "AlwaysOnTop" => self.window.set_top(self.window.mode == Mode::Pill || self.on("Interface", "AlwaysOnTop")),
+            "Sounds" => sound::volume(self.number("Interface", "Sounds", 50.0)),
+            _ => {}
+        }
+    }
+
+    // Accounts
+
+    pub fn account(&self, id: &str) -> Option<Rc<Account>> { self.accounts.iter().find(|a| a.id == id).cloned() }
+    pub fn current(&self) -> Option<Rc<Account>> { self.account(&self.active) }
+    pub fn shown(&self, a: &Account) -> String { if self.on("General", "HideUsernames") { if a.alias.is_empty() { "•".repeat(8) } else { a.alias.clone() } } else { a.user.clone() } }
+    pub fn name(&self, a: &Account) -> String { if a.alias.is_empty() { self.shown(a) } else { a.alias.clone() } }
+    /// What an action applies to: every checked account, or the open one.
+    pub fn targets(&self) -> Vec<Rc<Account>> { if self.checked.is_empty() { self.current().into_iter().collect() } else { self.accounts.iter().filter(|a| self.checked.contains(&a.id)).cloned().collect() } }
+    pub fn group_names(&self) -> Vec<String> { let mut names: Vec<String> = self.accounts.iter().map(|a| a.group.clone()).collect::<HashSet<_>>().into_iter().collect(); names.sort_by(|a, b| natural(a, b)); names }
+    pub fn games_of(&self, id: &str) -> &[Game] { self.games.get(id).map_or(&[], |g| g) }
+
+    // Pictures
+
+    /// A picture from Roblox or the game storage. Nothing while it loads or when it is gone.
+    pub fn pic(&mut self, url: &str) -> Option<(TextureId, Vec2)> {
+        if url.is_empty() { return None }
+        if let Some(name) = url.strip_prefix("assets/") { return paint::art(name.trim_end_matches(".png")) }
+        let now = motion::now();
+        match self.pics.get_mut(url) {
+            Some(Pic::Ready { frames, used, .. }) => {
+                *used = now;
+                let mut i = 0;
+                if frames.len() > 1 {
+                    let all: f32 = frames.iter().map(|f| f.1).sum();
+                    let mut t = (now % all as f64) as f32;
+                    while i + 1 < frames.len() && t >= frames[i].1 { t -= frames[i].1; i += 1 }
+                    self.ctx.request_repaint_after_secs((frames[i].1 - t).max(0.02));
+                }
+                Some((frames[i].0.id(), frames[i].0.size_vec2()))
+            }
+            Some(Pic::Gone(again, tries)) => {
+                let (rest, tries) = (*again - now, *tries);
+                if rest > 0.0 { self.ctx.request_repaint_after_secs(rest as f32) } else { self.pics.insert(url.to_owned(), Pic::Wait(tries)); self.pictures.send(url.to_owned()).ok(); }
+                None
+            }
+            Some(Pic::Wait(_)) => None,
+            None => { self.pics.insert(url.to_owned(), Pic::Wait(0)); self.pictures.send(url.to_owned()).ok(); None }
+        }
+    }
+    pub fn face(&mut self, a: &Account) -> Option<(TextureId, Vec2)> { let url = self.faces.get(&a.id).cloned().unwrap_or_default(); self.pic(&url).or_else(|| paint::art("Chibi")) }
+
+    // Look
+
+    pub fn wanted_look(&self) -> Pal {
+        match self.setting("Interface", "Theme") { "midnight" => Pal::midnight(), "custom" => Pal::custom(|name| text(&self.theme, name)), _ => Pal::day() }
+    }
+    fn apply_look(&mut self) {
+        let key = format!("{} {}", self.setting("Interface", "Theme"), if self.setting("Interface", "Theme") == "custom" { self.theme.to_string() } else { String::new() });
+        if key != self.look_key {
+            let first = self.look_key.is_empty();
+            // Colours that are being picked follow the mouse, a new theme fades in.
+            let same = self.look_key.split(' ').next() == key.split(' ').next();
+            self.look_key = key;
+            self.look_from = paint::pal();
+            self.look_to = self.wanted_look();
+            if first || same { self.look_from = self.look_to } else { motion::start(Id::new("look")) }
+        }
+        let t = motion::part(Id::new("look"), 0.35);
+        let now = if t >= 1.0 { self.look_to } else { Pal::between(&self.look_from, &self.look_to, t * t * (3.0 - 2.0 * t)) };
+        paint::look(|l| l.pal = now);
+        let scale = self.number("General", "WindowScale", 1.0).clamp(0.5, 3.0);
+        if (self.ctx.zoom_factor() - scale).abs() > 0.001 { self.ctx.set_zoom_factor(scale) }
+        paint::text_size(if self.setting("General", "ScaleFonts").eq_ignore_ascii_case("false") { 1.0 / scale } else { 1.0 });
+    }
+
+    // Window
+
+    pub fn pixels(&self) -> f32 { self.window.dpi() * self.number("General", "WindowScale", 1.0).clamp(0.5, 3.0) }
+    pub fn set_mode(&mut self, mode: Mode) {
+        self.remember_bounds();
+        self.ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(if mode == Mode::Full { vec2(860.0, 640.0) } else { vec2(1.0, 1.0) }));
+        let (scale, bounds, pill, top) = (self.pixels(), self.setting("Interface", "Bounds").to_owned(), self.setting("Interface", "PillPosition").to_owned(), self.on("Interface", "AlwaysOnTop"));
+        self.window.set_mode(mode, scale, &bounds, &pill, top);
+        self.saved_bounds = Some(self.window.bounds());
+    }
+    fn remember_bounds(&mut self) {
+        if self.window.away.is_some() || self.window.minimized() || self.window.before.is_some() || !self.open && !self.pill { return }
+        let now = self.window.bounds();
+        if self.saved_bounds == Some(now) { return }
+        self.saved_bounds = Some(now);
+        match self.window.mode { Mode::Full => self.put("Interface", "Bounds", format!("{},{},{},{}", now[0], now[1], now[2], now[3])), Mode::Pill => self.put("Interface", "PillPosition", format!("{},{}", now[0], now[1])), Mode::Card => {} }
+    }
+    pub fn open_shell(&mut self) {
+        self.open = true;
+        // Plans of a test that count from here, see `checks::plan`
+        let now = motion::now();
+        for time in self.shots.iter_mut().map(|s| &mut s.0).chain(self.steps.iter_mut().map(|s| &mut s.0)).filter(|t| **t >= 10_000.0) { *time += now - 10_000.0 }
+        self.leaving = false;
+        motion::start(Id::new("shell in"));
+        sound::play("open", 1.0);
+        sound::play_in("pop", 1.0, 0.15);
+    }
+    pub fn show_pill(&mut self) {
+        if self.pill || self.leaving || !self.open { return }
+        self.close_menu(true);
+        sound::play("close", 1.0);
+        self.leaving = true;
+        motion::start(Id::new("shell out"));
+        self.later(if motion::still() { 0.0 } else { 0.19 }, |app| {
+            app.set_mode(Mode::Pill);
+            app.open = false;
+            app.leaving = false;
+            app.pill = true;
+            motion::start(Id::new("pill in"));
+            sound::play("pop", 1.2);
+        });
+    }
+    pub fn leave_pill(&mut self) {
+        if !self.pill { return }
+        self.set_mode(Mode::Full);
+        self.pill = false;
+        self.open_shell();
+    }
+    pub fn leave_app(&mut self) {
+        if self.exiting { return }
+        self.exiting = true;
+        self.leaving = true;
+        sound::play("close", 1.0);
+        motion::start(Id::new("shell out"));
+        self.later(if motion::still() || self.window.minimized() { 0.0 } else { 0.21 }, |app| { app.remember_bounds(); app.ctx.send_viewport_cmd(egui::ViewportCommand::Close) });
+    }
+
+    /// Things the page kept in the browser: the open account, closed groups, the open game of every account.
+    pub fn remember(&mut self) { self.remember_at = motion::now() + 0.5; self.ctx.request_repaint_after_secs(0.55) }
+    fn write_memory(&self) {
+        let v = json!({"active": self.active, "closed": self.closed.iter().collect::<Vec<_>>(), "games": self.chosen_games});
+        if let Some(path) = super::MEMORY.get() { std::fs::write(path, v.to_string()).ok(); }
+    }
+    pub fn read_memory(&mut self) {
+        let v: Value = super::MEMORY.get().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        self.active = text(&v, "active");
+        self.closed = list(&v["closed"]).iter().filter_map(|x| x.as_str().map(str::to_owned)).collect();
+        self.chosen_games = v["games"].as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_owned())).collect()).unwrap_or_default();
+    }
+
+    fn quiet_down(&mut self) {
+        let now = motion::now();
+        if self.remember_at > 0.0 && now >= self.remember_at { self.remember_at = 0.0; self.write_memory() }
+        // Pictures nobody looked at for two minutes are dropped when they are many or big.
+        if self.pics.len() > 60 || self.pics.values().map(|p| if let Pic::Ready { bytes, .. } = p { *bytes } else { 0 }).sum::<usize>() > 40 << 20 { self.pics.retain(|_, p| match p { Pic::Ready { used, .. } => now - *used < 120.0, _ => true }) }
+        let focus = self.ctx.input(|i| i.viewport().focused.unwrap_or(true));
+        if self.had_focus && !focus { self.close_menu(false) }
+        self.had_focus = focus;
+        if !self.ctx.input(|i| i.pointer.any_down()) && motion::over(Id::new("bounds"), 1.0) && (self.open || self.pill) && self.saved_bounds != Some(self.window.bounds()) { motion::start(Id::new("bounds")); self.later(1.1, |app| app.remember_bounds()) }
+    }
+}
+
+/// Reads a picture. More than one part = it moves.
+fn load_picture(url: &str) -> Vec<(egui::ColorImage, f32)> {
+    let Some(bytes) = super::PICTURES.get().and_then(|load| load(url)) else { return vec![] };
+    if bytes.starts_with(b"GIF8") {
+        use image::AnimationDecoder;
+        if let Ok(gif) = image::codecs::gif::GifDecoder::new(std::io::Cursor::new(&bytes)) {
+            let frames: Vec<_> = gif.into_frames().take(120).filter_map(|f| f.ok()).map(|f| {
+                let (top, bottom) = f.delay().numer_denom_ms();
+                let mut picture = image::DynamicImage::ImageRgba8(f.into_buffer());
+                if picture.width().max(picture.height()) > 700 { picture = picture.thumbnail(700, 700) }
+                let picture = picture.into_rgba8();
+                (egui::ColorImage::from_rgba_unmultiplied([picture.width() as usize, picture.height() as usize], picture.as_raw()), (top as f32 / bottom.max(1) as f32 / 1000.0).max(0.02))
+            }).collect();
+            if !frames.is_empty() { return frames }
+        }
+    }
+    paint::decode(&bytes, 1600).map(|p| vec![(p, 1.0)]).unwrap_or_default()
+}
+
+impl eframe::App for App {
+    fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] { [0.0; 4] }
+    fn persist_egui_memory(&self) -> bool { false }
+    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) { self.write_memory() }
+    #[cfg(any(debug_assertions, feature = "checks"))]
+    fn raw_input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) { super::demo::steps(self, ctx, input) }
+    /// The only thing that runs while the window is minimized. News, timers and closing still have to work then.
+    fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        if !self.window.minimized() { return }
+        motion::pass_time(self.drawn.0 + self.drawn.1.elapsed().as_secs_f64());
+        self.receive();
+        // Nobody sees the closing animation, so it closes right away.
+        if ctx.input(|i| i.viewport().close_requested()) { self.exiting = true }
+        if self.remember_at > 0.0 && motion::now() >= self.remember_at { self.remember_at = 0.0; self.write_memory() }
+    }
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        let waited = super::screen::pace(self.window.handle, motion::calm());
+        #[cfg(any(debug_assertions, feature = "checks"))]
+        super::demo::count(self, ui.ctx(), frame);
+        _ = &frame;
+        let ctx = self.ctx.clone();
+        // Behind other windows nothing has to move. It looks again every second.
+        let behind = (self.open || self.pill) && self.loading.is_none() && !self.leaving && self.window.behind();
+        if behind { ctx.request_repaint_after_secs(1.0) }
+        let asleep = self.window.minimized() || behind;
+        motion::begin(&ctx, self.setting("Interface", "Animations").eq_ignore_ascii_case("false"), asleep, waited);
+        self.drawn = (motion::now(), std::time::Instant::now());
+        super::kit::begin(&ctx);
+        super::paint::more_fonts(&ctx);
+        self.receive();
+        self.apply_look();
+        // Windows asked to close it, for example from the taskbar.
+        if ctx.input(|i| i.viewport().close_requested()) && !self.exiting { ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose); self.leave_app() }
+
+        let screen = ctx.content_rect();
+        self.shell = if self.window.before.is_some() { screen } else { screen.shrink(12.0) };
+        self.take_drops();
+        self.keys();
+        if self.loading.is_some() { self.draw_loading(ui, screen) }
+        // Between two sizes nothing is drawn, so nothing jumps.
+        let there = self.window.settled(screen.size() * ctx.pixels_per_point());
+        if !there { ctx.request_repaint() }
+        if self.pill && there { self.draw_pill(ui) }
+        if self.open && there && screen.width() > 300.0 { self.draw_shell(ui); self.draw_layers() }
+        self.draw_menu();
+        self.draw_toasts(screen);
+        self.draw_ghost();
+        self.text_menu();
+        self.quiet_down();
+        let now = motion::now();
+        while let Some(i) = self.shots.iter().position(|s| s.0 <= now) { let (_, path) = self.shots.remove(i); super::gallery::shoot(&ctx, path, false) }
+        motion::end(&ctx);
+    }
+}
+
+#[cfg(test)]
+mod check {
+    use super::*;
+    use crate::ui::servers::is_private;
+    use std::{sync::Mutex, time::{Duration, Instant}};
+
+    #[test]
+    fn names_sort_like_people_do() {
+        let mut names = ["Alt 10", "alt 2", "Alt 2", "2 Farm", "10 Trade", "", "\u{dc}n\u{ef} 3", "Alt", "99999999999999999999999 x", "Alt 2b"];
+        names.sort_by(|a, b| natural(a, b));
+        let mut keys = names;
+        keys.reverse();
+        keys.sort_by_cached_key(|a| natural_key(a));
+        assert_eq!(names, keys);
+        assert_eq!(names, ["", "2 Farm", "10 Trade", "99999999999999999999999 x", "Alt", "Alt 2", "alt 2", "Alt 2b", "Alt 10", "\u{dc}n\u{ef} 3"]);
+    }
+
+    type Asked = Arc<Mutex<Vec<(String, Value)>>>;
+    /// The window without a screen, with answers from the test.
+    fn app(answer: impl Fn(usize, &str, &Value) -> Result<Value, String> + Send + Sync + 'static) -> (App, Asked) {
+        let (tx, rx) = mpsc::channel();
+        let asked: Asked = Default::default();
+        let list = asked.clone();
+        crate::ui::sound::volume(0.0);
+        let backend: Backend = Arc::new(move |op: &str, a: &Value| { let n = { let mut l = list.lock().unwrap(); l.push((op.to_owned(), a.clone())); l.iter().filter(|x| x.0 == op).count() }; answer(n, op, a) });
+        (App::new(Context::default(), Window::new(Default::default()), backend, tx, rx), asked)
+    }
+    fn settle(app: &mut App) { let from = Instant::now(); while !app.waiting.is_empty() && from.elapsed() < Duration::from_secs(5) { app.receive(); std::thread::sleep(Duration::from_millis(3)) } }
+    fn count(asked: &Asked, op: &str) -> usize { asked.lock().unwrap().iter().filter(|x| x.0 == op).count() }
+
+    /// Slow answers to an older question do not replace the newer one.
+    #[test]
+    fn late_answers() {
+        let (mut app, _) = app(|_, op, a| {
+            let slow = ["old", "1"].iter().any(|w| text(a, "term") == *w || text(a, "user") == *w || text(a, "place") == *w || text(a, "universe") == *w);
+            std::thread::sleep(Duration::from_millis(if slow { 250 } else { 20 }));
+            Ok(match op {
+                "places.search" => json!({"games": [{"placeId": 1, "name": text(a, "term")}], "next": text(a, "term")}),
+                "outfits" => json!([{"id": "1", "name": text(a, "user"), "icon": ""}]),
+                "places.universe" => json!(text(a, "place")),
+                _ => json!([{"placeId": 1, "name": text(a, "universe")}]),
+            })
+        });
+        for word in ["old", "new"] { app.look_for(word); std::thread::sleep(Duration::from_millis(10)) }
+        for place in ["1", "2"] { app.look_inside(place); std::thread::sleep(Duration::from_millis(10)) }
+        settle(&mut app);
+        assert_eq!(app.looked_up(), ["new", "new", "new", "2", "2"].map(str::to_owned));
+    }
+
+    /// The list, and joining from it, belong to the game it was loaded for.
+    #[test]
+    fn servers_of_one_game() {
+        let (mut app, asked) = app(|_, _, _| Ok(json!({})));
+        let add = |app: &mut App, place: &str, id: &str| app.servers_news(json!({"place": place, "add": [{"id": id, "type": "Public", "playing": 1, "maxPlayers": 2, "job": id}]}));
+        app.place = "11".into();
+        app.open_servers(None);
+        add(&mut app, "11", "a");
+        assert_eq!(app.servers_shown(), ("11".to_owned(), vec!["a".to_owned()]));
+        settle(&mut app);
+        // The same game again asks nothing new.
+        app.close_servers();
+        app.open_servers(None);
+        settle(&mut app);
+        assert_eq!(count(&asked, "servers.list"), 1);
+        // Another game empties the list, and what is late for the first one is not put into it.
+        app.place = "22".into();
+        app.open_servers(None);
+        add(&mut app, "11", "b");
+        add(&mut app, "22", "c");
+        assert_eq!(app.servers_shown(), ("22".to_owned(), vec!["c".to_owned()]));
+        settle(&mut app);
+        assert_eq!(count(&asked, "servers.list"), 2);
+        assert_eq!(asked.lock().unwrap().iter().rfind(|x| x.0 == "servers.list").unwrap().1["place"], "22");
+    }
+
+    #[test]
+    fn robux_is_asked_again() {
+        let (mut app, asked) = app(|n, _, _| if n == 1 { Err("no".into()) } else { Ok(json!({"robux": n, "pin": false})) });
+        let a = Account { id: "5".into(), ..Default::default() };
+        for (time, asks, robux) in [(10.0, 1, None), (100.0, 1, None), (131.0, 2, Some(2)), (700.0, 2, Some(2)), (735.0, 3, Some(3)), (736.0, 3, Some(3))] {
+            motion::pass_time(time);
+            app.ask_facts(&a);
+            app.ask_facts(&a);
+            settle(&mut app);
+            assert_eq!((count(&asked, "me.info"), app.facts["5"].known.and_then(|k| k.0)), (asks, robux), "at {time}");
+        }
+        app.ask_facts(&Account { id: "6".into(), expired: true, ..Default::default() });
+        assert_eq!(count(&asked, "me.info"), 3);
+    }
+
+    /// Big pictures leave the memory when nobody looks at them any more. Small ones stay.
+    #[test]
+    fn big_pictures_leave() {
+        let (mut app, _) = app(|_, _, _| Ok(Value::Null));
+        let put = |app: &mut App, name: &str, size: usize, used: f64| { let p = egui::ColorImage::filled([size, size], egui::Color32::RED); let bytes = p.width() * p.height() * 4; let t = paint::upload(&app.ctx, "picture", p); app.pics.insert(name.into(), Pic::Ready { frames: vec![(t, 1.0)], used, bytes }); };
+        motion::pass_time(500.0);
+        put(&mut app, "small", 150, 1.0);
+        put(&mut app, "seen", 1600, 499.0);
+        put(&mut app, "old", 1600, 1.0);
+        app.quiet_down();
+        assert_eq!(app.pics.len(), 3, "20 MB are fine");
+        for i in 0..4 { put(&mut app, &format!("old {i}"), 1600, 1.0) }
+        app.quiet_down();
+        assert_eq!(app.pics.keys().collect::<Vec<_>>(), ["seen"]);
+    }
+
+    #[test]
+    fn share_links_are_private_servers() {
+        let (mut app, _) = app(|_, _, _| Ok(Value::Null));
+        for (job, how) in [("https://www.roblox.com/share?code=0123456789abcdef&type=Server", 2), ("https://www.roblox.com/games/1/x?privateServerLinkCode=1234", 2), ("VIP:abc", 2), ("8a6b1c2d-0000-4000-8000-123456789abc", 1), ("", 0)] {
+            app.accounts = vec![Rc::new(Account { id: "5".into(), saved_place: "1".into(), saved_job: job.into(), ..Default::default() })];
+            app.active = "5".into();
+            app.fill_place();
+            assert_eq!(app.join_by, how, "{job} {}", is_private(job));
+        }
+    }
+}

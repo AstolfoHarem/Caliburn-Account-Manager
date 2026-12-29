@@ -1,0 +1,416 @@
+//! Account control: open windows, joining the same server, relaunching and the watcher.
+use super::{app::*, kit::*, layers::{Col, Layer, Sheet, warn_box}, menu::{Menu, Opt, ROW}, motion, paint::*, servers::{Bar, table_back}, settings::{panel, panels, row, row_buttons, side_back}, sound};
+use egui::{Color32, CursorIcon, Id, Rect, Sense, Ui, Vec2, pos2, vec2};
+use serde_json::{Value, json};
+use std::collections::HashSet;
+
+const TABS: [(&str, &str); 8] = [("Instances", "shrink"), ("Anti-AFK", "clock"), ("Rejoin", "refresh"), ("Relaunch", "play"), ("Performance", "bolt"), ("Discord", "bell"), ("Server sync", "users"), ("Watcher", "eye")];
+const INSTANCES: usize = 0;
+const SYNC: usize = 6;
+
+#[derive(Default)]
+pub struct ControlView {
+    tab: usize, way: f32, pub status: String, pub relaunch: String, pub rejoin: String, pub afk: String, pub afk_waits: String, live: HashSet<String>,
+    rows: Option<Vec<Window>>, /// When the open windows were asked for, and whether the answer is still on its way
+    asked: f64, asking: bool,
+}
+
+/// An open Roblox window.
+#[derive(Clone)]
+struct Window { id: i64, account: String, state: String, game: String, job: String, reason: String, private: bool, away: bool, minimized: bool, limit: String, afk: Option<i64>, playing: i64, memory: i64, cpu: Option<f64>, tries: i64, next: Option<i64> }
+impl Window {
+    fn read(v: &Value) -> Window {
+        Window {
+            id: int(v, "window"), account: text(v, "id"), state: text(v, "state"), game: text(v, "game"), job: text(v, "job"), reason: text(v, "reason"), private: flag(v, "private"), away: flag(v, "away"), minimized: flag(v, "minimized"),
+            limit: v["limit"].as_f64().map_or(String::new(), number), afk: v["afk"].as_i64(), playing: int(v, "playing"), memory: int(v, "memory"), cpu: v["cpu"].as_f64(), tries: int(v, "tries"), next: v["next"].as_i64(),
+        }
+    }
+    /// What it is doing, and the color for it.
+    fn doing(&self) -> (String, Color32) {
+        let c = pal();
+        let game = if self.game.is_empty() { "In a game" } else { &self.game };
+        match self.state.as_str() {
+            "playing" => (format!("{game} · {}", spent(self.playing)), c.good),
+            "joining" => (if self.game.is_empty() { "Joining".into() } else { format!("Joining {}", self.game) }, c.warn),
+            "rejoining" => (match self.next { Some(n) if n > 0 => format!("Rejoining in {n} s"), _ => "Rejoining".into() } + &if self.tries > 1 { format!(", try {}", self.tries) } else { String::new() }, c.warn),
+            "lost" => (if self.reason.is_empty() { "Disconnected".into() } else { self.reason.clone() }, c.bad),
+            "menu" => ("Home menu".into(), c.dim),
+            "open" => ("Open".into(), c.dim),
+            _ => ("Starting".into(), c.warn),
+        }
+    }
+}
+fn spent(seconds: i64) -> String { match seconds { 0..60 => "just joined".into(), 60..3600 => format!("{} min", seconds / 60), _ => format!("{} h {} min", seconds / 3600, seconds / 60 % 60) } }
+
+/// Which accounts a list of accounts is about.
+#[derive(Clone, Copy, PartialEq, Debug, Hash)]
+enum Who { Targets, Afk, Rejoin }
+
+fn head(col: &mut Col, icon: &'static str, text: &str) {
+    let c = pal();
+    let r = col.next(32.0);
+    mark(col.ui.painter(), pos2(r.left() + 8.0, r.center().y), icon, 16.0, c.pink);
+    text_in(col.ui.painter(), Rect::from_min_max(r.min + vec2(25.0, 0.0), r.max), text, outfit(15.0, 670), c.rose);
+}
+fn note(col: &mut Col, text: &str) { if !text.is_empty() { let r = col.next(20.0); text_in(col.ui.painter(), r, text, outfit(12.5, 450), pal().dim); } }
+
+impl App {
+    pub fn open_control(&mut self, tab: Option<usize>) {
+        if let Some(tab) = tab { self.control.tab = tab }
+        self.control.asked = 0.0;
+        self.open_layer(Layer::Sheet(Sheet::Control));
+        self.live_sources()
+    }
+    /// Which accounts can be joined right now, for the list of main accounts.
+    fn live_sources(&mut self) { if self.control.tab == SYNC { self.ask("control.sources", json!({}), |app, v| if let Ok(v) = v { app.control.live = list(&v).iter().map(|x| text(x, "id")).collect() }) } }
+
+    /// Asks for the open windows every two seconds, only while they are shown.
+    fn follow_windows(&mut self) {
+        let now = motion::now();
+        let rest = self.control.asked + 2.0 - now;
+        if rest <= 0.0 && !self.control.asking {
+            (self.control.asked, self.control.asking) = (now, true);
+            self.ask("instances", json!({}), |app, v| {
+                app.control.asking = false;
+                if let Ok(v) = v { app.control.rows = Some(list(&v["windows"]).iter().map(Window::read).collect()); if let Some(waits) = v["afk"]["waits"].as_str() { app.control.afk_waits = waits.to_owned() } }
+            });
+        }
+        self.ctx.request_repaint_after_secs(rest.clamp(0.2, 2.0) as f32)
+    }
+    fn windows_do(&mut self, windows: Vec<i64>, what: &'static str) {
+        self.call("instances.do", json!({"windows": windows, "do": what}), move |app, n| {
+            app.control.asked = 0.0;
+            let n = n.as_u64().unwrap_or(0) as usize;
+            match what { "close" => app.ok(plural(n, "window") + " closed"), "away" if n > 0 => app.ok(plural(n, "window") + " in the background"), _ => {} }
+        })
+    }
+
+    pub fn draw_control(&mut self, ui: &mut Ui, r: Rect) {
+        let running = self.accounts.iter().filter(|a| a.running()).count();
+        let room = self.sheet_frame(ui, r, "Account control", |_, ui, line| {
+            let c = pal();
+            let beat = if running > 0 { motion::drift(ui.ctx(), 2.4, 0.0, 0.08) } else { 0.0 };
+            dot(ui.painter(), pos2(line.left() + 5.0, line.center().y), c.good, running > 0, beat);
+            text_in(ui.painter(), Rect::from_min_max(pos2(line.left() + 18.0, line.top()), line.max), &format!("{running} running"), outfit(13.0, 500), Color32::WHITE) - line.left()
+        });
+        let side = side_back(ui, room);
+        if let Some(i) = seg(ui, at(side.left() + 16.0, side.top() + 16.0, 172.0, 330.0), Id::new("control tabs"), &TABS, self.control.tab, Tabs::Side) { self.control.way = if i > self.control.tab { 1.0 } else { -1.0 }; self.control.tab = i; self.control.asked = 0.0; motion::start(Id::new("control swap")); self.live_sources() }
+        let pane = Rect::from_min_max(pos2(side.right() + 1.0, room.top()), room.max - vec2(1.0, 1.0));
+        let (tab, way) = (self.control.tab, self.control.way);
+        if tab == INSTANCES { self.follow_windows() }
+        App::swapped(ui, Id::new("control swap"), way, pane, |ui| {
+            Col::scroll(ui, pane, Id::new(("control", tab)), vec2(22.0, 14.0), 12.0, |col| match tab { INSTANCES => self.instances_tab(col), 1 => self.afk_tab(col), 2 => self.rejoin_tab(col), 3 => self.relaunch_tab(col), 4 => self.power_tab(col), 5 => self.discord_tab(col), SYNC => self.sync_tab(col), _ => self.watcher_tab(col) });
+        })
+    }
+
+    fn instances_tab(&mut self, col: &mut Col) {
+        let c = pal();
+        let rows = self.control.rows.clone();
+        let count = rows.as_ref().map_or(0, |rows| rows.len());
+        let mut bar = Bar::new(col.next(38.0));
+        if bar.end(col.ui, "close all", Btn::new("Close all", "stop").white()) { self.close_all() }
+        if bar.end(col.ui, "minimize all", Btn::new("Minimize all", "minus")) { self.windows_do(vec![], "minimize") }
+        if bar.end(col.ui, "grid", Btn::new("Grid", "grid").tip("Put all windows next to each other")) { self.call("instances.grid", json!({}), |app, n| { app.control.asked = 0.0; let n = n.as_u64().unwrap_or(0) as usize; if n > 0 { app.ok(plural(n, "window") + " arranged") } else { app.bad("No window to arrange") } }) }
+        let room = bar.room();
+        let x = text_in(col.ui.painter(), room, "Open windows", outfit(17.0, 680), c.text);
+        if count > 0 && x + 40.0 < room.right() { badge(col.ui.painter(), pos2(x + 9.0, room.center().y - 10.0), &count.to_string(), "", 60.0); }
+
+        let r = col.next((count as f32 * 58.0 + 2.0).clamp(116.0, 408.0));
+        table_back(col.ui.painter(), r);
+        match rows.as_deref() {
+            None => blank(col.ui, r, "shrink", "Loading"),
+            Some([]) => blank(col.ui, r, "shrink", "Roblox is not running"),
+            Some(rows) => {
+                let mut act = None;
+                Col::scroll(col.ui, r.shrink(1.0), Id::new("window rows"), Vec2::ZERO, 0.0, |col| for (i, w) in rows.iter().enumerate() {
+                    let r = col.next(58.0);
+                    if !r.intersects(col.ui.clip_rect()) { continue }
+                    if let Some(n) = self.window_row(col.ui, r, w, i > 0) { act = Some((w.clone(), n)) }
+                });
+                if let Some((w, n)) = act { match n { 0 => self.window_menu(w), 1 => self.windows_do(vec![w.id], "close"), 2 => self.windows_do(vec![w.id], "minimize"), 3 => self.windows_do(vec![w.id], if w.away { "back" } else { "away" }), _ => self.windows_do(vec![w.id], "show") } }
+            }
+        }
+        panel(self, col, "c1", |app, col| {
+            app.toggle_row(col, "AccountControl", "AutoGrid", "Arrange windows again when one opens or closes", "");
+            app.toggle_row(col, "General", "WindowNames", "Account name in the window title", "");
+            app.toggle_row(col, "AccountControl", "AutoMinimize", "Keep windows minimized", "");
+            app.toggle_row(col, "AccountControl", "AutoCloseExcess", "Close the newest windows over the limit", "");
+            app.number_row(col, "AccountControl", "MaximumInstances", "Window limit", 0.0, 100.0, 1.0, "0 = off");
+            app.toggle_row(col, "AccountControl", "StartOnLaunch", "Open this when the app starts", "")
+        })
+    }
+    /// One open window. Returns the number of the button that was clicked, counted from the right.
+    fn window_row(&mut self, ui: &mut Ui, r: Rect, w: &Window, line: bool) -> Option<usize> {
+        let c = pal();
+        let p = ui.painter().clone();
+        if line { p.hline(r.x_range(), r.top(), (1.0, rgba(0xffb4d01c))); }
+        if ui.rect_contains_pointer(r) { p.rect_filled(r, 0.0, rgba(0xff95b914)); }
+        let account = self.account(&w.account);
+        let face = account.as_ref().and_then(|a| self.face(a)).or_else(|| art("Chibi"));
+        avatar(&p, at(r.left() + 12.0, r.center().y - 18.0, 36.0, 36.0), face);
+        let mut hit = None;
+        let mut x = r.right() - 10.0;
+        let buttons = [("dots", "More"), ("x", "Close"), ("minus", "Minimize"), ("layers", if w.away { "Bring back" } else { "Move to the background" }), ("maximize", "Show")];
+        for (n, (icon, tip)) in buttons.into_iter().enumerate() { x -= 30.0; if Ic::new(icon, tip).on(n == 3 && w.away).show(ui, at(x, r.center().y - 15.0, 30.0, 30.0), Id::new(("window", w.id, n))) { hit = Some(n) } x -= 3.0 }
+        let used = Rect::from_min_max(pos2(x - 80.0, r.top() + 10.0), pos2(x - 8.0, r.top() + 29.0));
+        text_right(&p, used, &w.cpu.map_or("–".into(), |n| format!("{n:.1}% CPU")), outfit(12.5, 600), c.rose);
+        text_right(&p, used.translate(vec2(0.0, 18.0)), &size(w.memory), outfit(12.0, 450), c.dim);
+
+        let name = account.as_ref().map_or("Other account".into(), |a| self.name(a));
+        let (doing, color) = w.doing();
+        let (left, right) = (r.left() + 59.0, used.left() - 8.0);
+        let mut chips: Vec<(String, &str, &str)> = vec![];
+        if w.away { chips.push(("Background".into(), "twin", "Off the screen, but still running")) } else if w.minimized { chips.push(("Minimized".into(), "", "")) }
+        if w.private { chips.push(("Private".into(), "", "In a private server")) }
+        if !w.limit.is_empty() { chips.push((format!("Limit {}%", w.limit), "warn", "CPU limit")) }
+        if let Some(n) = w.afk { chips.push((format!("AFK {n} min"), "good", "Next key press")) }
+        let wide = width(&p, &name, outfit(14.0, 670)).min((right - left) * 0.6);
+        let mut x = text_in(&p, Rect::from_min_max(pos2(left, r.top() + 9.0), pos2(left + wide + 1.0, r.top() + 29.0)), &name, outfit(14.0, 670), c.text) + 8.0;
+        for (text, kind, tip) in chips { if x + flag_width(ui, &text) > right { break } x += chip(ui, pos2(x, r.top() + 9.0), &text, kind, tip) + 5.0 }
+        dot(&p, pos2(left + 4.0, r.top() + 39.0), color, false, 0.0);
+        text_in(&p, Rect::from_min_max(pos2(left + 14.0, r.top() + 29.0), pos2(right, r.top() + 48.0)), &doing, outfit(12.0, 450), c.dim);
+        hit
+    }
+    fn window_menu(&mut self, w: Window) {
+        let account = self.account(&w.account);
+        let others: Vec<String> = self.targets().iter().filter(|a| a.id != w.account).map(|a| a.id.clone()).collect();
+        let mut o = vec![Opt::title(account.as_ref().map_or("Other account".into(), |a| self.name(a)))];
+        if matches!(w.state.as_str(), "playing" | "joining" | "lost") {
+            if !others.is_empty() { let id = w.id; let n = others.len(); o.push(Opt::new(if n > 1 { format!("Send {n} accounts here") } else { format!("Send {} here", self.account(&others[0]).map(|a| self.name(&a)).unwrap_or_default()) }, "users").run(move |app| app.call("instances.join", json!({"window": id, "ids": others}), |app, v| app.report_launch(&v)))) }
+            if !w.job.is_empty() { let job = w.job.clone(); o.push(Opt::new("Copy Job ID", "copy").run(move |app| { app.ctx.copy_text(job.clone()); app.ok("Copied") })) }
+        }
+        if let Some(a) = account { o.push(Opt::new("Window settings", "settings").run(move |app| app.window_settings(vec![a.clone()]))) }
+        if o.len() == 1 { return self.toast(super::layers::Toast::new("info", "This window belongs to no account in the list")) }
+        self.point_menu(o)
+    }
+
+    fn afk_tab(&mut self, col: &mut Col) {
+        let presses = self.setting("AntiAfk", "Way") != "rejoin";
+        panel(self, col, "a1", |app, col| {
+            app.toggle_row(col, "AntiAfk", "Enabled", "Anti-AFK", "Roblox kicks after 20 minutes without a key");
+            app.pick_row(col, "AntiAfk", "Way", "How", &[("press", "Press a key", "clock"), ("rejoin", "Let it kick, then rejoin", "refresh")])
+        });
+        if presses {
+            panel(self, col, "a2", |app, col| {
+                app.pick_row(col, "AntiAfk", "Key", "Key", &[("zoom", "Zoom", "search"), ("jump", "Jump", "up"), ("walk", "Walk", "move")]);
+                app.number_row(col, "AntiAfk", "Minutes", "Press after", 3.0, 18.0, 1.0, "min");
+                app.toggle_row(col, "AntiAfk", "NotFullScreen", "Wait while a full screen game is open", "");
+                let r = row(col, "Try it", "");
+                if row_buttons(col, r, "press now", vec![Btn::new("Press now", "play")]).is_some() { app.call_ok("afk.now", json!({}), "The keys are pressed when you stop typing") }
+            })
+        } else if !self.on("Rejoin", "Enabled") { warn_box(col, "alert", "Rejoin is off, so kicked accounts stay offline.") }
+        self.target_list(col, "afk", Who::Afk);
+        let text = if self.control.afk_waits.is_empty() { if self.control.afk.is_empty() { String::new() } else { format!("Last press: {}", self.control.afk) } } else { self.control.afk_waits.clone() };
+        note(col, &text)
+    }
+
+    fn rejoin_tab(&mut self, col: &mut Col) {
+        panel(self, col, "r1", |app, col| {
+            app.toggle_row(col, "Rejoin", "Enabled", "Rejoin after a disconnect or kick", "Not when you leave yourself, or after a ban");
+            app.toggle_row(col, "Rejoin", "SameServer", "Same server first", "");
+            app.number_row(col, "Rejoin", "Wait", "Wait before joining", 2.0, 3600.0, 1.0, "sec");
+            app.number_row(col, "Rejoin", "Tries", "Tries", 1.0, 100.0, 1.0, "")
+        });
+        self.target_list(col, "rejoin", Who::Rejoin);
+        let text = self.control.rejoin.clone();
+        note(col, &text)
+    }
+
+    fn power_tab(&mut self, col: &mut Col) {
+        panel(self, col, "p1", |app, col| {
+            app.toggle_row(col, "Performance", "MuteBackground", "Mute windows you don't look at", "");
+            app.toggle_row(col, "Performance", "SavePower", "Efficiency mode for windows you don't look at", "")
+        });
+        panel(self, col, "p2", |app, col| {
+            let c = pal();
+            let mut bar = Bar::new(col.next(34.0));
+            if bar.end(col.ui, "limit selected", Btn::new("Set for selected", "check").small()) { let all = app.targets(); app.window_settings(all) }
+            text_in(col.ui.painter(), bar.room(), "Accounts", outfit(15.0, 670), c.rose);
+            col.y += 4.0;
+            let mut r = col.next(20.0);
+            let (limit, start) = (130.0, 130.0);
+            // Room for the scroll bar
+            if app.accounts.len() > 8 { r.max.x -= 14.0 }
+            let right = r.right();
+            text_mid(col.ui.painter(), Rect::from_min_max(pos2(r.right() - limit - 12.0 - start, r.top()), pos2(r.right() - limit - 12.0, r.bottom())), "Start in background", outfit(12.0, 450), c.dim);
+            text_mid(col.ui.painter(), Rect::from_min_max(pos2(r.right() - limit, r.top()), r.max), "CPU limit, whole PC", outfit(12.0, 450), c.dim);
+            let all = app.accounts.clone();
+            let r = col.next((all.len() as f32 * 44.0).clamp(44.0, 352.0));
+            Col::scroll(col.ui, r, Id::new("limits"), Vec2::ZERO, 0.0, |col| for a in &all {
+                let mut r = col.next(44.0);
+                if !r.intersects(col.ui.clip_rect()) { continue }
+                r.max.x = right;
+                let p = col.ui.painter().clone();
+                p.hline(r.x_range(), r.top(), (1.0, rgba(0xffe6f30f)));
+                let face = app.face(a);
+                avatar(&p, at(r.left(), r.center().y - 14.0, 28.0, 28.0), face);
+                text_in(&p, Rect::from_min_max(pos2(r.left() + 38.0, r.top()), pos2(r.right() - limit - start - 20.0, r.bottom())), &app.name(a), outfit(14.0, 560), c.text);
+                if toggle(col.ui, pos2(r.right() - limit - 12.0 - start / 2.0, r.center().y), Id::new(("start away", &a.id)), a.start_away) { app.window_value(a, "startAway", json!(!a.start_away)) }
+                let options = super::dialogs::limits(&a.limit);
+                let now = if a.limit.is_empty() { "0".to_owned() } else { a.limit.clone() };
+                let label = options.iter().find(|o| o.value == now).map_or(String::new(), |o| o.label.clone());
+                let who = a.clone();
+                app.dd(col.ui, at(r.right() - limit, r.center().y - 16.0, limit, 32.0), Id::new(("limit", &a.id)), "gauge", &label.clone(), ROW, move |_| { let who = who.clone(); Menu { custom: true, search: Some(true), text: Some(label.clone()), ..Menu::new(super::dialogs::limits(&who.limit), now.clone(), move |app, o| app.window_value(&who, "limit", json!(o.value))) } });
+            });
+        })
+    }
+    fn window_value(&mut self, a: &Account, name: &str, value: Value) { self.tell("accounts.window", json!({"ids": [a.id], "values": {name: value}})) }
+
+    fn discord_tab(&mut self, col: &mut Col) {
+        panel(self, col, "d1", |app, col| {
+            let r = row(col, "Webhook link", "Discord: channel settings, Integrations");
+            let saved = app.setting("Discord", "Webhook").to_owned();
+            if let Some(link) = app.row_text(col, r, Id::new("webhook"), &saved, "Paste the link", true) {
+                app.call("discord.set", json!({"link": link}), move |app, v| {
+                    if !app.settings["Discord"].is_object() { app.settings["Discord"] = json!({}) }
+                    app.settings["Discord"]["Webhook"] = json!(v.as_str().unwrap_or(""));
+                    app.ok(if link.is_empty() { "Webhook removed" } else { "Webhook saved" })
+                })
+            }
+            let r = row(col, "Test message", "");
+            if row_buttons(col, r, "discord test", vec![Btn::new("Send", "play").off(saved.is_empty())]).is_some() { app.call_ok("discord.test", json!({}), "Sent") }
+        });
+        panels(self, col, |app, col| panel(app, col, "d2", |app, col| {
+            head(col, "bell", "Send a message when");
+            for (name, label) in [("Joined", "An account is in a game"), ("Lost", "It is disconnected or kicked"), ("Rejoined", "It is back in the game"), ("Failed", "It could not rejoin"), ("Opened", "Roblox opens"), ("Closed", "Roblox closes")] { app.toggle_row(col, "Discord", name, label, "") }
+        }), |app, col| panel(app, col, "d3", |app, col| {
+            head(col, "clock", "Regular messages");
+            app.toggle_row(col, "Discord", "Report", "What every account is doing", "");
+            app.toggle_row(col, "Discord", "Pictures", "Screenshots of the windows", "");
+            app.number_row(col, "Discord", "Minutes", "Every", 1.0, 10_080.0, 5.0, "min");
+            let r = row(col, "Both, right now", "");
+            let none = app.setting("Discord", "Webhook").is_empty();
+            if row_buttons(col, r, "discord report", vec![Btn::new("Send", "play").off(none)]).is_some() { app.call_ok("discord.report", json!({}), "Sent") }
+        }))
+    }
+
+    /// A few choices next to each other at the end of a row.
+    fn pick_row(&mut self, col: &mut Col, section: &str, name: &str, label: &str, choices: &[(&'static str, &'static str, &'static str)]) {
+        let r = row(col, label, "");
+        let items: Vec<(&str, &'static str)> = choices.iter().map(|x| (x.1, x.2)).collect();
+        let now = choices.iter().position(|x| x.0 == self.setting(section, name)).unwrap_or(0);
+        let w = seg_width(col.ui, &items);
+        if let Some(i) = seg(col.ui, at(r.right() - w, r.center().y - 17.0, w, 34.0), Id::new(("pick", section, name)), &items, now, Tabs::Small) { self.put(section, name, choices[i].0) }
+    }
+
+    fn picked(&self, who: Who) -> HashSet<String> {
+        match who { Who::Targets => self.sync_targets(), Who::Afk => self.accounts.iter().filter(|a| !a.no_afk).map(|a| a.id.clone()).collect(), Who::Rejoin => self.accounts.iter().filter(|a| !a.no_rejoin).map(|a| a.id.clone()).collect() }
+    }
+    fn pick(&mut self, who: Who, ids: HashSet<String>) {
+        let name = match who { Who::Targets => return self.set_targets(ids), Who::Afk => "noAfk", Who::Rejoin => "noRejoin" };
+        let before = self.picked(who);
+        for (out, changed) in [(true, before.difference(&ids).cloned().collect::<Vec<_>>()), (false, ids.difference(&before).cloned().collect())] { if !changed.is_empty() { self.tell("accounts.window", json!({"ids": changed, "values": {name: out}})) } }
+    }
+    fn sync_targets(&self) -> HashSet<String> { self.setting("AccountControl", "SyncTargets").split(',').filter(|x| !x.is_empty()).map(str::to_owned).collect() }
+    fn set_targets(&mut self, ids: impl IntoIterator<Item = String>) { let mut ids: Vec<String> = ids.into_iter().collect(); ids.sort(); self.put("AccountControl", "SyncTargets", ids.join(",")) }
+    /// The accounts that follow or are started again.
+    fn target_list(&mut self, col: &mut Col, id: &'static str, who: Who) {
+        panel(self, col, id, |app, col| {
+            let c = pal();
+            let picked = app.picked(who);
+            let mut bar = Bar::new(col.next(34.0));
+            if bar.end(col.ui, (id, "none"), Btn::new("None", "").small()) { app.pick(who, HashSet::new()) }
+            if bar.end(col.ui, (id, "all"), Btn::new("All", "").small()) { let all = app.accounts.iter().map(|a| a.id.clone()).collect(); app.pick(who, all) }
+            if bar.end(col.ui, (id, "checked"), Btn::new("Use selected", "check").small()) { if app.checked.is_empty() { app.bad("No accounts are selected in the list") } else { let all = app.checked.clone(); app.pick(who, all) } }
+            let room = bar.room();
+            let x = text_in(col.ui.painter(), room, "Accounts", outfit(15.0, 670), c.rose);
+            badge(col.ui.painter(), pos2(x + 8.0, room.center().y - 10.0), &app.accounts.iter().filter(|a| picked.contains(&a.id)).count().to_string(), "", 60.0);
+            col.y += 9.0;
+            let n = ((col.w + 8.0) / 178.0).floor().max(1.0) as usize;
+            let w = (col.w - 8.0 * (n as f32 - 1.0)) / n as f32;
+            let r = col.next((app.accounts.len().div_ceil(n) as f32 * 48.0 - 8.0).clamp(0.0, 210.0));
+            col.y += 6.0;
+            let all = app.accounts.clone();
+            Col::scroll(col.ui, r, Id::new(("targets", id)), Vec2::ZERO, 0.0, |inner| {
+                let (x0, y0) = (inner.x, inner.y);
+                for (i, a) in all.iter().enumerate() {
+                    let r = at(x0 + (i % n) as f32 * (w + 8.0), y0 + (i / n) as f32 * 48.0, w, 40.0);
+                    if !r.intersects(inner.ui.clip_rect()) { continue }
+                    let on = picked.contains(&a.id);
+                    let key = Id::new(("target", id, &a.id));
+                    let resp = inner.ui.interact(r, key, Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+                    hot(&resp);
+                    let s = press_scale(&resp, 1.0, 0.95);
+                    let (t, was) = (motion::on(key.with("lit"), on), motion::on(key.with("was"), resp.hovered()));
+                    let face = app.face(a);
+                    let name = app.name(a);
+                    moved(inner.ui, r.center(), s, Vec2::ZERO, |ui| {
+                        let p = ui.painter();
+                        p.rect_filled(r, 11.0, mix(rgb(0x1a121c), rgb(0x482839), t));
+                        border(p, r, 11.0, 1.0, mix(mix(c.edge, rgba(0xff9dc290), was), rgba(0xff95b9a0), t));
+                        check_mark(p, at(r.left() + 10.0, r.center().y - 8.5, 17.0, 17.0), key, on);
+                        avatar(p, at(r.left() + 35.0, r.center().y - 13.0, 26.0, 26.0), face);
+                        text_in(p, Rect::from_min_max(pos2(r.left() + 69.0, r.top()), pos2(r.right() - 9.0, r.bottom())), &name, outfit(13.5, 560), c.text);
+                    });
+                    if resp.clicked() { sound::play("switch", if on { 0.88 } else { 1.12 }); let mut next = picked.clone(); if !next.remove(&a.id) { next.insert(a.id.clone()); } app.pick(who, next) }
+                }
+                inner.y = y0 + all.len().div_ceil(n) as f32 * 48.0 - 8.0
+            });
+        })
+    }
+
+    fn sync_tab(&mut self, col: &mut Col) {
+        panel(self, col, "c2", |app, col| {
+            let r = row(col, "Main account", "Everyone else joins its server");
+            let source = app.account(app.setting("AccountControl", "SyncSource"));
+            let label = source.map_or("Pick an account".into(), |a| app.name(&a));
+            app.dd(col.ui, at(r.right() - 260.0, r.center().y - 17.0, 260.0, 34.0), Id::new("sync source"), "user", &label, ROW, |app| {
+                let options = app.accounts.iter().map(|a| Opt::new(app.name(a), "user").note(if app.control.live.contains(&a.id) { "In a server now".into() } else if a.presence == 2 { if a.playing.is_empty() { "In game".into() } else { a.playing.clone() } } else { String::new() }).image(app.faces.get(&a.id).cloned().unwrap_or_default()).value(a.id.clone())).collect();
+                Menu { search: Some(true), ..Menu::new(options, app.setting("AccountControl", "SyncSource"), |app, o| app.put("AccountControl", "SyncSource", &o.value)) }
+            });
+            app.toggle_row(col, "AccountControl", "PersistenceFollow", "Follow when it changes servers", "")
+        });
+        self.target_list(col, "sync", Who::Targets);
+        let mut bar = Bar::new(col.next(38.0));
+        if bar.end(col.ui, "sync now", Btn::new("Join its server", "play").pink()) { self.call("control.join", json!({}), |app, v| app.report_launch(&v)) }
+        text_in(col.ui.painter(), bar.room(), &self.control.status, outfit(12.5, 450), pal().dim);
+    }
+
+    fn relaunch_tab(&mut self, col: &mut Col) {
+        panel(self, col, "c3", |app, col| {
+            app.toggle_row(col, "AccountControl", "AutoRelaunch", "Start accounts again when they leave", "");
+            let r = row(col, "Place ID", "");
+            let saved = app.setting("AccountControl", "RelaunchPlaceId").to_owned();
+            if let Some(typed) = app.row_text(col, r, Id::new("relaunch place"), &saved, "Place ID or link", false) {
+                let id = super::inspector::place_in(&typed);
+                app.put("AccountControl", "RelaunchPlaceId", if id.is_empty() { typed } else { id })
+            }
+            let r = row(col, "Job ID or private server", "");
+            app.relaunch_box(col.ui, at(r.right() - 260.0, r.center().y - 17.0, 260.0, 34.0));
+            app.number_row(col, "AccountControl", "RelaunchWait", "Wait before starting again", 5.0, 3600.0, 5.0, "sec");
+            app.number_row(col, "AccountControl", "RelaunchDelay", "Wait between tries", 10.0, 3600.0, 5.0, "sec")
+        });
+        self.target_list(col, "relaunch", Who::Targets);
+        let r = col.next(24.0);
+        text_in(col.ui.painter(), r, &self.control.relaunch, outfit(12.5, 450), pal().dim);
+    }
+
+    fn watcher_tab(&mut self, col: &mut Col) {
+        panel(self, col, "w1", |app, col| {
+            app.toggle_row(col, "Watcher", "Enabled", "Watch Roblox windows", "");
+            app.toggle_row(col, "Watcher", "IgnoreExistingProcesses", "Leave windows alone that were already open", "");
+            app.toggle_row(col, "Watcher", "SaveWindowPositions", "Remember window positions", "")
+        });
+        panels(self, col, |app, col| panel(app, col, "w2", |app, col| {
+            head(col, "x", "Close a window when");
+            app.toggle_row(col, "Watcher", "ExitOnBeta", "It is back in the home menu", "");
+            app.toggle_row(col, "Watcher", "VerifyDataModel", "Ignore teleports", "");
+            app.toggle_row(col, "Watcher", "ExitIfNoConnection", "It is not connected", "");
+            app.number_row(col, "Watcher", "NoConnectionTimeout", "After", 1.0, 100_000.0, 5.0, "sec")
+        }), |app, col| panel(app, col, "w3", |app, col| {
+            head(col, "x", "Or when");
+            app.toggle_row(col, "Watcher", "CloseRbxMemory", "It uses too little memory", "");
+            app.number_row(col, "Watcher", "MemoryLowValue", "Less than", 1.0, 100_000.0, 50.0, "MB");
+            app.toggle_row(col, "Watcher", "CloseRbxWindowTitle", "Its title is different", "");
+            app.text_row(col, "Watcher", "ExpectedWindowTitle", "Expected title", "", false)
+        }));
+        panel(self, col, "w4", |app, col| {
+            app.number_row(col, "Watcher", "ScanInterval", "Check windows every", 1.0, 3600.0, 1.0, "sec");
+            app.number_row(col, "Watcher", "ReadInterval", "Read logs every", 50.0, 60_000.0, 50.0, "ms");
+            let r = row(col, "Roblox logs", "");
+            if row_buttons(col, r, "logs", vec![Btn::new("Open", "folder")]).is_some() { app.call("watcher.logs", json!({}), |app, v| if let Some(n) = v.as_u64().filter(|n| *n > 0) { app.ok(format!("{} opened", plural(n as usize, "log"))) }) }
+            let r = row(col, "Handle by Sysinternals", "Finds logs that can't be matched by time");
+            if row_buttons(col, r, "handle", vec![Btn::new("Terms", "note")]).is_some() { app.call("watcher.handle", json!({"open": true}), |app, v| if v.as_bool().unwrap_or(false) { app.ok("Its terms are accepted") }) }
+        })
+    }
+}
