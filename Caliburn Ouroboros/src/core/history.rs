@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 /// How many are kept.
-const KEPT: usize = 1000;
+pub const KEPT: usize = 1000;
 
 /// The oldest one first. Read from the file when it is first needed.
 static LIST: Mutex<Option<Vec<Value>>> = Mutex::new(None);

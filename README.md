@@ -46,6 +46,7 @@ The files are not signed, so Windows can show "Windows protected your PC". Click
 - 5.1.3: Discord screenshots work for minimized windows too
 - 5.1.3: Auto Minimize, Auto Arrange and Window opacity are together in Settings > Performance
 - 5.1.3: The window stays in view when the screens change
+- 5.1.4: Logins and closed forms leave nothing behind in memory
 
 ## New in 5
 

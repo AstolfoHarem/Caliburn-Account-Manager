@@ -676,6 +676,55 @@ mod check {
         assert_eq!(app.pics.keys().collect::<Vec<_>>(), ["seen"]);
     }
 
+    /// What was typed into a form, also a password, is gone with the form. The boxes of the window itself stay.
+    #[test]
+    fn closed_forms_are_forgotten() {
+        use egui::text_edit::TextEditState;
+        use super::super::{kit::Text, layers::Dialog, layers::Field};
+        let (mut app, _) = app(|_, _, _| Ok(Value::Null));
+        let ctx = app.ctx.clone();
+        super::super::paint::install(&ctx);
+        let (mut time, mut search) = (0.0, String::from("abc"));
+        let mut draw = |app: &mut App, events: Vec<egui::Event>| for events in [events, vec![], vec![]] {
+            time += 0.3;
+            let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1144.0, 804.0))), time: Some(time), events, ..Default::default() };
+            let mut shown = ctx.run_ui(input, |ui| {
+                motion::begin(&app.ctx.clone(), false, false, 0.0);
+                super::super::kit::begin(&app.ctx.clone());
+                app.shell = app.ctx.content_rect();
+                Text::new("Search").show(ui, Rect::from_min_size(egui::pos2(20.0, 20.0), egui::vec2(200.0, 36.0)), Id::new("search"), &mut search);
+                app.draw_layers()
+            });
+            shown.textures_delta.clear();
+        };
+        let kept = |app: &App| app.ctx.data(|data| (data.count::<TextEditState>(), data.count::<egui::scroll_area::State>()));
+
+        draw(&mut app, vec![]);
+        let before = kept(&app);
+        assert_eq!(before, (1, 0));
+        for round in 0..3 {
+            app.modal(Dialog::new("Password", "Test").field(Field::new("Password", "password", "").password()).field(Field::new("Note", "note", "").area()));
+            draw(&mut app, vec![]);
+            draw(&mut app, vec![egui::Event::Text("secret".into())]);
+            assert_eq!(kept(&app), (3, 2), "the form is there in round {round}");
+            if round == 1 { app.modal(Dialog::new("Another", "Test").field(Field::new("Name", "name", ""))); draw(&mut app, vec![]); assert_eq!(kept(&app), (2, 1), "only the new form is there") }
+            app.close_dialog();
+            draw(&mut app, vec![]);
+            assert!(app.dialog.is_none() && app.layers.is_empty());
+            assert_eq!(kept(&app), before, "nothing of the form stays in round {round}");
+        }
+    }
+    #[test]
+    fn the_history_has_an_end() {
+        let (mut app, _) = app(|_, _, _| Ok(Value::Null));
+        app.history_news(&json!({"at": 1, "kind": "joined"}));
+        assert!(app.history.rows.is_none(), "it is read when the page opens");
+        app.history.rows = Some(vec![]);
+        for at in 1..=1300 { app.history_news(&json!({"at": at, "kind": "joined"})) }
+        let rows = app.history.rows.as_ref().unwrap();
+        assert_eq!((rows.len(), rows[0].at, rows[999].at), (1000, 1300, 301), "the newest ones stay");
+    }
+
     #[test]
     fn switches_are_the_same_everywhere() { for own in OWN { one_switch(own) } }
     fn one_switch(own: &Own) {

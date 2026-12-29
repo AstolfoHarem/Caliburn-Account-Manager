@@ -138,6 +138,25 @@ fn places_on_the_screen() {
     assert!(middle.width > 0 && middle.width <= 880 && middle.height > 0 && middle.height <= 740);
 }
 
+/// Windows only allows 10000 icons, brushes and fonts in one program. Other checks run at the same time, so a few more are fine.
+#[test]
+fn the_windows_leave_no_icons() {
+    use windows::Win32::{System::Threading::{GR_GDIOBJECTS, GetCurrentProcess, GetGuiResources}, UI::WindowsAndMessaging::{DestroyWindow, DispatchMessageW, MSG, PM_REMOVE, PeekMessageW}};
+    let _turn = lock(&TURN);
+    let _place = Place::new();
+    let used = || unsafe { GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS) } as i64;
+    let once = || unsafe {
+        let frame = window::Frame::create(FAR, |_| true).ok().expect("a window");
+        let mut message = MSG::default();
+        while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() { DispatchMessageW(&message); }
+        DestroyWindow(frame.window).unwrap();
+    };
+    once();
+    let before = used();
+    for _ in 0..5 { once() }
+    assert!(used() - before < 20, "{} more after 5 windows", used() - before);
+}
+
 #[test]
 fn the_config() {
     let _turn = lock(&TURN);

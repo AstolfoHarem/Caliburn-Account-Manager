@@ -61,11 +61,15 @@ impl Frame {
             SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
             let program = GetModuleHandleW(None).map_err(fail)?;
             let name = w!("CaliburnBrowser");
-            let mut icons = [HICON::default(); 2];
-            if let Ok(file) = std::env::current_exe() { ExtractIconExW(&HSTRING::from(file.as_os_str()), 0, Some(&mut icons[0]), Some(&mut icons[1]), 1); }
 
-            let class = WNDCLASSEXW { cbSize: size_of::<WNDCLASSEXW>() as u32, lpfnWndProc: Some(messages), hInstance: program.into(), hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(), hbrBackground: CreateSolidBrush(BACK), lpszClassName: name, hIcon: icons[0], hIconSm: icons[1], ..Default::default() };
-            RegisterClassExW(&class); // fails when it is there already, which is fine
+            // All windows share this class with its icons, so it is only made for the first one.
+            static CLASS: std::sync::Once = std::sync::Once::new();
+            CLASS.call_once(|| {
+                let mut icons = [HICON::default(); 2];
+                if let Ok(file) = std::env::current_exe() { ExtractIconExW(&HSTRING::from(file.as_os_str()), 0, Some(&mut icons[0]), Some(&mut icons[1]), 1); }
+                let class = WNDCLASSEXW { cbSize: size_of::<WNDCLASSEXW>() as u32, lpfnWndProc: Some(messages), hInstance: program.into(), hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(), hbrBackground: CreateSolidBrush(BACK), lpszClassName: name, hIcon: icons[0], hIconSm: icons[1], ..Default::default() };
+                RegisterClassExW(&class);
+            });
 
             let window = CreateWindowExW(WINDOW_EX_STYLE(0), name, w!("Roblox"), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, area.x, area.y, area.width, area.height, None, None, Some(program.into()), None).map_err(fail)?;
             let child = |class: PCWSTR, text: PCWSTR, style: u32, id: usize| CreateWindowExW(WINDOW_EX_STYLE(0), class, text, WS_CHILD | WS_VISIBLE | WINDOW_STYLE(style), 0, 0, 0, 0, Some(window), Some(HMENU(id as _)), Some(program.into()), None);

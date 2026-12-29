@@ -2,7 +2,7 @@
 use super::{kit::layer as layer_, app::{Act, App, Rep, flag as is, text as get}, kit::*, menu::{BIG, Menu, Opt}, motion, paint::*, sound};
 use egui::{Color32, Id, Order, Rect, Sense, Ui, Vec2, pos2, vec2};
 use serde_json::{Value, json};
-use std::{collections::HashMap, rc::Rc};
+use std::{cell::RefCell, collections::{HashMap, HashSet}, rc::Rc};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Sheet { Settings, Servers, Control, Avatars, Friends, Items }
@@ -13,6 +13,26 @@ pub enum Layer { Library, Sheet(Sheet), Finder, Popup, Viewer, /// Ctrl K
 type LeavingKey = (&'static str, Layer);
 fn out_id(layer: Layer) -> Id { let key: LeavingKey = ("layer out", layer); Id::new(key) }
 fn in_id(layer: Layer) -> Id { Id::new(("layer in", layer)) }
+
+thread_local! {
+    /// The text boxes and scrolling places of the open form and of the finder, with the layer they are in.
+    static ONCE: RefCell<HashSet<(Id, Id)>> = RefCell::default();
+}
+/// Every form has text boxes of its own, and the drawing library would keep what was typed into them forever, also a password.
+/// What is noted here is forgotten together with its form.
+pub fn once(ui: &Ui, id: Id) {
+    let here = ui.layer_id().id;
+    if [Layer::Popup, Layer::Finder].iter().any(|layer| here == Id::new(("layer", *layer))) { ONCE.with_borrow_mut(|all| { all.insert((here, id)); }) }
+}
+fn forget(ctx: &egui::Context, layer: Layer) {
+    let here = Id::new(("layer", layer));
+    ctx.data_mut(|data| ONCE.with_borrow_mut(|all| all.retain(|(layer, id)| {
+        if *layer != here { return true }
+        data.remove::<egui::text_edit::TextEditState>(*id);
+        data.remove::<egui::scroll_area::State>(*id);
+        false
+    })))
+}
 
 impl App {
     pub fn open_layer(&mut self, layer: Layer) {
@@ -59,6 +79,7 @@ impl App {
                 self.layers.retain(|l| *l != layer);
                 self.set.leaving.remove(&layer);
                 if layer == Layer::Popup { self.dialog = None }
+                forget(&ctx, layer);
                 continue
             }
             let id = Id::new(("layer", layer));
@@ -183,13 +204,15 @@ impl Col<'_> {
     pub fn scroll(ui: &mut Ui, r: Rect, id: Id, pad: Vec2, gap: f32, draw: impl FnOnce(&mut Col)) -> egui::scroll_area::State {
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r).id_salt(id));
         child.set_clip_rect(r.intersect(ui.clip_rect()));
-        egui::ScrollArea::vertical().id_salt(id).auto_shrink([false, false]).max_height(r.height()).show(&mut child, |ui| {
+        let shown = egui::ScrollArea::vertical().id_salt(id).auto_shrink([false, false]).max_height(r.height()).show(&mut child, |ui| {
             let start = ui.next_widget_position();
             let mut col = Col { x: start.x + pad.x, y: start.y + pad.y, w: r.width() - pad.x * 2.0, gap, line: false, ui };
             draw(&mut col);
             let bottom = col.y - col.gap + pad.y;
             ui.allocate_rect(Rect::from_min_max(start, pos2(start.x + r.width(), bottom.max(start.y))), Sense::hover());
-        }).state
+        });
+        once(ui, shown.id);
+        shown.state
     }
 }
 
@@ -326,6 +349,7 @@ impl App {
         self.toast_count += 1;
         d.form.serial = self.toast_count;
         let replaced = self.top() == Some(Layer::Popup);
+        forget(&self.ctx, Layer::Popup);
         self.dialog = Some(d);
         self.open_layer(Layer::Popup);
         if replaced { motion::start(in_id(Layer::Popup)); sound::play("open", 1.2); sound::play_in("pop", 1.2, 0.15) }

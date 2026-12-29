@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 // Files
@@ -112,7 +112,8 @@ impl Cef {
         let sent = writeln!(input, "{start}").and_then(|_| input.flush());
 
         let (sender, ready) = channel();
-        let page: Arc<Mutex<Option<Arc<Page>>>> = Arc::default();
+        // The page has the connection, so the connection must not keep the page: both would stay in memory after every login.
+        let page: Arc<Mutex<Weak<Page>>> = Arc::default();
         let input = Mutex::new(input);
         let hearing = (page.clone(), Mutex::new(sender));
         let wire = Wire::new(move |text| { let mut input = lock(&input); writeln!(input, "{text}").and_then(|_| input.flush()).is_ok() }, move |_, event| hear(event, &hearing.0, &hearing.1));
@@ -132,15 +133,15 @@ impl Cef {
         }
 
         let opened = Arc::new(Page::new(wire, None));
-        *lock(&page) = Some(opened.clone());
+        *lock(&page) = Arc::downgrade(&opened);
         opened.start()?;
         Ok(Cef { page: opened, running })
     }
 }
 
 /// The helper adds three events of its own to those of the page.
-fn hear(event: &Value, page: &Mutex<Option<Arc<Page>>>, ready: &Mutex<Sender<Out>>) {
-    let current = lock(page).clone();
+fn hear(event: &Value, page: &Mutex<Weak<Page>>, ready: &Mutex<Sender<Out>>) {
+    let current = lock(page).upgrade();
     match event["method"].as_str().unwrap_or_default() {
         "helper.ready" => { let _ = lock(ready).send(Ok(())); }
         "helper.failed" => { let _ = lock(ready).send(broken(event["params"]["text"].as_str().unwrap_or_default())); }

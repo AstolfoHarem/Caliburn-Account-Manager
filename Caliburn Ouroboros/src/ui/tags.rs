@@ -140,7 +140,7 @@ impl App {
 
 /// Something that happened to an account.
 #[derive(Clone)]
-pub struct Event { at: i64, id: String, name: String, kind: String, reason: String, game: String, place: String, seconds: Option<i64> }
+pub struct Event { pub at: i64, id: String, name: String, kind: String, reason: String, game: String, place: String, seconds: Option<i64> }
 impl Event {
     pub fn read(v: &Value) -> Event { Event { at: int(v, "at"), id: text(v, "id"), name: text(v, "name"), kind: text(v, "kind"), reason: text(v, "text"), game: text(v, "game"), place: text(v, "place"), seconds: v["seconds"].as_i64() } }
     fn bad(&self) -> bool { matches!(self.kind.as_str(), "lost" | "failed") }
@@ -165,7 +165,7 @@ fn day_of(at: i64) -> String {
 }
 
 #[derive(Default)]
-pub struct HistoryView { rows: Option<Vec<Event>>, who: String, kind: usize }
+pub struct HistoryView { pub rows: Option<Vec<Event>>, who: String, kind: usize }
 
 impl App {
     pub fn load_history(&mut self) { self.ask("history", json!({}), |app, v| if let Ok(v) = v { app.history.rows = Some(list(&v).iter().map(Event::read).collect()) }) }
@@ -173,7 +173,8 @@ impl App {
         let Some(rows) = &mut self.history.rows else { return };
         let new = Event::read(v);
         let place = rows.iter().position(|e| e.at <= new.at).unwrap_or(rows.len());
-        rows.insert(place, new)
+        rows.insert(place, new);
+        rows.truncate(crate::core::history::KEPT)
     }
     pub fn history_tab(&mut self, col: &mut Col, room: Rect) {
         let c = pal();

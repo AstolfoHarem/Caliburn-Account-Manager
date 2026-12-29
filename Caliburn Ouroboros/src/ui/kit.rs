@@ -361,8 +361,11 @@ impl<'a> Text<'a> {
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).id_salt(id).layout(egui::Layout::top_down(egui::Align::Min)));
         child.set_clip_rect(ui.clip_rect().intersect(if self.bare { r.expand2(vec2(1.0, 0.0)) } else { r.shrink(1.0) }));
         let resp = if self.area {
-            egui::ScrollArea::vertical().id_salt(id.with("scroll")).max_height(inner.height()).auto_shrink([false, false]).show(&mut child, |ui| ui.add(edit.desired_rows(((inner.height()) / (self.font.size * 1.3)) as usize))).inner
+            let shown = egui::ScrollArea::vertical().id_salt(id.with("scroll")).max_height(inner.height()).auto_shrink([false, false]).show(&mut child, |ui| ui.add(edit.desired_rows(((inner.height()) / (self.font.size * 1.3)) as usize)));
+            super::layers::once(ui, shown.id);
+            shown.inner
         } else { child.add_sized(inner.size(), edit) };
+        super::layers::once(ui, id);
         if text.is_empty() && !self.hint.is_empty() {
             let color = rgb(0xaa98ae);
             if self.area { text_block(&p.with_clip_rect(inner.intersect(p.clip_rect())), inner.min, inner.width(), self.hint, self.font.clone(), color); }

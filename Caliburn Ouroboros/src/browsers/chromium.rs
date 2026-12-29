@@ -10,7 +10,7 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
 // Download
@@ -138,8 +138,9 @@ fn quoted(text: &str) -> String {
     match text.split_once('=') { Some((name, value)) if name.starts_with("--") => format!("{name}=\"{value}\""), _ => format!("\"{text}\"") }
 }
 
-/// What the thread that reads events has to know.
-struct Shared { page: Mutex<Option<Arc<Page>>>, found: Mutex<Option<Sender<(String, String)>>>, agent: OnceLock<Value>, watch: Option<Arc<nopecha::Frames>> }
+/// What the thread that reads events has to know. The page has the connection and the connection has this, so this must not keep the page:
+/// otherwise all of them would stay in memory after every login.
+struct Shared { page: Mutex<Weak<Page>>, found: Mutex<Option<Sender<(String, String)>>>, agent: OnceLock<Value>, watch: Option<Arc<nopecha::Frames>> }
 
 impl Shared {
     fn hear(&self, wire: &Wire, event: &Value) {
@@ -159,11 +160,11 @@ impl Shared {
                 wire.tell(Some(session), "Runtime.runIfWaitingForDebugger", json!({}));
             }
             "Target.detachedFromTarget" => {
-                let page = lock(&self.page).clone();
+                let page = lock(&self.page).upgrade();
                 if let Some(page) = page.filter(|page| page.session.as_deref() == params["sessionId"].as_str()) { page.close(); }
             }
             _ => {
-                let page = lock(&self.page).clone();
+                let page = lock(&self.page).upgrade();
                 if let Some(page) = page.filter(|page| page.session.as_deref() == event["sessionId"].as_str()) { page.hear(event); }
                 if let Some(watch) = &self.watch { watch.hear(event); }
             }
@@ -217,7 +218,7 @@ impl Chromium {
         lock(&shared.found).take();
 
         let page = Arc::new(Page::new(wire.clone(), Some(session.clone())));
-        *lock(&shared.page) = Some(page.clone());
+        *lock(&shared.page) = Arc::downgrade(&page);
         page.start()?;
         if !alone { let _ = page.ask("Page.bringToFront", json!({}), 10); }
         if let Some(watch) = &shared.watch { watch.start(&page)?; nopecha::watch(watch.clone(), page.clone()); }
@@ -261,6 +262,24 @@ impl Session for Chromium {
 #[cfg(test)]
 mod checks {
     use super::*;
+
+    #[test]
+    fn nothing_stays_after_a_login() {
+        let shared = Arc::new(Shared { page: Mutex::default(), found: Mutex::default(), agent: OnceLock::new(), watch: None });
+        let hearing = shared.clone();
+        let wire = Wire::new(|_| true, move |wire, event| hearing.hear(wire, event));
+        let page = Arc::new(Page::new(wire.clone(), Some("one".into())));
+        *lock(&shared.page) = Arc::downgrade(&page);
+
+        wire.receive(r#"{"method":"Target.detachedFromTarget","params":{"sessionId":"two"}}"#);
+        assert!(!page.closed(), "another page was closed");
+        wire.receive(r#"{"method":"Target.detachedFromTarget","params":{"sessionId":"one"}}"#);
+        assert!(page.closed(), "it still hears the browser");
+
+        let left = (Arc::downgrade(&wire), Arc::downgrade(&page));
+        drop((shared, wire, page));
+        assert!(left.0.upgrade().is_none() && left.1.upgrade().is_none());
+    }
 
     #[test]
     fn arguments_and_agent() {
