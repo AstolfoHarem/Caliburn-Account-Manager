@@ -43,6 +43,12 @@ pub fn limits(now: &str) -> Vec<Opt> {
     if !matches!(now, "" | "0") && !all.iter().any(|x| x == now) { all.push(now.to_owned()); all.sort_by(|a, b| a.parse::<f64>().unwrap_or(0.0).total_cmp(&b.parse().unwrap_or(0.0))) }
     std::iter::once(Opt::new("Off", "gauge").value("0")).chain(all.into_iter().map(|x| Opt::new(format!("{x}%"), "gauge").value(x))).collect()
 }
+/// How often Auto Rejoin tries. 0 is without an end.
+pub fn tries(now: &str) -> Vec<Opt> {
+    let mut all = vec![1, 3, 5, 10, 25, 50, 100];
+    if let Ok(now) = now.parse::<u32>() && now > 0 && !all.contains(&now) { all.push(now); all.sort() }
+    all.into_iter().map(|n| Opt::new(n.to_string(), "refresh").value(n.to_string())).chain([Opt::new("Unlimited", "refresh").value("0")]).collect()
+}
 fn words(text: &str) -> String {
     let mut out = String::new();
     for (i, ch) in text.chars().enumerate() {
@@ -267,14 +273,16 @@ impl App {
         let all = |what: fn(&Account) -> bool| accounts.iter().all(|a| what(a));
         let same = accounts.iter().all(|a| a.limit == first.limit);
         let limit = if !same { String::new() } else if first.limit.is_empty() { "0".into() } else { first.limit.clone() };
-        let before = [("limit", limit.clone()), ("startAway", all(|a| a.start_away).to_string()), ("noAfk", all(|a| a.no_afk).to_string()), ("rejoin", all(|a| a.rejoin).to_string())];
+        let before = [("limit", limit.clone()), ("startAway", all(|a| a.start_away).to_string()), ("noAfk", all(|a| a.no_afk).to_string()), ("rejoin", accounts.iter().all(|a| self.does(&REJOIN, a)).to_string()), ("minimize", accounts.iter().all(|a| self.does(&MINIMIZE, a)).to_string())];
         let d = d.choice("CPU limit, of the whole PC", "limit", limits(&limit), limit, true, "Different")
-            .check("startAway", "Start in background", before[1].1 == "true").check("noAfk", "No Anti-AFK", before[2].1 == "true").check("rejoin", "Auto Rejoin", before[3].1 == "true")
+            .check("minimize", "Auto Minimize", before[4].1 == "true").check("startAway", "Start in background", before[1].1 == "true").check("noAfk", "No Anti-AFK", before[2].1 == "true").check("rejoin", "Auto Rejoin", before[3].1 == "true")
             .submit("Save", move |app, form| {
                 // Accounts keep what was not touched.
                 let values: serde_json::Map<String, Value> = before.iter().filter(|(name, old)| form.get(name) != old).map(|(name, _)| (name.to_string(), json!(form.get(name)))).collect();
                 if values.is_empty() { return true }
-                app.form_call("accounts.window", json!({"ids": ids, "values": values}), |app, _| app.ok("Saved"))
+                let picked = ids.clone();
+                let turned_on: Vec<&'static Own> = OWN.into_iter().filter(|own| values.get(own.name).is_some_and(|on| on == "true")).collect();
+                app.form_call("accounts.window", json!({"ids": ids, "values": values}), move |app, _| { for own in turned_on { app.resume(own, &picked) } app.ok("Saved") })
             });
         self.modal(d)
     }

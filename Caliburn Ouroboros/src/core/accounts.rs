@@ -113,13 +113,29 @@ pub fn view(account: &Account) -> Value {
             "rejoin": !data.field(super::live::COMES_BACK).is_empty(),
             "tags": data.tags(),
             "startAway": !data.field(super::stage::START_AWAY).is_empty(),
+            "minimize": !data.field(super::account_control::MINIMIZES).is_empty(),
+            "random": !data.field(super::launcher::RANDOM).is_empty(),
         })
     })
 }
 
 // Loading
 
-pub fn load() {
+pub fn load() { read_list(); share_switches() }
+
+/// These were one switch for everyone before 5.1.2. Whoever had one on keeps it for the accounts from then.
+fn share_switches() {
+    if !ready() { return }
+    for (section, name, field) in [("AccountControl", "MinimizeJoined", super::account_control::MINIMIZES), ("General", "ShuffleJobId", super::launcher::RANDOM)] {
+        if !settings::on(section, name) { continue }
+        let accounts = all();
+        for account in &accounts { account.edit(|data| data.set_field(field, "true")); }
+        if !accounts.is_empty() { save_now() }
+        settings::set(section, name, "false");
+    }
+}
+
+fn read_list() {
     *lock(&LOAD_PROBLEM) = None;
     let file = paths::accounts();
 
@@ -176,6 +192,7 @@ pub fn unlock(password: &str) -> Out {
     use_list(parse(&open(&fs::read(paths::accounts())?, &hash)?)?);
     *lock(&PASSWORD) = Some(cryptography::hide(&hash)?);
     set_status(State::Ready);
+    share_switches();
     Ok(())
 }
 
@@ -484,7 +501,7 @@ pub fn undo_remove() -> Out<Vec<String>> {
 pub fn undos() -> usize { lock(&REMOVED).len() }
 
 /// The settings an account has for its window.
-pub const WINDOW: [(&str, &str); 4] = [("limit", super::power::LIMIT), ("noAfk", super::afk::LEFT_OUT), ("rejoin", super::live::COMES_BACK), ("startAway", super::stage::START_AWAY)];
+pub const WINDOW: [(&str, &str); 6] = [("limit", super::power::LIMIT), ("noAfk", super::afk::LEFT_OUT), ("rejoin", super::live::COMES_BACK), ("startAway", super::stage::START_AWAY), ("minimize", super::account_control::MINIMIZES), ("random", super::launcher::RANDOM)];
 
 pub fn edit_window(ids: &[String], values: &Value) -> Out {
     let limit = match values.get("limit").map(|limit| limit.words().trim().replace(['%', ','], "")) {

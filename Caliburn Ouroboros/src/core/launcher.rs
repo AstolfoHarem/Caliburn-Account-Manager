@@ -30,6 +30,10 @@ pub fn running(account: &Account) -> bool {
 /// When each account was started last.
 static STARTS: Mutex<Option<HashMap<i64, Instant>>> = Mutex::new(None);
 
+/// Accounts with this field join a random server when only a game is given.
+pub const RANDOM: &str = "RandomServer";
+fn random(account: &Account) -> bool { settings::on("General", "ShufflePicked") && !account.field(RANDOM).is_empty() }
+
 /// Whether this account was started a moment ago, or is about to be. Its window can take a while.
 pub fn just_started(account: &Account) -> bool {
     account.read(|data| data.launching.is_some()) || lock(&STARTS).as_ref().and_then(|starts| starts.get(&account.user_id)).is_some_and(|start| start.elapsed() < Duration::from_secs(60))
@@ -130,7 +134,7 @@ fn start(account: &Login, destination: &Destination, close_last: bool, may_ask: 
 
     let tracker = account.tracker();
 
-    if destination.job.is_empty() && destination.follow == 0 && !destination.private() && settings::on("General", "ShuffleJobId") { destination.job = servers::shuffle(destination.place)?.unwrap_or_default() }
+    if destination.job.is_empty() && destination.follow == 0 && !destination.private() && random(account) { destination.job = servers::shuffle(destination.place)?.unwrap_or_default() }
 
     if destination.private() {
         destination.find_access_code(account)?;
@@ -160,6 +164,7 @@ fn start(account: &Login, destination: &Destination, close_last: bool, may_ask: 
     }
 
     lock(&STARTS).get_or_insert_default().insert(account.user_id, Instant::now());
+    super::account_control::wanted(account.user_id);
     let following = if destination.follow > 0 { format!(", following {}", destination.follow) } else { String::new() };
     log::info(&format!("Started {} for place {}{following} {}", account.username(), destination.place, destination.job));
     accounts::save();

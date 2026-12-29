@@ -24,7 +24,8 @@ const DEFAULTS: &[(&str, &[(&str, &str)])] = &[
         ("SavePasswords", "true"),
         ("ServerRegionFormat", "<city>, <countryCode>"),
         ("MaxRecentGames", "8"),
-        ("ShuffleJobId", "false"),
+        ("ShuffleJobId", "false"), // for everyone, before 5.1.2
+        ("ShufflePicked", "true"), // only for the accounts it was turned on for
         ("ShuffleChoosesLowestServer", "false"),
         ("ShufflePageCount", "5"),
         ("IPApiLink", "http://ip-api.com/json/<ip>"),
@@ -68,7 +69,6 @@ const DEFAULTS: &[(&str, &[(&str, &str)])] = &[
         ("AlwaysOnTop", "false"),
         ("Bounds", ""),
         ("PillPosition", ""),
-        ("MinimizeAfterLaunch", "false"),
         ("Language", ""), // empty: the language of Windows
         ("ServerView", "list"),
     ]),
@@ -76,7 +76,8 @@ const DEFAULTS: &[(&str, &[(&str, &str)])] = &[
     ("AccountControl", &[
         ("StartOnLaunch", "false"),
         ("AutoMinimize", "false"),
-        ("MinimizeJoined", "false"),
+        ("MinimizeJoined", "false"), // for everyone, before 5.1.2
+        ("MinimizePicked", "true"), // only for the accounts it was turned on for
         ("Opacity", "100"),
         ("AutoCloseExcess", "false"),
         ("MaximumInstances", "0"),
@@ -87,6 +88,7 @@ const DEFAULTS: &[(&str, &[(&str, &str)])] = &[
         ("RelaunchJobId", ""),
         ("SyncSource", ""),
         ("SyncTargets", ""),
+        ("RelaunchTargets", ""), // the same as above before 5.1.2
         ("PersistenceFollow", "false"),
         ("AutoGrid", "false"),
     ]),
@@ -103,7 +105,7 @@ const DEFAULTS: &[(&str, &[(&str, &str)])] = &[
         ("Enabled", "true"), // only for the accounts it was turned on for
         ("SameServer", "true"),
         ("Wait", "5"),
-        ("Tries", "5"),
+        ("Tries", "5"), // 0 is without an end
     ]),
     ("Performance", &[
         ("MuteBackground", "false"),
@@ -160,6 +162,10 @@ pub fn load() -> Out {
         general.set("SettingsFrom", "4");
         general.set("EnableMultiRbx", "true");
     }
+
+    // Relaunch and Server sync had one list together.
+    let control = ini.section("AccountControl");
+    if !control.exists("RelaunchTargets") { let same = control.get("SyncTargets").unwrap_or(EMPTY).to_owned(); control.set("RelaunchTargets", &same) }
 
     *lock(&INI) = Some(ini);
     Ok(())

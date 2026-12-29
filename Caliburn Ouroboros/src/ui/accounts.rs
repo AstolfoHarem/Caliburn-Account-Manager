@@ -121,7 +121,11 @@ impl App {
         self.tell("accounts.edit", json!({"ids": [id], "values": {"fav": fav}}))
     }
     pub fn clear_search(&mut self) { self.search.clear(); self.group.clear(); self.stars = false }
-    pub fn toggle_setting(&mut self, section: &str, name: &str) { let on = !self.on(section, name); self.put(section, name, on) }
+    pub fn toggle_setting(&mut self, section: &str, name: &str) {
+        if self.nobody_picked(section, name) { return self.show_picks(section, name) }
+        let on = !self.on(section, name);
+        self.put(section, name, on)
+    }
     pub fn set_theme(&mut self, theme: &str) {
         if self.setting("Interface", "Theme") != theme { sound::play("theme", 1.0); self.put("Interface", "Theme", theme) }
     }

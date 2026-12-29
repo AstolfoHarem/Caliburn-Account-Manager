@@ -307,7 +307,6 @@ Keep minimized	Manter minimizadas
 Close over limit	Fechar acima do limite
 Window limit	Limite de janelas
 0 = off	0 = desativado
-Open on start	Abrir ao iniciar
 Bring back	Trazer de volta
 Move to the background	Mover para segundo plano
 Show	Mostrar
@@ -384,7 +383,6 @@ Check windows	Verificar janelas
 Read logs	Ler logs
 Roblox logs	Logs do Roblox
 Terms	Termos
-Its terms are accepted	Os termos foram aceitos
 Only run scripts you trust. They can use the account.	Só rode scripts em que você confia. Eles podem usar a conta.
 Off	Desativado
 Opens a browser	Abre um navegador
@@ -607,7 +605,6 @@ Server Job ID	Job ID do servidor
 Login expired	Login expirado
 Log in again to join	Faça login de novo para entrar
 Log in	Fazer login
-Minimize this app	Minimizar este app
 Stop launching	Parar de iniciar
 Favorite added	Favorito adicionado
 Stopped	Parado
@@ -1132,6 +1129,10 @@ min	min
 {n}% CPU	{n}% CPU
 Keep	Manter
 Duplicate slot	Duplicar slot
+Show this page on start	Mostrar esta página ao iniciar
+Unzip Handle into the folder that opened	Extraia o Handle na pasta que abriu
+Unlimited	Sem limite
+{} stays closed	{} continua fechada
 Uninstall	Desinstalar
 Uninstall the app?	Desinstalar o app?
 Uninstalling	Desinstalando

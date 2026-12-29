@@ -37,6 +37,10 @@ The files are not signed, so Windows can show "Windows protected your PC". Click
 - Updates are signed. The app refuses one that is not
 - A single account starts without the delay
 - 5.1.1: Uninstall in the start menu, in the folder of the app and in Settings > About
+- 5.1.2: Auto Minimize and Random server are set for each account
+- 5.1.2: Auto Rejoin can try without a limit
+- 5.1.2: Relaunch and Server sync each have their own list of accounts
+- 5.1.2: Auto Relaunch leaves accounts closed that you closed in the app
 
 ## New in 5
 

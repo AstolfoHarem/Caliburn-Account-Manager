@@ -307,7 +307,6 @@ Keep minimized	Держать свёрнутыми
 Close over limit	Закрывать сверх лимита
 Window limit	Лимит окон
 0 = off	0 = выкл.
-Open on start	Открывать при старте
 Bring back	Вернуть
 Move to the background	Убрать в фон
 Show	Показать
@@ -384,7 +383,6 @@ Check windows	Проверка окон
 Read logs	Чтение логов
 Roblox logs	Логи Roblox
 Terms	Условия
-Its terms are accepted	Условия приняты
 Only run scripts you trust. They can use the account.	Запускай только скрипты, которым доверяешь. У них есть доступ к аккаунту.
 Off	Выкл.
 Opens a browser	Откроет браузер
@@ -607,7 +605,6 @@ Server Job ID	Job ID сервера
 Login expired	Сессия истекла
 Log in again to join	Войди в аккаунт снова, чтобы зайти
 Log in	Войти
-Minimize this app	Свернуть это приложение
 Stop launching	Остановить запуск
 Favorite added	Добавлено в избранное
 Stopped	Остановлено
@@ -1132,6 +1129,10 @@ min	мин
 {n}% CPU	{n}% ЦП
 Keep	Оставить
 Duplicate slot	Копировать слот
+Show this page on start	Показывать эту страницу при запуске
+Unzip Handle into the folder that opened	Распакуй Handle в открывшуюся папку
+Unlimited	Без лимита
+{} stays closed	{} остаётся закрытым
 Uninstall	Удалить программу
 Uninstall the app?	Удалить программу?
 Uninstalling	Удаление

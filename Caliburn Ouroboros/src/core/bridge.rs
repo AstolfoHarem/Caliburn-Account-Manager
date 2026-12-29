@@ -389,9 +389,9 @@ fn launching(op: &str, a: &Arguments) -> Out<Value> {
             if found.is_empty() { return problem("Roblox is not running") }
 
             match what.as_str() {
-                "close" => players::close(&found),
+                "close" => { account_control::stay_closed(&found); players::close(&found) }
                 "minimize" => for player in &found { player.minimize(); },
-                "show" => for player in &found { player.show(); },
+                "show" => for player in &found { account_control::opened(player.id); player.show(); },
                 "count" => {}
                 _ => return problem("Unknown request"),
             }
@@ -400,7 +400,7 @@ fn launching(op: &str, a: &Arguments) -> Out<Value> {
         }
 
         "players.windows" => return Ok(players::every().iter().filter(|player| player.window().is_some()).count().into()),
-        "players.closeAll" => return Ok(players::close_all()),
+        "players.closeAll" => { account_control::stay_closed(&players::every()); return Ok(players::close_all()) }
         "multi.fix" => engine::check_multi(true)?,
 
         "version" => return Ok(launcher::version().into()),
@@ -410,7 +410,7 @@ fn launching(op: &str, a: &Arguments) -> Out<Value> {
         "control.join" => return account_control::join_source(),
 
         "watcher.logs" => return Ok(watcher::open_logs()?.into()),
-        "watcher.handle" => { if a.flag("open") { watcher::show_handle_terms()? } return Ok(watcher::handle_accepted().into()) }
+        "watcher.handle" => { if a.flag("open") { watcher::open_handle()? } return Ok(watcher::handle_state().into()) }
 
         _ => return unknown(op),
     }
@@ -432,11 +432,11 @@ fn windows(op: &str, a: &Arguments) -> Out<Value> {
             if found.is_empty() { return problem(if wanted.is_empty() { "Roblox is not running" } else { "This window is closed already" }) }
 
             let done = match a.text("do").as_str() {
-                "show" => found.iter().filter(|player| player.show()).count(),
+                "show" => found.iter().filter(|player| { account_control::opened(player.id); player.show() }).count(),
                 "minimize" => found.iter().filter(|player| player.minimize()).count(),
                 "away" => found.iter().filter(|player| stage::send_away(player)).count(),
                 "back" => found.iter().filter(|player| stage::bring_back(player)).count(),
-                "close" => { players::close(&found); found.len() }
+                "close" => { account_control::stay_closed(&found); players::close(&found); found.len() }
                 _ => return problem("Unknown request"),
             };
             return Ok(done.into());

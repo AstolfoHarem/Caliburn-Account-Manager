@@ -33,7 +33,7 @@ static QUESTIONS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static BEFORE_ALL: extern "C" fn() = { extern "C" fn before() { if pretend::played() { std::process::exit(0) } } before };
 
 macro_rules! groups { ($($name:ident)*) => { $(#[test] fn $name() { run(stringify!($name), checks::$name) })* } }
-groups! { files logins listing groups_and_tags looking_back friends_and_items backups destinations launching games_and_servers saved storage people watching several_windows one_copy control relaunching relaunching_windows no_freeze sound_after_muting fewer_requests names_and_limits coming_back stopping_to_come_back messages undoing own_desktop updates installing requests pictures_and_photos network formats at_once }
+groups! { staying_closed keeping_minimized trying_forever minimizing files logins listing groups_and_tags looking_back friends_and_items backups destinations launching games_and_servers saved storage people watching several_windows one_copy control relaunching relaunching_windows no_freeze sound_after_muting fewer_requests names_and_limits coming_back stopping_to_come_back messages undoing own_desktop updates installing requests pictures_and_photos network formats at_once }
 
 // These need more than this program: the .NET version, a hidden desktop, or the internet. Started by hand with --ignored.
 macro_rules! by_hand { ($($name:ident)*) => { $(#[test] #[ignore] fn $name() { run(stringify!($name), by_hand::$name) })* } }
@@ -608,12 +608,18 @@ mod checks {
         check("copies a client settings file", fs::read_to_string(&file).unwrap().contains("kept"));
         client_settings::use_file(None).unwrap();
 
-        set("General", "ShuffleJobId", "true");
+        accounts::edit_window(&strings(&["100"]), &json!({ "random": true })).unwrap();
         set("General", "ShuffleChoosesLowestServer", "true");
         lock(&STARTED).clear();
         launcher::launch(&one("100"), &target, true).unwrap();
         check_with("shuffle picks a server", unescape(&started()[0]).contains(&format!("gameId={}", server(0))), &started()[0]);
-        set("General", "ShuffleJobId", "false");
+        lock(&STARTED).clear();
+        launcher::launch(&one("101"), &target, true).unwrap();
+        check_with("only for the picked account", !unescape(&started()[0]).contains("gameId="), &started()[0]);
+        set("General", "ShufflePicked", "false");
+        lock(&STARTED).clear();
+        launcher::launch(&one("100"), &target, true).unwrap();
+        check_with("the main switch is for everyone", !unescape(&started()[0]).contains("gameId="), &started()[0]);
     }
 
     fn favorites() -> Vec<Value> { places::view()["favorites"].items().to_vec() }
@@ -838,6 +844,19 @@ mod checks {
 
     pub fn watching() {
         let accounts = fresh(&["One", "Two"]);
+
+        // Handle is not in a release, so the button first has to lead to it.
+        let (tools, begun) = (paths::app().join("Tools"), started().len());
+        let _ = fs::remove_dir_all(&tools);
+        let state = |open: bool| call("watcher.handle", &json!({ "open": open })).unwrap();
+        check("without Handle nothing opens by itself", state(false) == "missing" && started().len() == begun);
+        let open = (state(true), started()[begun..].to_vec());
+        check_with("its button opens the page and the folder for it", open.0 == "missing" && open.1.len() == 2 && open.1[0].contains("learn.microsoft.com") && open.1[1].contains("Tools") && tools.is_dir(), format!("{open:?}"));
+        fs::write(tools.join("handle64.exe"), "x").unwrap();
+        let (begun, now) = (started().len(), state(true));
+        check_with("with it the button opens its terms, once", now == "ready" && started().len() == begun || now == "terms" && started()[begun..].iter().all(|start| start.contains("handle64.exe")) && started().len() == begun + 1, format!("{now} {:?}", &started()[begun..]));
+        fs::remove_dir_all(&tools).unwrap();
+
         set("Watcher", "Enabled", "true");
         set("Watcher", "ScanInterval", "1");
         set("Watcher", "ReadInterval", "50");
@@ -994,6 +1013,53 @@ mod checks {
     fn comes_again(account: &Login, old: u32) -> Option<String> {
         let count = started().len();
         ticking(14.0, || players::of(account).iter().any(|player| player.id != old && player.window().is_some()) && started().len() > count).then(|| unescape(started().last().unwrap()))
+    }
+
+    pub fn minimizing() {
+        let accounts = fresh(&["One", "Two"]);
+        let picked = || accounts::all().iter().map(|account| !account.field(account_control::MINIMIZES).is_empty()).collect::<Vec<_>>();
+        check("no account is minimized by itself", picked() == [false, false]);
+        accounts::save_now();
+
+        // It was one switch for everyone before.
+        set("AccountControl", "MinimizeJoined", "true");
+        accounts::load();
+        check("who had it on keeps it for every account", picked() == [true, true] && !settings::on("AccountControl", "MinimizeJoined"));
+        let random = || accounts::all().iter().map(|account| !account.field(launcher::RANDOM).is_empty()).collect::<Vec<_>>();
+        check("without turning on anything else", random() == [false, false]);
+        set("General", "ShuffleJobId", "true");
+        accounts::load();
+        check("the same with random servers", random() == [true, true] && !settings::on("General", "ShuffleJobId"));
+        accounts::load();
+        check("which is saved", picked() == [true, true]);
+        let choose = |id: &str, on: bool| accounts::edit_window(&strings(&[id]), &json!({ "minimize": on })).unwrap();
+        for id in ["100", "101"] { choose(id, false) }
+        accounts::save_now();
+        accounts::load();
+        check("and only happens once", picked() == [false, false]);
+
+        let accounts = accounts::all();
+        choose("100", true);
+        launcher::launch(&accounts[0], &to(1818), true).unwrap();
+        pause(1500);
+        launcher::launch(&accounts[1], &to(1818), true).unwrap();
+        let both = [playing(&accounts[0], 1), playing(&accounts[1], 1)];
+        let tick = || { account_control::tick(&players::all()); power::tick(&players::all()) };
+        let small = || both.iter().map(|player| player.is_minimized()).collect::<Vec<_>>();
+        check_with("only the picked one is minimized", until(|| { tick(); small() == [true, false] }), format!("{:?}", small()));
+        tick();
+        check("and saves power", priority(&both[0]) == (0x4000, 1) && priority(&both[1]) == (0x20, 0));
+        both[0].show();
+        until(|| !both[0].is_minimized());
+        for _ in 0..3 { tick(); pause(100) }
+        check("it can be opened again", small() == [false, false]);
+
+        both[0].minimize();
+        until(|| both[0].is_minimized());
+        set("AccountControl", "MinimizePicked", "false");
+        tick();
+        check("the main switch is for everyone", !account_control::minimizes(&accounts[0]) && priority(&both[0]) == (0x20, 0));
+        power::end(&both);
     }
 
     pub fn coming_back() {
@@ -1450,6 +1516,20 @@ mod checks {
         settings::load().unwrap();
         check("stays off once turned off here", !wanted());
 
+        // Relaunch and Server sync had one list together.
+        let lists = || (settings::get("AccountControl", "SyncTargets"), settings::get("AccountControl", "RelaunchTargets"));
+        fs::write(paths::settings(), "[AccountControl]\r\nSyncTargets=100,101\r\n").unwrap();
+        settings::load().unwrap();
+        check_with("both lists begin with the accounts from before", lists() == ("100,101".into(), "100,101".into()), format!("{:?}", lists()));
+        set("AccountControl", "SyncTargets", "102");
+        settings::load().unwrap();
+        check_with("and go their own way", lists() == ("102".into(), "100,101".into()), format!("{:?}", lists()));
+        fs::write(paths::settings(), "[General]\r\nMaxRecentGames=5\r\n").unwrap();
+        settings::load().unwrap();
+        set("AccountControl", "SyncTargets", "100");
+        settings::load().unwrap();
+        check_with("an empty one stays empty", lists() == ("100".into(), String::new()), format!("{:?}", lists()));
+
         // The file several windows would share.
         let cookies = paths::roblox_data().join("LocalStorage").join("RobloxCookies.dat");
         fs::create_dir_all(cookies.parent().unwrap()).unwrap();
@@ -1548,8 +1628,83 @@ mod checks {
 
     /// Runs the parts that watch Roblox the way the app does.
     fn watch_for(seconds: f64, done: impl Fn() -> bool) -> bool { until_for(seconds, || { let all = players::all(); launcher::watch(&all); live::tick(&all); account_control::tick(&all); pause(200); done() }) }
-    fn relaunch_after(wait: &str, targets: &str) { for (name, value) in [("SyncTargets", targets), ("RelaunchPlaceId", "1818"), ("RelaunchWait", wait), ("RelaunchDelay", "10"), ("AutoRelaunch", "true")] { set("AccountControl", name, value) } }
+    fn relaunch_after(wait: &str, targets: &str) { for (name, value) in [("RelaunchTargets", targets), ("RelaunchPlaceId", "1818"), ("RelaunchWait", wait), ("RelaunchDelay", "10"), ("AutoRelaunch", "true")] { set("AccountControl", name, value) } }
     fn relaunch_says(text: &str) -> bool { events("control").iter().any(|event| event["relaunch"].words().contains(text)) }
+
+    /// The window of an account that was started longer ago.
+    fn older(account: &Login) -> Arc<Player> {
+        pretend::start(&pretend::player(), &format!("roblox-player:1+browsertrackerid:{}", account.tracker()), false).unwrap();
+        playing(account, 1)
+    }
+
+    pub fn staying_closed() {
+        let accounts = fresh(&["One", "Two", "Three"]);
+        for person in &mut roblox().people { person.presence = 1 }
+        relaunch_after("5", "100,101,102");
+        let open: Vec<_> = accounts.iter().map(older).collect();
+        watch_for(1.0, || false);
+        let begun = started().len();
+
+        call("players", &json!({ "do": "close", "ids": ["100"] })).unwrap();
+        call("instances.do", &json!({ "do": "close", "windows": [open[1].id] })).unwrap();
+        check("accounts closed with a button stay closed", open[0].gone() && open[1].gone() && !watch_for(9.0, || started().len() > begun));
+        check("which it says", relaunch_says(" stays closed"));
+        open[2].kill("crashed");
+        check_with("one that was not closed by anyone comes back", watch_for(9.0, || started().len() > begun) && started().last().unwrap().contains("TICKET102"), started().join("\n"));
+        until(|| !launcher::busy());
+
+        let closed = |user: i64| lock(&account_control::CLOSED).as_ref().is_some_and(|closed| closed.contains_key(&user));
+        launcher::launch(&accounts[0], &to(1818), true).unwrap();
+        check("started again, it is looked after again", !closed(100) && closed(101));
+        set("AccountControl", "AutoRelaunch", "false");
+        account_control::tick(&players::all());
+        check("turned off, everyone is forgotten", !closed(101));
+    }
+
+    pub fn keeping_minimized() {
+        let accounts = fresh(&["One"]);
+        pretend::start(&pretend::player(), &format!("roblox-player:1+browsertrackerid:{}", accounts[0].tracker()), false).unwrap();
+        let one = until_window(&accounts[0]);
+        // A hidden desktop has no window in front, so it is said here.
+        let shrinks = |seconds: f64, front: u32| until_for(seconds, || { account_control::keep_minimized(&[one.clone()], front); pause(100); one.is_minimized() });
+        // The app looks every two seconds, so it has seen that it was minimized.
+        let back = || { account_control::keep_minimized(&[one.clone()], 0); one.show(); until(|| !one.is_minimized()) };
+
+        check("a new window is minimized, also in front", shrinks(2.0, one.id));
+        back();
+        check("and again while it still starts", shrinks(2.0, one.id));
+        joins(&one, &accounts[0], 1);
+        check("gets into the game", ticking(6.0, || live::phase_of(one.id) == Some(live::Phase::Playing)));
+        back();
+        check("opened from the taskbar it stays open while it is used", !shrinks(5.0, one.id));
+        check("and is minimized again afterwards", shrinks(2.0, 0));
+
+        call("players", &json!({ "do": "show", "ids": ["100"] })).unwrap();
+        until(|| !one.is_minimized());
+        check("opened with the button it has time to get in front", !shrinks(2.5, 0));
+        check("stays open while it is used", !shrinks(4.0, one.id));
+        check("and is minimized again afterwards", shrinks(2.0, 0));
+
+        // The switch itself
+        set("AccountControl", "AutoMinimize", "true");
+        back();
+        check("the switch does this", until_for(5.0, || { account_control::tick(&players::all()); one.is_minimized() }));
+    }
+
+    pub fn trying_forever() {
+        let accounts = fresh(&["One"]);
+        for (name, value) in [("Enabled", "true"), ("Wait", "2"), ("Tries", "0")] { set("Rejoin", name, value) }
+        accounts::edit_window(&strings(&["100"]), &json!({ "rejoin": true })).unwrap();
+        live::tick(&players::all());
+        launcher::launch(&accounts[0], &to(1818), true).unwrap();
+        let mut one = playing(&accounts[0], 1);
+        for time in ["first", "second", "third"] {
+            write_log(&one, &[DROPPED]);
+            check(&format!("comes back the {time} time without a limit"), comes_again(&accounts[0], one.id).is_some());
+            if time != "third" { one = playing(&accounts[0], 1) }
+        }
+        check("and never gives up", !events("toast").iter().any(|toast| toast["title"] == "Rejoin stopped"));
+    }
 
     pub fn relaunching() {
         fresh(&["One", "Two", "Three"]);
@@ -1559,7 +1714,7 @@ mod checks {
         check("waits before it asks or starts anything", !watch_for(4.0, || !started().is_empty() || asked("") > 0) && relaunch_says("start again, the next one in "));
         check_with("relaunches only who is not in a game", watch_for(4.0, || !started().is_empty()) && !watch_for(1.5, || started().len() > 1) && started()[0].contains("TICKET102"), started().join("\n"));
         check_with("asks as little as possible", asked("presence") <= 6, seen());
-        check("tells what it did", relaunch_says("Relaunched 1 account at "));
+        check("tells what it did", until(|| relaunch_says("Relaunched 1 account at ")));
         set("AccountControl", "AutoRelaunch", "false");
         account_control::tick(&[]);
 
@@ -1569,7 +1724,7 @@ mod checks {
         set("AccountControl", "RelaunchJobId", "nonsense");
         relaunch_after("5", "100");
         watch_for(6.5, || false);
-        check("says what is wrong", relaunch_says("This is not a Job ID or a private server lin"));
+        check("says what is wrong", watch_for(6.0, || relaunch_says("This is not a Job ID or a private server lin")));
         set("AccountControl", "RelaunchJobId", "https://www.roblox.com/share?code=ended&type=Server");
         account_control::tick(&[]);
         set("AccountControl", "AutoRelaunch", "false");
@@ -1602,7 +1757,7 @@ mod checks {
         check("the new windows get their time", !watch_for(3.0, || started().len() > 5));
 
         // Roblox does not answer: it could be in a game somewhere else.
-        set("AccountControl", "SyncTargets", "103");
+        set("AccountControl", "RelaunchTargets", "103");
         roblox().limit_next = 1;
         check("without an answer it waits", !watch_for(7.5, || started().len() > 5) && relaunch_says("Roblox does not answer, next try in "));
         set("AccountControl", "AutoRelaunch", "false");
@@ -1919,7 +2074,8 @@ mod checks {
         refused("removes nothing from another folder", "not found", setup::remove(&base, true, &places, &|_| {}));
 
         // Removing, first without the accounts
-        for name in ["RAMSettings.ini", "AccountData.json.bak", "holiday.png"] { fs::write(folder.join(name), name).unwrap() }
+        fs::create_dir_all(folder.join("Tools")).unwrap();
+        for name in ["RAMSettings.ini", "AccountData.json.bak", "holiday.png", r"Tools\handle64.exe"] { fs::write(folder.join(name), name).unwrap() }
         fs::create_dir_all(folder.join("GameData").join("Photos")).unwrap();
         fs::write(folder.join("GameData").join("Photos").join("a.png"), "a").unwrap();
         shell::set_user_text(r"Software\CaliburnTestsNothingHere", "Caliburn Account Manager", Some(&format!("\"{}\"", base.join("Other").join(PROGRAM).display()))).unwrap();
@@ -1994,7 +2150,7 @@ mod checks {
         accounts::save_now();
         let door = ok("start.accounts", json!({}));
         check_with("start.accounts", keys(&door) == "state problem backup password accounts groups tags" && door["state"] == "ready" && door["accounts"].items().len() == 2, &door);
-        check_with("what the window sees of an account", keys(&door["accounts"][0]) == "id user alias desc group fav used aging state expired launching presence hasPassword savedPlace savedJob keepCookie limit noAfk rejoin tags startAway", &door["accounts"][0]);
+        check_with("what the window sees of an account", keys(&door["accounts"][0]) == "id user alias desc group fav used aging state expired launching presence hasPassword savedPlace savedJob keepCookie limit noAfk rejoin tags startAway minimize random", &door["accounts"][0]);
 
         ok("settings.set", json!({ "section": "General", "name": "HideUsernames", "value": true }));
         check("a switch can be sent as true", settings::on("General", "HideUsernames"));

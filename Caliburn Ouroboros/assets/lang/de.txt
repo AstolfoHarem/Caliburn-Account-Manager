@@ -307,7 +307,6 @@ Keep minimized	Minimiert halten
 Close over limit	Über Limit schließen
 Window limit	Fensterlimit
 0 = off	0 = aus
-Open on start	Beim Start öffnen
 Bring back	Zurückholen
 Move to the background	In den Hintergrund
 Show	Anzeigen
@@ -384,7 +383,6 @@ Check windows	Fenster prüfen
 Read logs	Logs lesen
 Roblox logs	Roblox-Logs
 Terms	Bedingungen
-Its terms are accepted	Bedingungen akzeptiert
 Only run scripts you trust. They can use the account.	Führe nur Skripte aus, denen du vertraust. Sie können den Account nutzen.
 Off	Aus
 Opens a browser	Öffnet einen Browser
@@ -607,7 +605,6 @@ Server Job ID	Job ID des Servers
 Login expired	Login abgelaufen
 Log in again to join	Zum Beitreten neu anmelden
 Log in	Anmelden
-Minimize this app	Diese App minimieren
 Stop launching	Start abbrechen
 Favorite added	Favorit hinzugefügt
 Stopped	Gestoppt
@@ -1132,6 +1129,10 @@ min	Min.
 {n}% CPU	{n} % CPU
 Keep	So lassen
 Duplicate slot	Slot duplizieren
+Show this page on start	Diese Seite beim Start zeigen
+Unzip Handle into the folder that opened	Entpacke Handle in den geöffneten Ordner
+Unlimited	Unbegrenzt
+{} stays closed	{} bleibt geschlossen
 Uninstall	Deinstallieren
 Uninstall the app?	App deinstallieren?
 Uninstalling	Wird deinstalliert

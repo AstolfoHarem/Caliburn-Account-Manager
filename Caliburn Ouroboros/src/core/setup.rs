@@ -19,9 +19,11 @@ const LARGEST: u64 = 64 << 20;
 /// What a release puts into the folder besides the program.
 const FILES: [&str; 7] = [UNINSTALLER, "LICENSE", "README.txt", r"Licenses\CefSharp.txt", r"Licenses\Exo 2 font.txt", r"Licenses\Outfit font.txt", r"Licenses\Rust libraries.txt"];
 /// What the app saves. Only removed when the person asks for it.
-const SAVED: [&str; 14] = [
+const SAVED: [&str; 18] = [
     "AccountData.json", "RAMSettings.ini", "RAMTheme.ini", "RecentGames.json", "History.json", "FavoriteGames.json", "BrowserConfig.json", "LoginChecks.json", "proxies.txt", "CustomClientAppSettings.json",
     "NoEncryption.IUnderstandTheRisks.iautamor", "no773fix.txt", "Interface.json", "log.txt",
+    // Downloaded by hand for the watcher.
+    r"Tools\handle64.exe", r"Tools\handle.exe", r"Tools\handle64a.exe", r"Tools\Eula.txt",
 ];
 /// For tests: whether removing everything deletes this file or folder.
 #[cfg(test)]
@@ -260,7 +262,7 @@ pub fn remove(folder: &Path, everything: bool, places: &Places, step: &dyn Fn(f3
     if shell::user_text(&places.key, "InstallLocation").is_some_and(|listed| plain(Path::new(&listed)) == plain(folder)) { shell::delete_user_key(&places.key)? }
 
     // Only works when nothing is left inside.
-    let _ = fs::remove_dir(folder.join("Licenses"));
+    for name in ["Licenses", "Tools"] { let _ = fs::remove_dir(folder.join(name)); }
     let gone = patient_empty(folder);
     step(1.0);
     Ok(gone)

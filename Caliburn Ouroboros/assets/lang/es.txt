@@ -307,7 +307,6 @@ Keep minimized	Mantener minimizadas
 Close over limit	Cerrar si pasa el límite
 Window limit	Límite de ventanas
 0 = off	0 = desactivado
-Open on start	Abrir al iniciar
 Bring back	Recuperar
 Move to the background	Pasar a segundo plano
 Show	Mostrar
@@ -384,7 +383,6 @@ Check windows	Revisar ventanas
 Read logs	Leer registros
 Roblox logs	Registros de Roblox
 Terms	Términos
-Its terms are accepted	Sus términos están aceptados
 Only run scripts you trust. They can use the account.	Ejecuta solo scripts de confianza. Pueden usar la cuenta.
 Off	Desactivado
 Opens a browser	Abre un navegador
@@ -607,7 +605,6 @@ Server Job ID	Job ID del servidor
 Login expired	Sesión vencida
 Log in again to join	Inicia sesión de nuevo para unirte
 Log in	Iniciar sesión
-Minimize this app	Minimizar esta app
 Stop launching	Detener inicio
 Favorite added	Favorito agregado
 Stopped	Detenido
@@ -1132,6 +1129,10 @@ min	min
 {n}% CPU	{n}% CPU
 Keep	Mantener
 Duplicate slot	Duplicar slot
+Show this page on start	Mostrar esta página al iniciar
+Unzip Handle into the folder that opened	Descomprime Handle en la carpeta que se abrió
+Unlimited	Sin límite
+{} stays closed	{} sigue cerrada
 Uninstall	Desinstalar
 Uninstall the app?	¿Desinstalar la app?
 Uninstalling	Desinstalando

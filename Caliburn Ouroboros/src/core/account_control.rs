@@ -39,8 +39,8 @@ fn status(text: &str) {
     ui::push("control", json!({ "status": text }));
 }
 
-fn targets(source: Option<&Account>) -> Vec<Login> {
-    let picked = get("SyncTargets");
+fn targets(list: &str, source: Option<&Account>) -> Vec<Login> {
+    let picked = get(list);
     let ids: HashSet<_> = picked.split(',').collect();
     accounts::all().into_iter().filter(|account| ids.contains(account.id().as_str()) && source.is_none_or(|source| source.user_id != account.user_id)).collect()
 }
@@ -194,7 +194,7 @@ fn look_for_sources() -> Out<Value> {
 
 pub fn join_source() -> Out<Value> {
     let source = accounts::need(&get("SyncSource"))?;
-    let targets = targets(Some(&source));
+    let targets = targets("SyncTargets", Some(&source));
     if targets.is_empty() { return problem("Pick the accounts that should join") }
     check_multi()?;
 
@@ -261,20 +261,50 @@ fn alone(name: &str, busy: &'static AtomicBool, work: impl FnOnce() -> Out + Sen
     ui::background(name, move || { let result = ui::guarded(work); busy.store(false, Ordering::Release); result });
 }
 
-/// Minimizes a Roblox once it is in its game. Without a log to read it waits a minute.
+/// Accounts with this field are minimized once they are in a game.
+pub const MINIMIZES: &str = "MinimizeJoined";
+pub fn minimizes(account: &Account) -> bool { on("MinimizePicked") && !account.field(MINIMIZES).is_empty() }
+
+/// Whether a Roblox is in its game. Without a log to read it takes a minute.
+fn joined(player: &Player) -> bool { match live::phase_of(player.id) { Some(live::Phase::Playing) => true, Some(live::Phase::Starting) | None => player.seconds() > 60.0, _ => false } }
+
+/// Which windows were minimized, and when one was opened with a button.
+#[derive(Default)]
+struct Small { before: HashSet<u32>, opened: HashMap<u32, Instant> }
+static SMALL: Mutex<Option<Small>> = Mutex::new(None);
+
+/// Someone wants to see this window, so it is not minimized while it is used.
+pub fn opened(id: u32) { lock(&SMALL).get_or_insert_default().opened.insert(id, Instant::now()); }
+
+pub fn keep_minimized(players: &[Arc<Player>], front: u32) {
+    let mut small = lock(&SMALL);
+    let Small { before, opened } = small.get_or_insert_default();
+    before.retain(|id| players.iter().any(|player| player.id == *id));
+    // The window needs a moment to get in front.
+    opened.retain(|id, time| *id == front || time.elapsed() < Duration::from_secs(4));
+
+    for player in players {
+        if player.is_minimized() { before.insert(player.id); continue }
+        // One that starts comes to the front by itself. Later it was opened from the taskbar.
+        if opened.contains_key(&player.id) || player.id == front && before.contains(&player.id) && joined(player) { continue }
+        player.minimize();
+    }
+}
+
+/// Minimizes a Roblox once it is in its game.
 fn minimize_joined(players: &[Arc<Player>]) {
     let mut done = lock(&MINIMIZED);
     done.retain(|id| players.iter().any(|player| player.id == *id));
     for player in players.iter().filter(|player| !player.tray) {
         if done.contains(&player.id) { continue }
-        if !on("MinimizeJoined") { done.push(player.id); continue }
-        let joined = match live::phase_of(player.id) { Some(live::Phase::Playing) => true, Some(live::Phase::Starting) | None => player.seconds() > 60.0, _ => false };
-        if joined && player.window().is_some() { player.minimize(); done.push(player.id) }
+        if !joined(player) || player.window().is_none() { continue }
+        if player.account().is_some_and(|account| minimizes(&account)) { player.minimize(); }
+        done.push(player.id)
     }
 }
 
 pub fn limit(players: &[Arc<Player>]) {
-    if on("AutoMinimize") { for player in players { player.minimize(); } }
+    if on("AutoMinimize") { keep_minimized(players, super::players::in_front()) }
 
     let limit = settings::number("AccountControl", "MaximumInstances", 0.0, 100.0) as usize;
 
@@ -314,7 +344,7 @@ fn follow() -> Out {
     let Some(last) = last else { keep(&server); status(&format!("Following {}", source.username())); return Ok(()) };
     if last.place == server.place && same_text(&last.job.unwrap_or_default(), server.job.as_deref().unwrap_or_default()) { return Ok(()) }
 
-    let targets = targets(Some(&source));
+    let targets = targets("SyncTargets", Some(&source));
     if targets.is_empty() { keep(&server); status("No accounts are picked to follow"); return Ok(()) }
 
     let Some(_one) = JOINING.try_enter() else { return Ok(()) };
@@ -339,6 +369,12 @@ struct Gone { since: Option<Instant>, next: Option<Instant>, elsewhere: bool, un
 
 static GONE: Mutex<Option<HashMap<i64, Gone>>> = Mutex::new(None);
 
+/// Accounts that were closed with a button of this app. They stay closed until someone starts them again.
+pub static CLOSED: Mutex<Option<HashMap<i64, Instant>>> = Mutex::new(None);
+
+pub fn stay_closed(players: &[Arc<Player>]) { for player in players { if let Some(account) = player.account() { lock(&CLOSED).get_or_insert_default().insert(account.user_id, Instant::now()); } } }
+pub fn wanted(user: i64) { if let Some(closed) = lock(&CLOSED).as_mut() { closed.remove(&user); } }
+
 fn tell(text: &str) {
     { let mut last = lock(&LAST_RELAUNCH); if *last == text { return } *last = text.into(); }
     ui::push("control", json!({ "relaunch": text }));
@@ -347,21 +383,24 @@ fn tell(text: &str) {
 /// Watches the windows of the picked accounts. Nothing is asked or started before an account is out of its game for a while:
 /// it may only change servers, and one that shuts down needs a moment before a new one takes its place.
 fn look_who_is_gone() {
-    if !on("AutoRelaunch") { *lock(&GONE) = None; lock(&LAST_RELAUNCH).clear(); return }
+    if !on("AutoRelaunch") { *lock(&GONE) = None; *lock(&CLOSED) = None; lock(&LAST_RELAUNCH).clear(); return }
     if RELAUNCHING.load(Ordering::Acquire) { return }
     if place_in(&get("RelaunchPlaceId")).is_none() { return tell("Enter a Place ID to relaunch into") }
 
-    let accounts = targets(None);
+    let accounts = targets("RelaunchTargets", None);
     if accounts.is_empty() { return tell("Pick the accounts to relaunch") }
 
     let wait = Duration::from_secs_f64(settings::number("AccountControl", "RelaunchWait", 5.0, 3600.0));
     let now = Instant::now();
-    let (mut due, mut waiting, mut loading, mut signed_out) = (vec![], vec![], false, None);
+    let (mut due, mut waiting, mut loading, mut signed_out, mut shut) = (vec![], vec![], false, None, None);
 
     {
         let mut gone = lock(&GONE);
         let gone = gone.get_or_insert_default();
         gone.retain(|user, _| accounts.iter().any(|account| account.user_id == *user));
+        let mut closed = lock(&CLOSED);
+        let closed = closed.get_or_insert_default();
+        closed.retain(|user, _| accounts.iter().any(|account| account.user_id == *user));
 
         for account in accounts {
             let entry = gone.entry(account.user_id).or_default();
@@ -374,6 +413,11 @@ fn look_who_is_gone() {
             };
             let back = live::coming_back(account.user_id);
             loading |= back;
+
+            if let Some(time) = closed.get(&account.user_id) {
+                // In a game again without this app
+                if inside && time.elapsed() > Duration::from_secs(10) { closed.remove(&account.user_id); } else { *entry = Gone::default(); shut = Some(account); continue }
+            }
             if inside || back || account.expired() {
                 *entry = Gone { next: entry.next, ..Default::default() };
                 if !inside && !back { signed_out = Some(account) }
@@ -393,6 +437,7 @@ fn look_who_is_gone() {
         let seconds = time.duration_since(now).as_secs() + 1;
         tell(&if !trouble.is_empty() { format!("{trouble}, next try in {seconds} s") } else if waiting.len() == 1 { format!("{} starts again in {seconds} s", live::shown(account)) } else { format!("{} start again, the next one in {seconds} s", ui::plural(waiting.len(), "account")) });
     } else if let Some(account) = signed_out { tell(&format!("{} is signed out. Log in again to use it", live::shown(&account)))
+    } else if let Some(account) = shut { tell(&format!("{} stays closed", live::shown(&account)))
     } else if !loading { tell("Everyone is in a game") }
 }
 

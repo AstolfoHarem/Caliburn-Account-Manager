@@ -4,6 +4,14 @@ use egui::{Context, Id, Rect, TextureHandle, TextureId, Vec2, vec2};
 use serde_json::{Value, json};
 use std::{collections::{HashMap, HashSet}, rc::Rc, sync::{Arc, Mutex, mpsc}, time::{SystemTime, UNIX_EPOCH}};
 
+/// A switch of every account, with a main one for all of them. The main one is only shown as on while an account is picked for it.
+pub struct Own { pub main: (&'static str, &'static str), pub name: &'static str, pub of: fn(&Account) -> bool, /// The pages to pick accounts on, in Account control and in the settings. Without one the main switch picks everyone.
+    pub pages: Option<(usize, &'static str)> }
+pub static REJOIN: Own = Own { main: ("Rejoin", "Enabled"), name: "rejoin", of: |a| a.rejoin, pages: Some((super::control::REJOIN, "AFK")) };
+pub static MINIMIZE: Own = Own { main: ("AccountControl", "MinimizePicked"), name: "minimize", of: |a| a.minimize, pages: Some((super::control::PERFORMANCE, "Performance")) };
+pub static RANDOM: Own = Own { main: ("General", "ShufflePicked"), name: "random", of: |a| a.random, pages: None };
+pub static OWN: [&Own; 3] = [&REJOIN, &MINIMIZE, &RANDOM];
+
 pub type Act = Box<dyn FnOnce(&mut App)>;
 pub type Rep = Rc<dyn Fn(&mut App)>;
 type Answer = Box<dyn FnOnce(&mut App, Result<Value, String>)>;
@@ -63,12 +71,12 @@ pub fn natural_key(text: &str) -> (Vec<(u64, String)>, String) {
 }
 
 #[derive(Clone, Default, PartialEq)]
-pub struct Account { pub id: String, pub user: String, pub alias: String, pub desc: String, pub group: String, pub fav: bool, pub tags: Vec<String>, pub used: f64, pub aging: f32, pub state: String, pub expired: bool, pub launching: String, pub presence: i64, pub playing: String, pub has_password: bool, pub limit: String, pub no_afk: bool, pub rejoin: bool, pub start_away: bool, pub saved_place: String, pub saved_job: String, pub keep_cookie: bool }
+pub struct Account { pub id: String, pub user: String, pub alias: String, pub desc: String, pub group: String, pub fav: bool, pub tags: Vec<String>, pub used: f64, pub aging: f32, pub state: String, pub expired: bool, pub launching: String, pub presence: i64, pub playing: String, pub has_password: bool, pub limit: String, pub no_afk: bool, pub rejoin: bool, pub start_away: bool, pub minimize: bool, pub random: bool, pub saved_place: String, pub saved_job: String, pub keep_cookie: bool }
 impl Account {
     fn read(v: &Value) -> Rc<Account> {
         Rc::new(Account {
             id: text(v, "id"), user: text(v, "user"), alias: text(v, "alias"), desc: text(v, "desc"), group: text(v, "group"), fav: flag(v, "fav"), used: v["used"].as_f64().unwrap_or(0.0), aging: v["aging"].as_f64().unwrap_or(-1.0) as f32,
-            state: text(v, "state"), expired: flag(v, "expired"), launching: text(v, "launching"), presence: int(&v["presence"], "type"), playing: text(&v["presence"], "text"), has_password: flag(v, "hasPassword"), limit: text(v, "limit"), no_afk: flag(v, "noAfk"), rejoin: flag(v, "rejoin"), start_away: flag(v, "startAway"),
+            state: text(v, "state"), expired: flag(v, "expired"), launching: text(v, "launching"), presence: int(&v["presence"], "type"), playing: text(&v["presence"], "text"), has_password: flag(v, "hasPassword"), limit: text(v, "limit"), no_afk: flag(v, "noAfk"), rejoin: flag(v, "rejoin"), start_away: flag(v, "startAway"), minimize: flag(v, "minimize"), random: flag(v, "random"),
             tags: list(&v["tags"]).iter().filter_map(|x| x.as_str().map(str::to_owned)).collect(), saved_place: text(v, "savedPlace"), saved_job: text(v, "savedJob"), keep_cookie: flag(v, "keepCookie"),
         })
     }
@@ -283,7 +291,22 @@ impl App {
     // Settings
 
     pub fn setting(&self, section: &str, name: &str) -> &str { self.settings[section][name].as_str().unwrap_or("") }
-    pub fn on(&self, section: &str, name: &str) -> bool { self.setting(section, name).eq_ignore_ascii_case("true") }
+    pub fn on(&self, section: &str, name: &str) -> bool { self.setting(section, name).eq_ignore_ascii_case("true") && !self.nobody_picked(section, name) }
+    /// Whether this is a main switch without an account.
+    pub fn nobody_picked(&self, section: &str, name: &str) -> bool { OWN.iter().any(|own| own.main == (section, name) && !self.accounts.iter().any(|a| (own.of)(a))) }
+    /// Whether an account does this: it was picked for it, and the main switch is on.
+    pub fn does(&self, own: &Own, a: &Account) -> bool { (own.of)(a) && self.on(own.main.0, own.main.1) }
+    /// Turns the main switch on for accounts that were just picked. The ones from before were shown as off, so they stay off.
+    pub fn resume(&mut self, own: &Own, ids: &[String]) {
+        if self.on(own.main.0, own.main.1) { return }
+        let others: Vec<String> = self.accounts.iter().filter(|a| (own.of)(a) && !ids.contains(&a.id)).map(|a| a.id.clone()).collect();
+        if !others.is_empty() { self.tell("accounts.window", json!({"ids": others, "values": {own.name: false}})) }
+        self.put(own.main.0, own.main.1, true)
+    }
+    pub fn set_own(&mut self, own: &Own, ids: Vec<String>, on: bool) {
+        if on { self.resume(own, &ids) }
+        self.tell("accounts.window", json!({"ids": ids, "values": {own.name: on}}))
+    }
     pub fn number(&self, section: &str, name: &str, default: f32) -> f32 { self.setting(section, name).trim().parse().unwrap_or(default) }
     pub fn put(&mut self, section: &str, name: &str, value: impl ToString) {
         let value = value.to_string();
@@ -635,6 +658,36 @@ mod check {
         for i in 0..4 { put(&mut app, &format!("old {i}"), 1600, 1.0) }
         app.quiet_down();
         assert_eq!(app.pics.keys().collect::<Vec<_>>(), ["seen"]);
+    }
+
+    #[test]
+    fn switches_are_the_same_everywhere() { for own in OWN { one_switch(own) } }
+    fn one_switch(own: &Own) {
+        let (mut app, asked) = app(|_, _, _| Ok(Value::Null));
+        let (section, name) = own.main;
+        let picked = |app: &mut App, who: [bool; 2]| app.accounts = ["1", "2"].iter().zip(who).map(|(id, rejoin)| Rc::new(Account { id: id.to_string(), rejoin, minimize: rejoin, random: rejoin, ..Default::default() })).collect();
+        let shown = |app: &App| (app.on(section, name), app.does(own, &app.accounts[0]), app.does(own, &app.accounts[1]));
+        app.settings = json!({section: {name: "true"}});
+
+        picked(&mut app, [false, false]);
+        assert_eq!(shown(&app), (false, false, false), "nobody is picked");
+        app.toggle_setting(section, name);
+        assert_eq!(app.setting(section, name), "true", "it stays ready");
+        let everyone = asked.lock().unwrap().iter().any(|(op, a)| op == "accounts.window" && a["ids"] == json!(["1", "2"]) && a["values"][own.name] == true);
+        if own.pages.is_some() { assert_eq!((app.top(), everyone), (Some(Layer::Sheet(super::super::layers::Sheet::Control)), false), "it shows where to pick an account") } else { settle(&mut app); assert!(asked.lock().unwrap().iter().any(|(op, a)| op == "accounts.window" && a["ids"] == json!(["1", "2"]) && a["values"][own.name] == true), "it picks everyone") }
+        picked(&mut app, [true, false]);
+        assert_eq!(shown(&app), (true, true, false), "one account turns the main switch on");
+        app.toggle_setting(section, name);
+        assert_eq!(shown(&app), (false, false, false), "the main switch turns the account off");
+        app.toggle_setting(section, name);
+        assert_eq!(shown(&app), (true, true, false), "and on again");
+
+        app.toggle_setting(section, name);
+        app.last_call = 0;
+        app.resume(own, &["2".into()]);
+        assert_eq!((app.setting(section, name), app.last_call), ("true", 2), "the account from before is turned off, the main switch on");
+        app.resume(own, &["2".into()]);
+        assert_eq!(app.last_call, 2, "only once");
     }
 
     #[test]

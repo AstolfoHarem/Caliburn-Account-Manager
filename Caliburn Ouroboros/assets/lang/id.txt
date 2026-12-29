@@ -307,7 +307,6 @@ Keep minimized	Tetap diminimalkan
 Close over limit	Tutup jika lewat batas
 Window limit	Batas jendela
 0 = off	0 = nonaktif
-Open on start	Buka saat mulai
 Bring back	Munculkan lagi
 Move to the background	Pindah ke latar belakang
 Show	Tampilkan
@@ -384,7 +383,6 @@ Check windows	Cek jendela
 Read logs	Baca log
 Roblox logs	Log Roblox
 Terms	Ketentuan
-Its terms are accepted	Ketentuannya diterima
 Only run scripts you trust. They can use the account.	Jalankan hanya skrip yang kamu percaya. Skrip bisa menggunakan akun ini.
 Off	Nonaktif
 Opens a browser	Membuka browser
@@ -607,7 +605,6 @@ Server Job ID	Job ID server
 Login expired	Login kedaluwarsa
 Log in again to join	Login ulang untuk gabung
 Log in	Login
-Minimize this app	Minimalkan aplikasi ini
 Stop launching	Hentikan peluncuran
 Favorite added	Favorit ditambahkan
 Stopped	Dihentikan
@@ -1132,6 +1129,10 @@ min	mnt
 {n}% CPU	{n}% CPU
 Keep	Biarkan
 Duplicate slot	Duplikatkan slot
+Show this page on start	Tampilkan halaman ini saat mulai
+Unzip Handle into the folder that opened	Ekstrak Handle ke folder yang terbuka
+Unlimited	Tanpa batas
+{} stays closed	{} tetap tertutup
 Uninstall	Copot pemasangan
 Uninstall the app?	Copot pemasangan aplikasi?
 Uninstalling	Mencopot pemasangan

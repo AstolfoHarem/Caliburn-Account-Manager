@@ -70,17 +70,25 @@ fn scan(state: &mut State, players: &[Arc<Player>]) {
 
 // Handle.exe, the way the original found logs. Only used when the log can't be found by its time.
 
-fn handle_tool() -> PathBuf { paths::app().join("Tools").join("handle.exe") }
+/// Microsoft does not let others pass Handle on, so it is not in a release and everyone gets it from there.
+const HANDLE_PAGE: &str = "https://learn.microsoft.com/sysinternals/downloads/handle";
+fn tools() -> PathBuf { paths::app().join("Tools") }
+/// The zip has one for each kind of Windows.
+fn handle_tool() -> Option<PathBuf> { ["handle64.exe", "handle.exe"].map(|name| tools().join(name)).into_iter().find(|file| file.is_file()) }
+/// What is still to do: "missing", "terms", or nothing: "ready".
+pub fn handle_state() -> &'static str { if handle_tool().is_none() { "missing" } else if handle_accepted() { "ready" } else { "terms" } }
 
 pub fn handle_accepted() -> bool {
     const KEY: &str = r"SOFTWARE\Sysinternals\Handle";
     shell::user_number(KEY, "EulaAccepted") == Some(1) || shell::user_text(KEY, "EulaAccepted").as_deref() == Some("1")
 }
 
-/// Opens Handle once so the user can read and accept its terms.
-pub fn show_handle_terms() -> Out {
-    if handle_accepted() || !handle_tool().exists() { return Ok(()) }
-    shell::start(&Program { file: handle_tool().to_string_lossy().into(), ..Default::default() })
+/// Opens the page to download it and the folder it belongs into. Later Handle itself, so the person can read and accept its terms.
+pub fn open_handle() -> Out {
+    if let Some(tool) = handle_tool() { return if handle_accepted() { Ok(()) } else { shell::start(&Program { file: tool.to_string_lossy().into(), ..Default::default() }) } }
+    std::fs::create_dir_all(tools())?;
+    shell::open(HANDLE_PAGE)?;
+    shell::open(&tools().to_string_lossy())
 }
 
 // Logs
@@ -121,9 +129,7 @@ fn made_at(file: &Path) -> Option<f64> {
 fn ask_handle(player: &Player) -> Option<PathBuf> {
     use std::os::windows::process::CommandExt;
     const NO_WINDOW: u32 = 0x0800_0000;
-    if !handle_tool().exists() { return None }
-
-    let mut tool = std::process::Command::new(handle_tool()).args(["-nobanner", "-p", &player.id.to_string()]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).creation_flags(NO_WINDOW).spawn().ok()?;
+    let mut tool = std::process::Command::new(handle_tool()?).args(["-nobanner", "-p", &player.id.to_string()]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).creation_flags(NO_WINDOW).spawn().ok()?;
     let mut output = tool.stdout.take()?;
     let (send, receive) = std::sync::mpsc::channel();
     std::thread::spawn(move || { let mut text = vec![]; let _ = output.read_to_end(&mut text); send.send(text) });

@@ -7,7 +7,9 @@ use std::collections::HashSet;
 pub const TABS: [(&str, &str); 9] = [("Instances", "shrink"), ("History", "history"), ("Anti-AFK", "clock"), ("Auto Rejoin", "refresh"), ("Relaunch", "play"), ("Performance", "bolt"), ("Discord", "bell"), ("Server sync", "users"), ("Watcher", "eye")];
 pub const INSTANCES: usize = 0;
 pub const HISTORY: usize = 1;
+pub const REJOIN: usize = 3;
 pub const RELAUNCH: usize = 4;
+pub const PERFORMANCE: usize = 5;
 pub const DISCORD: usize = 6;
 pub const SYNC: usize = 7;
 pub const WATCHER: usize = 8;
@@ -16,7 +18,8 @@ pub const WATCHER: usize = 8;
 pub struct ControlView {
     tab: usize, way: f32, pub status: String, pub relaunch: String, pub rejoin: String, pub afk: String, pub afk_waits: String, live: HashSet<String>,
     rows: Option<Vec<Window>>, /// When the open windows were asked for, and whether the answer is still on its way
-    asked: f64, asking: bool, history: bool,
+    asked: f64, asking: bool, history: bool, /// What is still to do for Handle, and when that was asked
+    handle: String, handle_asked: f64,
 }
 
 /// An open Roblox window.
@@ -48,7 +51,10 @@ fn spent(seconds: i64) -> String { match seconds { 0..60 => "just joined".into()
 
 /// Which accounts a list of accounts is about.
 #[derive(Clone, Copy, PartialEq, Debug, Hash)]
-enum Who { Targets, Afk, Rejoin }
+enum Who { Sync, Relaunch, Afk, Rejoin }
+
+/// The setting with the accounts of a list.
+fn list_of(who: Who) -> &'static str { if who == Who::Relaunch { "RelaunchTargets" } else { "SyncTargets" } }
 
 fn head(col: &mut Col, icon: &'static str, text: &str) {
     let c = pal();
@@ -61,9 +67,23 @@ fn note(col: &mut Col, text: &str) { if !text.is_empty() { let r = col.next(20.0
 impl App {
     pub fn open_control(&mut self, tab: Option<usize>) {
         if let Some(tab) = tab { self.control.tab = tab }
-        self.control.asked = 0.0;
+        (self.control.asked, self.control.handle_asked) = (0.0, 0.0);
         self.open_layer(Layer::Sheet(Sheet::Control));
         self.live_sources()
+    }
+    /// A main switch without an account was turned on: shows where to pick one, or picks everyone when there is no such page.
+    pub fn show_picks(&mut self, section: &str, name: &str) {
+        let Some(own) = OWN.iter().find(|own| own.main == (section, name)) else { return };
+        let Some((tab, page)) = own.pages.filter(|_| !self.accounts.is_empty()) else {
+            let all: Vec<String> = self.accounts.iter().map(|a| a.id.clone()).collect();
+            return if all.is_empty() { self.bad("Pick an account first") } else { self.set_own(own, all, true) }
+        };
+        match self.top() {
+            Some(Layer::Sheet(Sheet::Settings)) => self.open_settings(Some(page)),
+            Some(Layer::Sheet(Sheet::Control)) if self.control.tab == tab => {}
+            _ => { self.close_layer(Layer::Search); self.open_control(Some(tab)) }
+        }
+        self.bad("Pick an account first")
     }
     /// Which accounts can be joined right now, for the list of main accounts.
     fn live_sources(&mut self) { if self.control.tab == SYNC { self.ask("control.sources", json!({}), |app, v| if let Ok(v) = v { app.control.live = list(&v).iter().map(|x| text(x, "id")).collect() }) } }
@@ -80,6 +100,12 @@ impl App {
             });
         }
         self.ctx.request_repaint_after_secs(rest.clamp(0.2, 2.0) as f32)
+    }
+    /// Notices by itself when Handle was downloaded or its terms were accepted.
+    fn follow_handle(&mut self) {
+        let now = motion::now();
+        if self.control.handle_asked + 2.0 <= now { self.control.handle_asked = now; self.ask("watcher.handle", json!({}), |app, v| if let Ok(v) = v { app.control.handle = v.as_str().unwrap_or_default().to_owned() }) }
+        self.ctx.request_repaint_after_secs((self.control.handle_asked + 2.0 - now).clamp(0.2, 2.0) as f32)
     }
     fn windows_do(&mut self, windows: Vec<i64>, what: &'static str) {
         self.call("instances.do", json!({"windows": windows, "do": what}), move |app, n| {
@@ -142,7 +168,7 @@ impl App {
             app.toggle_row(col, "AccountControl", "AutoCloseExcess", "Close over limit", "");
             app.opacity_row(col);
             app.number_row(col, "AccountControl", "MaximumInstances", "Window limit", 0.0, 100.0, 1.0, "0 = off");
-            app.toggle_row(col, "AccountControl", "StartOnLaunch", "Open on start", "")
+            app.toggle_row(col, "AccountControl", "StartOnLaunch", "Show this page on start", "")
         })
     }
     /// One open window. Returns the number of the button that was clicked, counted from the right.
@@ -218,7 +244,7 @@ impl App {
         panel(self, col, "w9", |app, col| {
             app.toggle_row(col, "Performance", "MuteBackground", "Mute in background", "");
             app.toggle_row(col, "Performance", "SavePower", "Efficiency mode in background", "");
-            app.toggle_row(col, "AccountControl", "MinimizeJoined", "Auto Minimize", "With efficiency mode");
+            app.toggle_row(col, "AccountControl", "MinimizePicked", "Auto Minimize", "With efficiency mode");
             app.toggle_row(col, "AccountControl", "AutoMinimize", "Keep minimized", "");
             app.toggle_row(col, "AccountControl", "AutoGrid", "Auto Arrange", "");
             app.opacity_row(col)
@@ -231,7 +257,13 @@ impl App {
             app.toggle_row(col, "Rejoin", "Enabled", "Auto Rejoin", "");
             app.toggle_row(col, "Rejoin", "SameServer", "Same server", "");
             app.number_row(col, "Rejoin", "Wait", "Delay", 2.0, 3600.0, 1.0, "sec");
-            app.number_row(col, "Rejoin", "Tries", "Tries", 1.0, 100.0, 1.0, "")
+            let r = row(col, "Tries", "");
+            let now = app.setting("Rejoin", "Tries").to_owned();
+            let label = super::dialogs::tries(&now).iter().find(|o| o.value == now).map_or(String::new(), |o| o.label.clone());
+            app.dd(col.ui, at(r.right() - 150.0, r.center().y - 17.0, 150.0, 34.0), Id::new("rejoin tries"), "refresh", &label.clone(), ROW, move |_| Menu {
+                custom: true, search: Some(true), text: Some(label.clone()), accepts: Some(|text| text.trim().parse::<u32>().is_ok_and(|n| (1..=1000).contains(&n))),
+                ..Menu::new(super::dialogs::tries(&now), now.clone(), |app, o| app.put("Rejoin", "Tries", o.value.trim()))
+            })
         });
         self.target_list(col, "rejoin", Who::Rejoin);
         let text = self.control.rejoin.clone();
@@ -240,7 +272,7 @@ impl App {
 
     pub fn power_tab(&mut self, col: &mut Col) {
         panel(self, col, "p1", |app, col| {
-            app.toggle_row(col, "AccountControl", "MinimizeJoined", "Auto Minimize", "With efficiency mode");
+            app.toggle_row(col, "AccountControl", "MinimizePicked", "Auto Minimize", "With efficiency mode");
             app.toggle_row(col, "AccountControl", "AutoMinimize", "Keep minimized", "");
             app.toggle_row(col, "Performance", "MuteBackground", "Mute in background", "");
             app.toggle_row(col, "Performance", "SavePower", "Efficiency mode in background", "")
@@ -252,11 +284,12 @@ impl App {
             text_in(col.ui.painter(), bar.room(), "Accounts", outfit(15.0, 670), c.rose);
             col.y += 4.0;
             let mut r = col.next(20.0);
-            let (limit, start) = (130.0, 130.0);
+            let (limit, start, small) = (130.0, 130.0, 110.0);
             // Room for the scroll bar
             if app.accounts.len() > 8 { r.max.x -= 14.0 }
             let right = r.right();
             text_mid(col.ui.painter(), Rect::from_min_max(pos2(r.right() - limit - 12.0 - start, r.top()), pos2(r.right() - limit - 12.0, r.bottom())), "Start in background", outfit(12.0, 450), c.dim);
+            text_mid(col.ui.painter(), Rect::from_min_max(pos2(r.right() - limit - start - small - 24.0, r.top()), pos2(r.right() - limit - start - 24.0, r.bottom())), "Auto Minimize", outfit(12.0, 450), c.dim);
             text_mid(col.ui.painter(), Rect::from_min_max(pos2(r.right() - limit, r.top()), r.max), "CPU limit", outfit(12.0, 450), c.dim);
             let all = app.accounts.clone();
             let r = col.next((all.len() as f32 * 44.0).clamp(44.0, 352.0));
@@ -268,7 +301,9 @@ impl App {
                 p.hline(r.x_range(), r.top(), (1.0, rgba(0xffe6f30f)));
                 let face = app.face(a);
                 avatar(&p, at(r.left(), r.center().y - 14.0, 28.0, 28.0), face);
-                text_in(&p, Rect::from_min_max(pos2(r.left() + 38.0, r.top()), pos2(r.right() - limit - start - 20.0, r.bottom())), &own(&app.name(a)), outfit(14.0, 560), c.text);
+                text_in(&p, Rect::from_min_max(pos2(r.left() + 38.0, r.top()), pos2(r.right() - limit - start - small - 32.0, r.bottom())), &own(&app.name(a)), outfit(14.0, 560), c.text);
+                let on = app.does(&MINIMIZE, a);
+                if toggle(col.ui, pos2(r.right() - limit - start - 24.0 - small / 2.0, r.center().y), Id::new(("minimize", &a.id)), on) { app.set_own(&MINIMIZE, vec![a.id.clone()], !on) }
                 if toggle(col.ui, pos2(r.right() - limit - 12.0 - start / 2.0, r.center().y), Id::new(("start away", &a.id)), a.start_away) { app.window_value(a, "startAway", json!(!a.start_away)) }
                 let options = super::dialogs::limits(&a.limit);
                 let now = if a.limit.is_empty() { "0".to_owned() } else { a.limit.clone() };
@@ -318,17 +353,16 @@ impl App {
     }
 
     fn picked(&self, who: Who) -> HashSet<String> {
-        match who { Who::Targets => self.sync_targets(), Who::Afk => self.accounts.iter().filter(|a| !a.no_afk).map(|a| a.id.clone()).collect(), Who::Rejoin => self.accounts.iter().filter(|a| a.rejoin).map(|a| a.id.clone()).collect() }
+        match who { Who::Sync | Who::Relaunch => self.setting("AccountControl", list_of(who)).split(',').filter(|x| !x.is_empty()).map(str::to_owned).collect(), Who::Afk => self.accounts.iter().filter(|a| !a.no_afk).map(|a| a.id.clone()).collect(), Who::Rejoin => self.accounts.iter().filter(|a| a.rejoin).map(|a| a.id.clone()).collect() }
     }
     fn pick(&mut self, who: Who, ids: HashSet<String>) {
-        let name = match who { Who::Targets => return self.set_targets(ids), Who::Afk => "noAfk", Who::Rejoin => "rejoin" };
+        let name = match who { Who::Sync | Who::Relaunch => { let mut ids: Vec<String> = ids.into_iter().collect(); ids.sort(); return self.put("AccountControl", list_of(who), ids.join(",")) }, Who::Afk => "noAfk", Who::Rejoin => "rejoin" };
         let leaves = who == Who::Afk;
         let before = self.picked(who);
+        let more = ids.difference(&before).next().is_some();
         for (value, changed) in [(leaves, before.difference(&ids).cloned().collect::<Vec<_>>()), (!leaves, ids.difference(&before).cloned().collect())] { if !changed.is_empty() { self.tell("accounts.window", json!({"ids": changed, "values": {name: value}})) } }
-        if who == Who::Rejoin && !ids.is_empty() { self.put("Rejoin", "Enabled", true) }
+        if who == Who::Rejoin && more { self.put("Rejoin", "Enabled", true) }
     }
-    fn sync_targets(&self) -> HashSet<String> { self.setting("AccountControl", "SyncTargets").split(',').filter(|x| !x.is_empty()).map(str::to_owned).collect() }
-    fn set_targets(&mut self, ids: impl IntoIterator<Item = String>) { let mut ids: Vec<String> = ids.into_iter().collect(); ids.sort(); self.put("AccountControl", "SyncTargets", ids.join(",")) }
     /// The accounts that follow or are started again.
     fn target_list(&mut self, col: &mut Col, id: &'static str, who: Who) {
         panel(self, col, id, |app, col| {
@@ -386,7 +420,7 @@ impl App {
             });
             app.toggle_row(col, "AccountControl", "PersistenceFollow", "Follow server changes", "")
         });
-        self.target_list(col, "sync", Who::Targets);
+        self.target_list(col, "sync", Who::Sync);
         let mut bar = Bar::new(col.next(38.0));
         if bar.end(col.ui, "sync now", Btn::new("Join its server", "play").pink()) { self.call("control.join", json!({}), |app, v| app.report_launch(&v)) }
         text_in(col.ui.painter(), bar.room(), &self.control.status, outfit(12.5, 450), pal().dim);
@@ -406,12 +440,13 @@ impl App {
             app.number_row(col, "AccountControl", "RelaunchWait", "Delay", 5.0, 3600.0, 5.0, "sec");
             app.number_row(col, "AccountControl", "RelaunchDelay", "Retry delay", 10.0, 3600.0, 5.0, "sec")
         });
-        self.target_list(col, "relaunch", Who::Targets);
+        self.target_list(col, "relaunch", Who::Relaunch);
         let r = col.next(24.0);
         text_in(col.ui.painter(), r, &self.control.relaunch, outfit(12.5, 450), pal().dim);
     }
 
     fn watcher_tab(&mut self, col: &mut Col) {
+        self.follow_handle();
         panel(self, col, "w1", |app, col| {
             app.toggle_row(col, "Watcher", "Enabled", "Watcher", "");
             app.toggle_row(col, "Watcher", "IgnoreExistingProcesses", "Ignore open windows", "");
@@ -435,8 +470,11 @@ impl App {
             app.number_row(col, "Watcher", "ReadInterval", "Read logs", 50.0, 60_000.0, 50.0, "ms");
             let r = row(col, "Roblox logs", "");
             if row_buttons(col, r, "logs", vec![Btn::new("Open", "folder")]).is_some() { app.call("watcher.logs", json!({}), |app, v| if let Some(n) = v.as_u64().filter(|n| *n > 0) { app.ok(format!("{} opened", plural(n as usize, "log"))) }) }
-            let r = row(col, "Handle by Sysinternals", "");
-            if row_buttons(col, r, "handle", vec![Btn::new("Terms", "note")]).is_some() { app.call("watcher.handle", json!({"open": true}), |app, v| if v.as_bool().unwrap_or(false) { app.ok("Its terms are accepted") }) }
+            let missing = app.control.handle == "missing";
+            let r = row(col, "Handle by Sysinternals", if app.control.handle == "ready" { "Installed" } else { "" });
+            if (missing || app.control.handle == "terms") && row_buttons(col, r, "handle", vec![if missing { Btn::new("Download", "link") } else { Btn::new("Terms", "note") }]).is_some() {
+                app.call("watcher.handle", json!({"open": true}), move |app, _| if missing { app.toast(super::layers::Toast::new("info", "Unzip Handle into the folder that opened")) })
+            }
         })
     }
 }

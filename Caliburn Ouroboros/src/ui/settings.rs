@@ -204,7 +204,7 @@ impl App {
             app.number_row(col, "General", "MaxRecentGames", "Recent games", 0.0, 100.0, 1.0, "")
         });
         panel(self, col, "s2", |app, col| {
-            app.toggle_row(col, "General", "ShuffleJobId", "Random server", "");
+            app.toggle_row(col, "General", "ShufflePicked", "Random server", "");
             app.toggle_row(col, "General", "ShuffleChoosesLowestServer", "Emptiest server", "");
             app.number_row(col, "General", "ShufflePageCount", "Server pages", 1.0, 100.0, 1.0, "")
         });

@@ -307,7 +307,6 @@ Keep minimized	Garder réduites
 Close over limit	Fermer au-delà de la limite
 Window limit	Limite de fenêtres
 0 = off	0 = désactivé
-Open on start	Ouvrir au démarrage
 Bring back	Ramener
 Move to the background	Mettre en arrière-plan
 Show	Afficher
@@ -384,7 +383,6 @@ Check windows	Vérifier les fenêtres
 Read logs	Lire les journaux
 Roblox logs	Journaux Roblox
 Terms	Conditions
-Its terms are accepted	Ses conditions sont acceptées
 Only run scripts you trust. They can use the account.	Lance uniquement des scripts de confiance. Ils peuvent utiliser le compte.
 Off	Désactivé
 Opens a browser	Ouvre un navigateur
@@ -607,7 +605,6 @@ Server Job ID	Job ID du serveur
 Login expired	Connexion expirée
 Log in again to join	Connecte-toi à nouveau pour rejoindre
 Log in	Se connecter
-Minimize this app	Réduire cette app
 Stop launching	Arrêter le lancement
 Favorite added	Favori ajouté
 Stopped	Arrêté
@@ -1132,6 +1129,10 @@ min	min
 {n}% CPU	{n} % CPU
 Keep	Garder
 Duplicate slot	Dupliquer le slot
+Show this page on start	Afficher cette page au démarrage
+Unzip Handle into the folder that opened	Décompresse Handle dans le dossier ouvert
+Unlimited	Illimité
+{} stays closed	{} reste fermé
 Uninstall	Désinstaller
 Uninstall the app?	Désinstaller l'app ?
 Uninstalling	Désinstallation

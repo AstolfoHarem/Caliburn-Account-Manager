@@ -293,7 +293,8 @@ fn lost(player: &Player, account: &Login, loss: &Loss, server: Destination) {
 
 /// Decides when the next try is. Each one waits twice as long as the one before. False after the last one.
 fn plan(again: &mut Again) -> bool {
-    if again.tries >= number("Tries", 1.0, 100.0) as u32 { return false }
+    let most = number("Tries", 0.0, 1000.0) as u32;
+    if most > 0 && again.tries >= most { return false }
     let wait = (number("Wait", 2.0, 3600.0) * f64::from(1 << again.tries.min(10))).min(number("Wait", 300.0, 3600.0));
     again.next = Some(Instant::now() + Duration::from_secs_f64(wait));
     true

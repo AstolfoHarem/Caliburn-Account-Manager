@@ -11,6 +11,13 @@ pub const PRIVATE: usize = 2;
 pub const FOLLOW: usize = 3;
 const BOX: Drop = Drop { radius: 11.0, size: 14.0, color: None };
 
+/// A line with a switch at its end. Says when it was clicked.
+fn switch_line(col: &mut Col, text: &str, name: &str, on: bool) -> bool {
+    let r = col.next(19.0);
+    label_text(col.ui.painter(), r, text, 14.0);
+    toggle(col.ui, pos2(r.right() - 17.0, r.center().y), Id::new(("line", name)), on)
+}
+
 /// The number of a game in what was typed: the number itself or a link.
 pub fn place_in(text: &str) -> String {
     static FIND: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)^\s*(\d+)\s*$|/games/(\d+)|placeId=(\d+)").expect("fixed text"));
@@ -173,22 +180,11 @@ impl App {
                 let w = b.width(col.ui);
                 if b.show(col.ui, at(r.right() - 11.0 - w, r.center().y - 16.0, w, 32.0), Id::new("login again")) { self.login_again(a.clone()) }
             } else {
-                let mut line = |app: &mut App, text: &str, section: &str, name: &str| {
-                    let r = col.next(19.0);
-                    label_text(col.ui.painter(), r, text, 14.0);
-                    if toggle(col.ui, pos2(r.right() - 17.0, r.center().y), Id::new(("line", name)), app.on(section, name)) { app.toggle_setting(section, name) }
-                };
-                if self.join_by == PLACE { line(self, "Random server", "General", "ShuffleJobId") }
-                line(self, "Auto Minimize", "AccountControl", "MinimizeJoined");
-                line(self, "Minimize this app", "Interface", "MinimizeAfterLaunch");
-                // For every account of its own
                 let all = self.targets();
-                let on = !all.is_empty() && all.iter().all(|a| a.rejoin);
-                let r = col.next(19.0);
-                label_text(col.ui.painter(), r, "Auto Rejoin", 14.0);
-                if toggle(col.ui, pos2(r.right() - 17.0, r.center().y), Id::new("rejoins"), on) {
-                    if !on { self.put("Rejoin", "Enabled", true) }
-                    self.tell("accounts.window", json!({"ids": App::ids(&all), "values": {"rejoin": !on}}))
+                for (own, text) in [(&RANDOM, "Random server"), (&MINIMIZE, "Auto Minimize"), (&REJOIN, "Auto Rejoin")] {
+                    if own.name == RANDOM.name && self.join_by != PLACE { continue }
+                    let on = !all.is_empty() && all.iter().all(|a| self.does(own, a));
+                    if switch_line(col, text, own.name, on) { self.set_own(own, App::ids(&all), !on) }
                 }
             }
             if go { self.join(None) }
@@ -243,7 +239,7 @@ impl App {
     fn launch(&mut self, ready: Vec<Rc<Account>>) {
         let follow = self.join_by == FOLLOW;
         let args = json!({"ids": ready.iter().map(|a| &a.id).collect::<Vec<_>>(), "place": if follow { "" } else { &self.place }, "job": self.job(), "follow": if follow { &self.target } else { "" }});
-        self.call("launch", args, |app, v| { app.report_launch(&v); if int(&v, "started") > 0 && app.on("Interface", "MinimizeAfterLaunch") { app.show_pill() } })
+        self.call("launch", args, |app, v| app.report_launch(&v))
     }
     pub fn report_launch(&mut self, v: &Value) {
         let (started, failed, stopped) = (int(v, "started") as usize, list(&v["failed"]), flag(v, "stopped"));
