@@ -22,6 +22,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 /// Accounts with this field are left out.
 pub const LEFT_OUT: &str = "NoAntiAfk";
 /// Roblox kicks after this many minutes.
+#[cfg(test)]
 const KICK: f64 = 20.0;
 /// From here on a short moment without a pressed key is enough, and from there on it can't wait any longer.
 const SOON: f64 = 18.4;
@@ -109,11 +110,11 @@ pub fn tick(players: &[Arc<Player>]) {
     if !asked && oldest < minutes() { return tell(state, "") }
 
     if let Some(reason) = blocked(quiet, if asked { minutes().min(SOON - 0.1) } else { oldest }) { return tell(state, reason) }
+    // One interruption is enough for all that would be due soon. One that hangs gets its key when it reacts again.
+    waiting.retain(|player| (asked || age(state, player) >= (minutes() - 5.0).max(minutes() * 0.5)) && player.window().is_some_and(stage::answers));
+    if waiting.is_empty() { return }
     ASKED.store(false, Ordering::Relaxed);
     tell(state, "");
-
-    // One interruption is enough for all that would be due soon.
-    waiting.retain(|player| asked || age(state, player) >= (minutes() - 5.0).max(minutes() * 0.5));
     waiting.sort_by_key(|player| player.id != front);
     drop(open);
 
@@ -195,8 +196,9 @@ pub fn focus(window: HWND) -> bool {
 
     // The other way: act as a part of the program that has the focus.
     unsafe {
-        let (mine, other) = (GetCurrentThreadId(), GetWindowThreadProcessId(GetForegroundWindow(), None));
-        let joined = other != 0 && other != mine && AttachThreadInput(mine, other, true).as_bool();
+        let front = GetForegroundWindow();
+        let (mine, other) = (GetCurrentThreadId(), GetWindowThreadProcessId(front, None));
+        let joined = other != 0 && other != mine && stage::answers(front) && AttachThreadInput(mine, other, true).as_bool();
         let _ = SetForegroundWindow(window);
         let good = wait(80);
         if joined { let _ = AttachThreadInput(mine, other, false); }
@@ -227,6 +229,7 @@ fn round(players: &[Arc<Player>]) -> Vec<u32> {
 /// Gives one window the focus, presses the keys and puts it back exactly as it was.
 fn visit(window: HWND, before: HWND, away: bool, keys: &[(VIRTUAL_KEY, u64)]) -> bool {
     let (settle, hold) = if on("Slow") { (150, 80) } else { (40, 35) };
+    if !stage::answers(window) { return false }
 
     unsafe {
         let own = window == before;
@@ -257,10 +260,15 @@ fn visit(window: HWND, before: HWND, away: bool, keys: &[(VIRTUAL_KEY, u64)]) ->
             }
         }
 
-        // Back behind the window it was behind
-        if minimized { let _ = ShowWindow(window, SW_SHOWMINNOACTIVE); } else if !own { let _ = SetWindowPos(window, Some(above.unwrap_or(HWND_TOP)), 0, 0, 0, 0, STILL); }
+        // Back behind the window it was behind. One that hangs since then does it when it reacts again.
+        let late = !stage::answers(window);
+        if minimized && late { let _ = ShowWindowAsync(window, SW_SHOWMINNOACTIVE); } else if minimized { let _ = ShowWindow(window, SW_SHOWMINNOACTIVE); } else if !own { let _ = SetWindowPos(window, Some(above.unwrap_or(HWND_TOP)), 0, 0, 0, 0, STILL); }
         if raise { let _ = SetWindowPos(before, Some(HWND_NOTOPMOST), 0, 0, 0, 0, STILL); }
-        if hide { stage::show_through(window, glass.unwrap_or(255)) }
+        if hide {
+            let (window, alpha) = (window.0 as isize, glass.unwrap_or(255));
+            let back = move || stage::show_through(HWND(window as _), alpha);
+            if late { std::thread::spawn(back); } else { back() }
+        }
         good
     }
 }

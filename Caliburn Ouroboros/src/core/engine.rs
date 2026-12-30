@@ -1,6 +1,6 @@
 //! Everything that runs by itself while the app is open.
 use super::tools::{Stop, lock, pause};
-use super::{Fail, Out, account_control, accounts, afk, avatars, discord, launcher, live, log, multi_roblox, paths, players, power, presence, settings, setup, shell, stage, ui, updater, watcher};
+use super::{Fail, Out, account_control, accounts, afk, avatars, cleanup, discord, launcher, live, log, multi_roblox, paths, players, power, presence, settings, setup, shell, stage, ui, updater, watcher};
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{LazyLock, Mutex};
@@ -19,6 +19,8 @@ pub fn start() {
 
     ui::background("Sessions", || if settings::on("General", "CheckSessions") { accounts::check_old_sessions(&STOP) } else { Ok(()) });
     ui::background("Version", launcher::load_version);
+    let started = std::time::SystemTime::now();
+    ui::background("Login browsers", move || cleanup::after_crash(started));
     faces();
     ui::background("Update", || {
         updater::clean();
@@ -139,6 +141,7 @@ const NAME: &str = "Caliburn Account Manager";
 /// Where Windows keeps what it starts by itself. Tests use another place.
 static KEY: Mutex<&str> = Mutex::new(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Run");
 
+#[cfg(test)]
 pub fn use_startup_key(key: &'static str) { *lock(&KEY) = key }
 fn key() -> &'static str { *lock(&KEY) }
 fn command() -> Out<String> { Ok(format!("\"{}\"", std::env::current_exe()?.display())) }

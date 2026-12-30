@@ -72,6 +72,7 @@ impl Roblox {
         WARNING.chars().chain(letters).collect()
     }
 
+    #[cfg(test)]
     pub fn asked(&self, part: &str) -> usize { self.seen.iter().filter(|url| url.contains(part)).count() }
 }
 
@@ -128,7 +129,9 @@ fn handle(request: &Request) -> Result<Answer, Trouble> {
     if request.method != "GET" && me.is_some() && header("X-CSRF-TOKEN") != Some(CSRF) { return Ok(with(error(403, "XSRF token invalid"), "x-csrf-token", CSRF)) }
 
     drop(roblox);
+    { let mut busy = lock(&BUSY); busy.0 += 1; busy.1 = busy.1.max(busy.0); }
     pause(5);
+    lock(&BUSY).0 -= 1;
     Ok(answer(&url, query, &body, me).unwrap_or_else(|| error(404, &format!("Nothing here: {url}"))))
 }
 
@@ -443,6 +446,12 @@ fn silence() -> windows::core::Result<windows::Win32::Media::Audio::IAudioClient
 }
 
 /// A small window that stands in for a game.
+/// Makes the pretend window hang for so many milliseconds.
+pub const FREEZE: u32 = 0x8000 + 7;
+
+/// How many requests of accounts are being answered right now, and the most there ever were.
+pub static BUSY: Mutex<(usize, usize)> = Mutex::new((0, 0));
+
 fn play() {
     if let Ok(file) = std::env::var("PRETEND_RATES") {
         std::thread::spawn(move || {
@@ -466,6 +475,7 @@ fn play() {
 
     extern "system" fn message(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
         unsafe {
+            if message == FREEZE { std::thread::sleep(std::time::Duration::from_millis(w.0 as u64)); return LRESULT(0) }
             if message == WM_TIMER && w.0 == HIDE { let _ = ShowWindow(window, SW_HIDE); }
             // Roblox does not want to be smaller either.
             if message == WM_GETMINMAXINFO { (*(l.0 as *mut MINMAXINFO)).ptMinTrackSize = windows::Win32::Foundation::POINT { x: 816, y: 638 }; return LRESULT(0) }

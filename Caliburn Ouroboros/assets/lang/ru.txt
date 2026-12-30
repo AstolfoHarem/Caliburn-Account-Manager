@@ -913,10 +913,7 @@ Next key press	Следующее нажатие
 Avatar JSON	JSON аватара
 The account manager	Менеджер аккаунтов
 days	дней
-Window title	Заголовок окна
 Unknown	Неизвестно
-Light mode	Светлый режим
-Failed to load	Не удалось загрузить
 account	аккаунт
 login	сессия
 {n} running	Запущено: {n}

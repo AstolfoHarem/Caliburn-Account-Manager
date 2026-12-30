@@ -1,5 +1,5 @@
 //! The main window: header, bar and the list of accounts.
-use super::{app::*, kit::*, layers::{Dialog, Layer, Sheet, stripe}, menu::{BIG, Menu, Opt}, motion, paint::*, sound, window::{Mode, Window}};
+use super::{app::*, kit::*, layers::{Dialog, Layer, Sheet, stripe}, menu::{BIG, Menu, Opt}, motion, paint::*, sound, window::Window};
 use egui::{Color32, CursorIcon, Id, Key, Modifiers, Order, Pos2, Rect, Sense, Ui, Vec2, pos2, vec2};
 use serde_json::json;
 use std::{collections::HashMap, rc::Rc};
@@ -862,7 +862,6 @@ impl App {
         if hit(plain, Key::Enter) { self.join(None) }
     }
     pub fn focus_text(&mut self, id: Id) { self.ctx.memory_mut(|m| m.request_focus(id)); select_all(&self.ctx, id, 100_000) }
-    pub fn mode_is(&self, mode: Mode) -> bool { self.window.mode == mode }
 }
 
 /// The name of the app with its star, which a plain theme leaves out.

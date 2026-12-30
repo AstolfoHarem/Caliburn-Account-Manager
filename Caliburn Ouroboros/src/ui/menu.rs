@@ -9,7 +9,7 @@ pub enum What { #[default] Item, Title, Line }
 pub type Flag = (String, &'static str, String);
 
 #[derive(Clone, Default)]
-pub struct Opt { pub label: String, pub icon: &'static str, pub image: String, pub note: String, pub count: Option<usize>, pub flags: Vec<Flag>, pub value: String, pub danger: bool, pub fill: bool, pub mine: bool, pub tint: Option<Color32>, pub sub: Vec<Opt>, pub run: Option<Rep>, pub what: What, pub added: bool, pub place: String, pub server: String }
+pub struct Opt { pub label: String, pub icon: &'static str, pub image: String, pub note: String, pub count: Option<usize>, pub flags: Vec<Flag>, pub value: String, pub danger: bool, pub fill: bool, pub mine: bool, pub tint: Option<Color32>, pub sub: Vec<Opt>, pub run: Option<Rep>, pub what: What, pub place: String, pub server: String }
 impl Opt {
     pub fn new(label: impl Into<String>, icon: &'static str) -> Opt { Opt { label: label.into(), icon, ..Default::default() } }
     pub fn title(label: impl Into<String>) -> Opt { Opt { label: label.into(), what: What::Title, ..Default::default() } }
@@ -46,7 +46,7 @@ impl Menu {
         if wanted.is_empty() { return self.options.clone() }
         if let Some(same) = self.same.as_ref().and_then(|f| f(text)) { return vec![same] }
         let mut found: Vec<Opt> = self.options.iter().filter(|o| o.what == What::Item && (has(&o.label, &wanted) || has(&o.note, &wanted))).cloned().collect();
-        if self.custom && self.accepts.is_none_or(|f| f(text)) && !found.iter().any(|o| o.label.to_lowercase() == wanted) { found.insert(0, Opt { added: true, ..Opt::new(text, "plus").value(text) }) }
+        if self.custom && self.accepts.is_none_or(|f| f(text)) && !found.iter().any(|o| o.label.to_lowercase() == wanted) { found.insert(0, Opt::new(text, "plus").value(text)) }
         found
     }
 }
@@ -166,7 +166,7 @@ impl App {
         let used = self.menu.as_ref().and_then(|m| {
             let text = m.find.trim().to_owned();
             if !m.menu.keep || text.is_empty() || text == m.typed || m.menu.accepts.is_some_and(|f| !f(&text)) { return None }
-            let opt = m.menu.same.as_ref().and_then(|f| f(&text)).unwrap_or(Opt { added: true, ..Opt::new(text.clone(), "plus").value(text) });
+            let opt = m.menu.same.as_ref().and_then(|f| f(&text)).unwrap_or_else(|| Opt::new(text.clone(), "plus").value(text));
             m.menu.pick.clone().map(|pick| (pick, opt))
         });
         self.close_menu(false);

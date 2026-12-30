@@ -67,15 +67,34 @@ impl Gate {
 pub struct Inside<'a>(&'a Gate);
 impl Drop for Inside<'_> { fn drop(&mut self) { *lock(&self.0.room) += 1; self.0.left.notify_one(); } }
 
+/// How long one look may read logs. After a start of the app there can be hundreds of megabytes. The rest comes at the next look.
+pub fn reading_time() -> Instant { Instant::now() + Duration::from_millis(if cfg!(test) { 10 } else { 200 }) }
+
+/// The lines that have what is looked for. Going through the whole text at once is many times faster than line by line.
+pub fn lines_with<'a>(text: &'a str, wanted: &'a regex::Regex) -> impl Iterator<Item = &'a str> {
+    let mut from = 0;
+    std::iter::from_fn(move || {
+        let found = wanted.find_at(text, from)?;
+        let start = text[from..found.start()].rfind('\n').map_or(from, |line| from + line + 1);
+        let end = text[found.end()..].find('\n').map_or(text.len(), |line| found.end() + line);
+        from = (end + 1).min(text.len());
+        Some(text[start..end].trim_end_matches('\r'))
+    })
+}
+
 /// Work that runs a moment after it was asked for the last time, so a burst becomes one run.
 pub struct Later { due: Mutex<(bool, Option<Instant>)>, wake: Condvar, work: fn() }
 
 impl Later {
     pub const fn new(work: fn()) -> Self { Later { due: Mutex::new((false, None)), wake: Condvar::new(), work } }
 
-    pub fn after(&'static self, milliseconds: u64) {
+    pub fn after(&'static self, milliseconds: u64) { self.at(milliseconds, false) }
+    /// The same, but what is asked for meanwhile does not put it off.
+    pub fn within(&'static self, milliseconds: u64) { self.at(milliseconds, true) }
+
+    fn at(&'static self, milliseconds: u64, keep: bool) {
         let mut due = lock(&self.due);
-        due.1 = Some(Instant::now() + Duration::from_millis(milliseconds));
+        if !keep || due.1.is_none() { due.1 = Some(Instant::now() + Duration::from_millis(milliseconds)) }
         if !std::mem::replace(&mut due.0, true) { std::thread::spawn(move || self.run()); }
         self.wake.notify_one();
     }

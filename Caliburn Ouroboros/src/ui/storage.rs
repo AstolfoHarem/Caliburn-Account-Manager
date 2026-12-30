@@ -239,7 +239,7 @@ impl App {
         let over = motion::on(id.with("over"), resp.hovered());
         if some {
             let grow = motion::spring(id.with("grow"), if resp.hovered() { 1.04 } else { 1.0 });
-            let shown = self.pic(&photo_url(&s.photos[0]));
+            let shown = self.photo(&s.photos[0], pic.size());
             contained(&q, Rect::from_center_size(pic.center(), pic.size() * grow), 0.0, shown)
         } else {
             let text = "Add pictures";
@@ -410,7 +410,7 @@ impl App {
                 hot(&resp);
                 hot(&gone);
                 let s = press_scale(&resp, 1.04, 0.95) * motion::spring_from(id.with("in"), 0.6, 1.0);
-                let shown = self.pic(&photo_url(name));
+                let shown = self.photo(name, r.size() * 1.8);
                 moved(col.ui, r.center(), s, Vec2::ZERO, |ui| { let p = ui.painter(); p.rect_filled(r, 10.0, rgb(0x170f1a)); if let Some((t, size)) = shown { cover(p, r, 10.0, t, size, Color32::WHITE) } border(p, r, 10.0, 1.0, c.edge) });
                 let s = press_scale(&gone, 1.12, 0.85);
                 moved(col.ui, x.center(), s, Vec2::ZERO, |ui| { let p = ui.painter(); p.circle_filled(x.center(), 10.0, rgb(0x231420)); p.circle_stroke(x.center(), 9.5, (1.0, c.pink)); mark(p, x.center(), "x", 14.0, c.rose) });
@@ -505,7 +505,7 @@ impl App {
         let c = pal();
         let Some(g) = &self.store.gallery else { return };
         let (name, note, n, index, way) = (g.name.clone(), g.note.clone(), g.photos.len(), g.index, g.way);
-        let url = photo_url(&g.photos[index.min(n - 1)]);
+        let photo = g.photos[index.min(n - 1)].clone();
         let p = ui.painter().clone();
         p.rect_filled(r, 16.0, rgb(0x19101c));
         if Ic::new("x", "Close").mute().show(ui, at(r.right() - 48.0, r.top() + 12.0, 30.0, 30.0), Id::new("close viewer")) { self.close_top() }
@@ -517,7 +517,7 @@ impl App {
         p.rect_filled(light, 0.0, rgb(0x0f0810));
         let t = motion::part(Id::new("photo"), 0.38);
         let e = motion::settle(t);
-        let shown = self.pic(&url);
+        let shown = self.photo(&photo, light.size());
         faded(ui, if t < 1.0 { t } else { 1.0 }, |ui| contained(&ui.painter().with_clip_rect(light.intersect(ui.clip_rect())), light.translate(vec2(way * 80.0 * (1.0 - e), 0.0)), 0.0, shown));
         if n > 1 {
             for (icon, tip, x, step) in [("left", "Previous", light.left() + 10.0, -1), ("right", "Next", light.right() - 52.0, 1)] {
@@ -654,7 +654,7 @@ impl App {
                 hot(&resp);
                 let s = press_scale(&resp, 1.0, 0.985);
                 let lit = motion::on(id.with("was"), on || resp.hovered());
-                let photo = h.slot.photos.first().and_then(|x| self.pic(&photo_url(x)));
+                let photo = h.slot.photos.first().and_then(|x| self.photo(x, Vec2::splat(44.0)));
                 let (name, shown) = (self.name(&h.account), self.shown(&h.account));
                 moved(col.ui, r.center(), s, Vec2::ZERO, |ui| {
                     let p = ui.painter().clone();

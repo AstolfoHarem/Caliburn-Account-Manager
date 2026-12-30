@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-#![allow(dead_code)]
+#![allow(deprecated)]
+// The pretend Roblox and the checks use more than the finished program does.
+#![cfg_attr(not(any(debug_assertions, feature = "checks")), allow(dead_code))]
 mod browsers;
 mod core;
 mod cover;

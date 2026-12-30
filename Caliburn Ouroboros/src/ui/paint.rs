@@ -1,7 +1,7 @@
 //! Drawing: colours, gradients, icons, slanted titles, pictures.
 pub use super::lang::{own, tr};
 pub use super::tones::{is_day, rgb, rgba, sign, signa, steady};
-use egui::{Color32, Context, FontFamily, FontId, Galley, Id, Mesh, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, TextureHandle, TextureId, TextureOptions, Vec2, epaint::Vertex, pos2, vec2};
+use egui::{Color32, Context, FontFamily, FontId, Galley, Mesh, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, TextureHandle, TextureId, TextureOptions, Vec2, epaint::Vertex, pos2, vec2};
 use std::{cell::RefCell, collections::HashMap, sync::Arc};
 
 /// A color that is the same in every theme.
@@ -75,7 +75,7 @@ pub struct Look {
     shelf: [usize; 3], // x, y, height of the row being filled
     dots: TextureId,
     round: TextureId,
-    keep: Vec<TextureHandle>,
+    _keep: Vec<TextureHandle>,
     /// Nothing for a picture that a theme does not have
     pub art: HashMap<&'static str, Option<Art>>,
     /// The ones from before, while a new theme fades in
@@ -192,7 +192,7 @@ pub fn install(ctx: &Context) {
     let dots = ctx.load_texture("dots", tile(32, &|d| (0.52 - d) / 0.12), TextureOptions { wrap_mode: egui::TextureWrapMode::Repeat, ..smooth });
     let round = ctx.load_texture("round", tile(128, &|d| 1.0 - d), TextureOptions::LINEAR);
     let atlas = ctx.load_texture("icons", egui::ColorImage::filled([ATLAS, ATLAS], Color32::TRANSPARENT), TextureOptions::LINEAR);
-    LOOK.with(|l| *l.borrow_mut() = Some(Look { pal: Pal::day(), atlas, cells: HashMap::new(), shelf: [1, 1, 0], dots: dots.id(), round: round.id(), keep: vec![dots, round], art: HashMap::new(), old: HashMap::new(), swap: 1.0 }));
+    LOOK.with(|l| *l.borrow_mut() = Some(Look { pal: Pal::day(), atlas, cells: HashMap::new(), shelf: [1, 1, 0], dots: dots.id(), round: round.id(), _keep: vec![dots, round], art: HashMap::new(), old: HashMap::new(), swap: 1.0 }));
 }
 
 /// Turns picture bytes into pixels. `largest` keeps big pictures from filling the memory.
@@ -286,7 +286,7 @@ impl Slant {
     pub fn text(&self, p: &Painter, at: Pos2, g: &Galley, color: Color32, shadows: &[(f32, f32, Color32)]) {
         let atlas = p.fonts(|f| f.font_image_resolution());
         let scale = vec2(1.0 / atlas[0] as f32, 1.0 / atlas[1] as f32);
-        let mut draw = |dx: f32, dy: f32, color: Color32| {
+        let draw = |dx: f32, dy: f32, color: Color32| {
             let mut mesh = Mesh::default();
             for row in &g.rows {
                 let base = mesh.vertices.len() as u32;
@@ -665,5 +665,3 @@ fn squash(shape: &mut Shape, place: &impl Fn(Pos2) -> Pos2, size: f32, atlas: [u
         _ => {}
     }
 }
-
-pub fn id(parts: impl std::hash::Hash + std::fmt::Debug) -> Id { Id::new(parts) }

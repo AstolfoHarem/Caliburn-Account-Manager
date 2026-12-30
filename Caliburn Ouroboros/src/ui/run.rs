@@ -1,7 +1,7 @@
 //! Opens the window and keeps it running.
 use super::{app::{App, Backend, Msg}, drop, paint, window::Window};
 use std::sync::mpsc;
-use windows::Win32::{Foundation::{HWND, LPARAM, LRESULT, WPARAM}, UI::{Shell::{DefSubclassProc, SetWindowSubclass}, WindowsAndMessaging::{PBT_APMRESUMEAUTOMATIC, SC_MAXIMIZE, WM_DISPLAYCHANGE, WM_POWERBROADCAST, WM_SYSCOMMAND}}};
+use windows::Win32::{Foundation::{HWND, LPARAM, LRESULT, WPARAM}, UI::{Shell::{DefSubclassProc, SetWindowSubclass}, WindowsAndMessaging::{PBT_APMRESUMEAUTOMATIC, SC_MAXIMIZE, WM_DISPLAYCHANGE, WM_ENDSESSION, WM_POWERBROADCAST, WM_SYSCOMMAND}}};
 
 /// How the window is opened.
 pub struct Start {
@@ -33,6 +33,8 @@ unsafe extern "system" fn hook(window: HWND, message: u32, w: WPARAM, l: LPARAM,
     // The system menu can maximize it too, and must not cover the taskbar.
     if message == WM_SYSCOMMAND && w.0 as u32 & 0xfff0 == SC_MAXIMIZE { hook.news.send("maximize", serde_json::Value::Null); return LRESULT(0) }
     if message == hook.show && message != 0 { hook.news.send("reveal", serde_json::Value::Null); return LRESULT(0) }
+    // Windows shuts down, restarts or signs out, and ends the app right after this.
+    if message == WM_ENDSESSION && w.0 != 0 { crate::core::log::info("Windows is closing"); crate::core::program::save() }
     // A closed laptop, another resolution, or awake again
     if message == WM_DISPLAYCHANGE || message == WM_POWERBROADCAST && w.0 as u32 == PBT_APMRESUMEAUTOMATIC { hook.news.send("screens", serde_json::Value::Null) }
     unsafe { DefSubclassProc(window, message, w, l) }
@@ -80,4 +82,18 @@ pub fn run(start: Start) -> eframe::Result {
         app.start();
         Ok(Box::new(app))
     }))
+}
+
+/// A window with the same hook gets what Windows sends when it shuts down.
+#[cfg(test)]
+pub fn shut_down() {
+    use windows::{Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, SendMessageW, WM_QUERYENDSESSION, WINDOW_EX_STYLE, WS_OVERLAPPED}, core::w};
+    let data = Box::new(Hook { show: 0, news: News { tx: mpsc::channel().0, ctx: Default::default() } });
+    unsafe {
+        let window = CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!(""), WS_OVERLAPPED, 0, 0, 10, 10, None, None, None, None).unwrap();
+        assert!(SetWindowSubclass(window, Some(hook), 1, &*data as *const Hook as usize).as_bool());
+        assert_eq!(SendMessageW(window, WM_QUERYENDSESSION, None, None).0, 1);
+        SendMessageW(window, WM_ENDSESSION, Some(WPARAM(1)), None);
+        DestroyWindow(window).unwrap();
+    }
 }

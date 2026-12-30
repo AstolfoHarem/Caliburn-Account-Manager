@@ -377,6 +377,15 @@ impl App {
             None => { self.pics.insert(url.to_owned(), Pic::Wait(0)); self.pictures.send(url.to_owned()).ok(); None }
         }
     }
+    /// A stored picture, as large as it is shown there. Until that one is loaded another size of it is shown.
+    pub fn photo(&mut self, name: &str, room: Vec2) -> Option<(TextureId, Vec2)> {
+        let url = super::storage::photo_url(name);
+        if url.starts_with("assets/") { return self.pic(&url) }
+        let wanted = room.max_elem() * self.ctx.pixels_per_point() * 1.04;
+        let size = PHOTO_SIZES.into_iter().find(|size| *size as f32 >= wanted).unwrap_or(PHOTO_SIZES[7]);
+        let sized = |size: u32| format!("photo:{size}:{url}");
+        self.pic(&sized(size)).or_else(|| PHOTO_SIZES.into_iter().rev().filter(|other| *other != size).find_map(|other| match self.pics.get(&sized(other)) { Some(Pic::Ready { frames, .. }) => frames.first().map(|f| (f.0.id(), f.0.size_vec2())), _ => None }))
+    }
     pub fn face(&mut self, a: &Account) -> Option<(TextureId, Vec2)> { let url = self.faces.get(&a.id).cloned().unwrap_or_default(); self.pic(&url).or_else(|| paint::art("Face")) }
 
     // Look
@@ -501,8 +510,10 @@ impl App {
     fn quiet_down(&mut self) {
         let now = motion::now();
         if self.remember_at > 0.0 && now >= self.remember_at { self.remember_at = 0.0; self.write_memory() }
-        // Pictures nobody looked at for two minutes are dropped when they are many or big.
-        if self.pics.len() > 60 || self.pics.values().map(|p| if let Pic::Ready { bytes, .. } = p { *bytes } else { 0 }).sum::<usize>() > 40 << 20 { self.pics.retain(|_, p| match p { Pic::Ready { used, .. } => now - *used < 120.0, _ => true }) }
+        // Pictures nobody looked at for two minutes are dropped when they are many or big. A very big one, like a long GIF, goes after a few seconds.
+        let size = |p: &Pic| if let Pic::Ready { bytes, .. } = p { *bytes } else { 0 };
+        let many = self.pics.len() > 60 || self.pics.values().map(size).sum::<usize>() > 40 << 20;
+        if many || self.pics.values().any(|p| size(p) > VERY_BIG) { self.pics.retain(|_, p| match p { Pic::Ready { used, bytes, .. } => now - *used < if *bytes > VERY_BIG { 10.0 } else if many { 120.0 } else { f64::MAX }, _ => true }) }
         let focus = self.ctx.input(|i| i.viewport().focused.unwrap_or(true));
         if self.had_focus && !focus { self.close_menu(false) }
         // Somebody may have worked on a theme in the meantime.
@@ -512,8 +523,14 @@ impl App {
     }
 }
 
+/// The longest side a stored picture is loaded with.
+const PHOTO_SIZES: [u32; 8] = [160, 240, 320, 480, 640, 800, 1200, 1600];
+const VERY_BIG: usize = 12 << 20;
+
 /// Reads a picture. More than one part = it moves.
 fn load_picture(url: &str) -> Vec<(egui::ColorImage, f32)> {
+    let (url, largest) = url.strip_prefix("photo:").and_then(|rest| rest.split_once(':')).map_or((url, PHOTO_SIZES[7]), |(size, url)| (url, size.parse().unwrap_or(PHOTO_SIZES[7])));
+    let moving = largest.min(700);
     let Some(bytes) = super::PICTURES.get().and_then(|load| load(url)) else { return vec![] };
     if bytes.starts_with(b"GIF8") {
         use image::AnimationDecoder;
@@ -521,14 +538,14 @@ fn load_picture(url: &str) -> Vec<(egui::ColorImage, f32)> {
             let frames: Vec<_> = gif.into_frames().take(120).filter_map(|f| f.ok()).map(|f| {
                 let (top, bottom) = f.delay().numer_denom_ms();
                 let mut picture = image::DynamicImage::ImageRgba8(f.into_buffer());
-                if picture.width().max(picture.height()) > 700 { picture = picture.thumbnail(700, 700) }
+                if picture.width().max(picture.height()) > moving { picture = picture.thumbnail(moving, moving) }
                 let picture = picture.into_rgba8();
                 (egui::ColorImage::from_rgba_unmultiplied([picture.width() as usize, picture.height() as usize], picture.as_raw()), (top as f32 / bottom.max(1) as f32 / 1000.0).max(0.02))
             }).collect();
             if !frames.is_empty() { return frames }
         }
     }
-    paint::decode(&bytes, 1600).map(|p| vec![(p, 1.0)]).unwrap_or_default()
+    paint::decode(&bytes, largest).map(|p| vec![(p, 1.0)]).unwrap_or_default()
 }
 
 impl eframe::App for App {
@@ -740,6 +757,48 @@ mod check {
         for i in 0..4 { put(&mut app, &format!("old {i}"), 1600, 1.0) }
         app.quiet_down();
         assert_eq!(app.pics.keys().collect::<Vec<_>>(), ["seen"]);
+        app.pics.clear();
+        put(&mut app, "small", 150, 1.0);
+        put(&mut app, "large", 2000, 480.0);
+        put(&mut app, "large seen", 2000, 495.0);
+        app.quiet_down();
+        assert_eq!(app.pics.keys().collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>(), ["large seen", "small"], "a very big one does not wait two minutes");
+    }
+
+    /// A picture of a slot takes as much memory as the place it is shown in needs.
+    #[test]
+    fn photos_fit_their_place() {
+        let (mut app, _) = app(|_, _, _| Ok(Value::Null));
+        let sizes = |app: &App| { let mut all: Vec<u32> = app.pics.keys().filter_map(|name| name.strip_prefix("photo:")?.split_once(':')?.0.parse().ok()).collect(); all.sort(); all };
+        let ready = |app: &mut App, size: u32| { let name = app.pics.keys().find(|name| name.starts_with(&format!("photo:{size}:"))).unwrap().clone(); let p = egui::ColorImage::filled([size as usize, 10], egui::Color32::RED); let t = paint::upload(&app.ctx, "picture", p); app.pics.insert(name, Pic::Ready { frames: vec![(t, 1.0)], used: 0.0, bytes: 1 }); };
+        let wide = |shown: Option<(TextureId, egui::Vec2)>| shown.map(|(_, size)| size.x);
+        assert!(app.photo("a.png", egui::vec2(100.0, 60.0)).is_none());
+        assert_eq!(sizes(&app), [160]);
+        ready(&mut app, 160);
+        assert_eq!(wide(app.photo("a.png", egui::vec2(100.0, 60.0))), Some(160.0));
+        assert_eq!(wide(app.photo("a.png", egui::vec2(700.0, 60.0))), Some(160.0), "the small one is shown until the large one is there");
+        assert_eq!(sizes(&app), [160, 800]);
+        ready(&mut app, 800);
+        assert_eq!(wide(app.photo("a.png", egui::vec2(700.0, 60.0))), Some(800.0));
+        assert_eq!(wide(app.photo("a.png", egui::vec2(100.0, 60.0))), Some(160.0));
+        app.photo("a.png", egui::vec2(5000.0, 60.0));
+        assert_eq!(sizes(&app), [160, 800, 1600]);
+
+        // What is really loaded
+        fn made(url: &str) -> Option<Vec<u8>> {
+            let mut out = std::io::Cursor::new(vec![]);
+            let picture = image::DynamicImage::new_rgba8(1000, 500);
+            match url {
+                "check:still" => picture.write_to(&mut out, image::ImageFormat::Png).unwrap(),
+                "check:moving" => image::codecs::gif::GifEncoder::new(&mut out).encode_frames((0..3).map(|_| image::Frame::new(picture.to_rgba8()))).unwrap(),
+                _ => return None,
+            }
+            Some(out.into_inner())
+        }
+        super::super::PICTURES.set(made).ok();
+        let loaded = |url: &str| load_picture(url).iter().map(|part| part.0.size()).collect::<Vec<_>>();
+        assert_eq!((loaded("photo:160:check:still"), loaded("photo:1600:check:still"), loaded("check:still")), (vec![[160, 80]], vec![[1000, 500]], vec![[1000, 500]]));
+        assert_eq!((loaded("photo:160:check:moving"), loaded("photo:1200:check:moving")), (vec![[160, 80]; 3], vec![[700, 350]; 3]));
     }
 
     /// What was typed into a form, also a password, is gone with the form. The boxes of the window itself stay.
@@ -926,6 +985,8 @@ mod check {
         for at in 1..=1300 { app.history_news(&json!({"at": at, "kind": "joined"})) }
         let rows = app.history.rows.as_ref().unwrap();
         assert_eq!((rows.len(), rows[0].at, rows[999].at), (1000, 1300, 301), "the newest ones stay");
+        let today = chrono::Local::now().date_naive();
+        assert_eq!([0, 1, 2].map(|days| super::super::tags::day_name(today - chrono::Days::new(days), today))[..2], ["Today", "Yesterday"]);
     }
 
     #[test]

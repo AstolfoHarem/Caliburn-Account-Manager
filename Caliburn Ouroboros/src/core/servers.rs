@@ -239,10 +239,11 @@ pub fn regions(ids: &[String], main_place: i64) -> Out {
     Ok(())
 }
 
-/// Whether this account could join a server right now.
+/// Whether this account could join a server right now. When Roblox does not say, it is worth a try.
 pub fn has_room(account: &Account, place: i64, job: &str) -> Out<bool> {
     let reply = Ask::post("https://gamejoin.roblox.com/v1/join-game-instance").by(account).json(json!({ "gameId": job, "placeId": place })).agent("Roblox/WinInet").send()?;
-    Ok(reply.ok() && reply.json()["status"].whole() == Some(2))
+    let unknown = reply.offline() || reply.status == 429 || reply.status >= 500;
+    Ok(unknown || reply.ok() && reply.json()["status"].whole() == Some(2))
 }
 
 /// The text for the region and the address when it is known.

@@ -54,7 +54,6 @@ pub fn spring(id: Id, target: f32) -> f32 { spring_with(id, None, target, 24.0, 
 pub fn spring_from(id: Id, start: f32, target: f32) -> f32 { spring_with(id, Some(start), target, 24.0, 0.5) }
 /// Almost no bounce, for things that move a long way.
 pub fn soft(id: Id, target: f32) -> f32 { spring_with(id, None, target, 19.0, 0.8) }
-pub fn soft_from(id: Id, start: f32, target: f32) -> f32 { spring_with(id, Some(start), target, 19.0, 0.8) }
 /// Puts a value somewhere without an animation.
 pub fn put(id: Id, x: f32) { motion(|m| { let now = m.now; m.values.insert(id, Value { x, v: 0.0, seen: now }); }) }
 /// Even steps, for colours.

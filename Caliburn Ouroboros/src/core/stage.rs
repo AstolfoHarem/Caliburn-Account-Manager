@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, RECT};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromRect, MonitorFromWindow};
 use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow, GetSystemMetricsForDpi};
@@ -26,6 +26,9 @@ fn area(window: HWND) -> RECT { let mut area = RECT::default(); unsafe { let _ =
 
 /// Minimized, or just opening: until that is done the window is where Windows keeps minimized ones.
 fn minimized(window: HWND) -> bool { unsafe { IsIconic(window) }.as_bool() || area(window).left <= -32000 }
+
+/// Whether a window reacts right now. Moving one that hangs would take until it is back, and hold up everything else.
+pub fn answers(window: HWND) -> bool { unsafe { !IsHungAppWindow(window).as_bool() && SendMessageTimeoutW(window, WM_NULL, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG | SMTO_BLOCK, 150, None).0 != 0 } }
 
 fn off_screen(window: HWND) -> bool { unsafe { !IsIconic(window).as_bool() && MonitorFromRect(&area(window), MONITOR_DEFAULTTONULL).is_invalid() } }
 
@@ -118,7 +121,7 @@ fn give_frame(window: HWND) -> bool {
     unsafe {
         let style = GetWindowLongW(window, GWL_STYLE) as u32;
         if style & WS_CAPTION.0 == WS_CAPTION.0 { return true }
-        if IsHungAppWindow(window).as_bool() { return false }
+        if !answers(window) { return false }
         SetWindowLongW(window, GWL_STYLE, (style & !WS_POPUP.0 | WS_OVERLAPPEDWINDOW.0) as i32);
         let _ = SetWindowPos(window, None, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED);
         true
@@ -160,6 +163,8 @@ fn keep_small(players: &[Arc<Player>], front: u32) {
 
         let place = area(window);
         let now = (place.right - place.left, place.bottom - place.top);
+        // It gets its size when it reacts again.
+        if small_one.size.is_some_and(|size| now != size) && !answers(window) { small_one.since = Instant::now(); return true }
         if small_one.size.is_some_and(|size| now != size && !grew(now, size, dpi(window))) { return false }
         if *id == front { small_one.touched = true; return true }
 
@@ -219,21 +224,25 @@ pub fn peek<T>(player: &Player, look: impl Fn() -> Option<T>) -> Option<T> {
     }
 }
 
+/// How a window is moved: at once, or as soon as it reacts again when it hangs.
+fn waiting(window: HWND) -> SET_WINDOW_POS_FLAGS { if answers(window) { SET_WINDOW_POS_FLAGS(0) } else { SWP_ASYNCWINDOWPOS } }
+
 /// Puts a window next to the screens, where it keeps running but nobody sees it. Unlike a minimized one it can still get a key press without showing up.
 pub fn send_away(player: &Player) -> bool {
     let Some(window) = player.window() else { return false };
     if is_away(player) { return true }
     let in_front = unsafe { GetForegroundWindow() } == window;
+    let late = waiting(window);
 
     unsafe {
         // The size it has when it is not minimized or maximized
         let mut place = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
         let known = GetWindowPlacement(window, &mut place).is_ok();
         lock(&BEFORE).get_or_insert_default().insert(player.id, if known && (minimized(window) || IsZoomed(window).as_bool()) { place.rcNormalPosition } else { area(window) });
-        if IsIconic(window).as_bool() || IsZoomed(window).as_bool() { let _ = ShowWindow(window, SW_SHOWNOACTIVATE); }
+        if IsIconic(window).as_bool() || IsZoomed(window).as_bool() { let _ = if late.0 == 0 { ShowWindow(window, SW_SHOWNOACTIVATE) } else { ShowWindowAsync(window, SW_SHOWNOACTIVATE) }; }
 
         let (right, top) = (GetSystemMetrics(SM_XVIRTUALSCREEN) + GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN));
-        let _ = SetWindowPos(window, Some(HWND_BOTTOM), right + 200, top, SMALL.0, SMALL.1, SWP_NOACTIVATE | SWP_NOSENDCHANGING);
+        let _ = SetWindowPos(window, Some(HWND_BOTTOM), right + 200, top, SMALL.0, SMALL.1, SWP_NOACTIVATE | SWP_NOSENDCHANGING | late);
     }
 
     // Nobody can type into a window they do not see.
@@ -255,7 +264,7 @@ pub fn bring_back(player: &Player) -> bool {
             let (w, h) = (1000.min(wide), 700.min(high));
             RECT { left: (wide - w) / 2, top: (high - h) / 2, right: (wide + w) / 2, bottom: (high + h) / 2 }
         });
-        SetWindowPos(window, None, place.left, place.top, place.right - place.left, place.bottom - place.top, SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSENDCHANGING).is_ok()
+        SetWindowPos(window, None, place.left, place.top, place.right - place.left, place.bottom - place.top, SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSENDCHANGING | waiting(window)).is_ok()
     }
 }
 
@@ -300,7 +309,7 @@ pub fn show_through(window: HWND, alpha: u8) {
 pub fn fade(players: &[Arc<Player>], opacity: f64) {
     if afk::pressing() { return }
     let alpha = (opacity / 100.0 * 255.0).round() as u8;
-    for window in players.iter().filter_map(|player| player.window()) { if see_through(window).unwrap_or(255) != alpha { show_through(window, alpha) } }
+    for window in players.iter().filter_map(|player| player.window()) { if see_through(window).unwrap_or(255) != alpha && answers(window) { show_through(window, alpha) } }
 }
 pub fn opacity() -> f64 { settings::number("AccountControl", "Opacity", 20.0, 100.0) }
 
@@ -308,8 +317,10 @@ pub fn opacity() -> f64 { settings::number("AccountControl", "Opacity", 20.0, 10
 pub const START_AWAY: &str = "StartInBackground";
 
 #[derive(Default)]
-struct Seen { front: u32, started: HashMap<u32, Option<Instant>>, open: usize, seen: usize, moved: Option<Instant>, left_out: Option<(u32, RECT)> }
+struct Seen { front: u32, started: HashMap<u32, Option<Instant>>, open: usize, seen: usize, moved: Option<Instant> }
 static SEEN: Mutex<Option<Seen>> = Mutex::new(None);
+/// Places in the grid that are still free, because the window was in use or did not react.
+static FREE: Mutex<Vec<(u32, RECT)>> = Mutex::new(Vec::new());
 
 /// Another size was picked in the settings.
 static RESIZED: AtomicBool = AtomicBool::new(false);
@@ -348,18 +359,20 @@ pub fn tick(players: &[Arc<Player>]) {
 
     let follows = settings::on("AccountControl", "AutoGrid");
     let resized = RESIZED.swap(false, Ordering::Relaxed);
-    // The one that was in use gets its place after that.
-    if let Some((id, place)) = seen.left_out && !in_use::using(id) {
-        seen.left_out = None;
-        if let Some(window) = open.iter().find(|player| player.id == id).and_then(|player| player.window()) { put(id, window, place, false) }
-    }
+    // The one that was in use, or did not react, gets its place after that.
+    lock(&FREE).retain(|(id, place)| {
+        let Some(window) = players.iter().find(|player| player.id == *id).and_then(|player| player.window()) else { return false };
+        if in_use::using(*id) || !answers(window) { return true }
+        if open.iter().any(|player| player.id == *id) { put(*id, window, *place, false) }
+        false
+    });
 
     if resized && !follows { open.retain(|player| lock(&BOXES).as_ref().and_then(|boxes| boxes.get(&player.id)).is_some_and(|small| small.grid)) }
     if resized || seen.moved.is_some_and(|time| time.elapsed() > Duration::from_secs(4)) {
         seen.moved = None;
         if (resized || !first && follows) && !open.is_empty() {
             let used = open.iter().map(|player| player.id).find(|id| in_use::in_hand(*id));
-            match arrange(&open, HWND(shell::owner() as _), used) { Ok(places) => seen.left_out = places.into_iter().find(|(id, _)| used == Some(*id)), Err(error) => log::warn(&format!("Grid: {error}")) }
+            if let Err(error) = arrange(&open, HWND(shell::owner() as _), used) { log::warn(&format!("Grid: {error}")) }
         }
     }
 }
@@ -375,21 +388,24 @@ pub fn boxes(count: usize, room: (i32, i32), small: (i32, i32)) -> ((i32, i32), 
 }
 
 /// Puts the windows next to each other as small boxes, on the screen where this window is. The ones in the background stay there.
-pub fn grid(players: &[Arc<Player>], beside: HWND) -> Out<usize> { Ok(arrange(players, beside, None)?.len()) }
+pub fn grid(players: &[Arc<Player>], beside: HWND) -> Out<usize> { arrange(players, beside, None) }
 
-/// Returns the places of all windows. The one that is left out does not move, but its place stays free.
-fn arrange(players: &[Arc<Player>], beside: HWND, left_out: Option<u32>) -> Out<Vec<(u32, RECT)>> {
+/// Returns how many windows have a place. The one that is left out does not move, but its place stays free.
+fn arrange(players: &[Arc<Player>], beside: HWND, left_out: Option<u32>) -> Out<usize> {
     let windows: Vec<(u32, HWND)> = players.iter().filter(|player| !is_away(player)).filter_map(|player| Some((player.id, player.window()?))).collect();
     if windows.is_empty() { return problem("There is no Roblox window to arrange") }
     let Some(room) = screen_of(beside) else { return problem("This screen could not be read") };
     let Places { size: (wide, high), step, columns, rows } = places(windows.len(), (room.right - room.left, room.bottom - room.top), dpi(beside), picked());
 
-    Ok(windows.into_iter().enumerate().map(|(index, (id, window))| {
+    let count = windows.len();
+    let mut free = vec![];
+    for (index, (id, window)) in windows.into_iter().enumerate() {
         let (left, top) = (room.left + step.0 * (index % columns) as i32, room.top + step.1 * (index / columns % rows) as i32);
         let place = RECT { left, top, right: left + wide, bottom: top + high };
-        if left_out != Some(id) { put(id, window, place, true) }
-        (id, place)
-    }).collect())
+        if left_out == Some(id) || !answers(window) { free.push((id, place)) } else { put(id, window, place, true) }
+    }
+    *lock(&FREE) = free;
+    Ok(count)
 }
 
 /// Gives a window its place in the grid.

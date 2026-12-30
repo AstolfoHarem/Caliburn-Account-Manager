@@ -57,7 +57,6 @@ impl App {
     }
     /// The popup on top that is not closing.
     pub fn top(&self) -> Option<Layer> { self.layers.iter().rev().find(|l| !self.set.leaving.contains(l)).copied() }
-    pub fn sheet_is(&self, sheet: Sheet) -> bool { self.layers.contains(&Layer::Sheet(sheet)) && !self.set.leaving.contains(&Layer::Sheet(sheet)) }
     pub fn close_sheet(&mut self) { if let Some(l) = self.layers.iter().find(|l| matches!(l, Layer::Sheet(_)) && !self.set.leaving.contains(l)).copied() { self.close_layer(l) } }
     /// What Escape or a click next to a popup does.
     pub fn close_top(&mut self) {
@@ -251,7 +250,6 @@ impl Dialog {
         Dialog { title: title.into(), tag: tag.into(), width: 454.0, parts: vec![], form: Form::default(), required: vec![], first: None, submit: None, danger: false, extras: vec![], cancel: "Done".into(), closable: true, on_close: None, live: None, error: String::new(), busy: false, height: 0.0, fresh: true }
     }
     pub fn wide(self) -> Dialog { Dialog { width: 640.0, ..self } }
-    pub fn big(self) -> Dialog { Dialog { width: 820.0, ..self } }
     pub fn cancel(self, text: &str) -> Dialog { Dialog { cancel: text.into(), ..self } }
     pub fn danger(self) -> Dialog { Dialog { danger: true, ..self } }
     pub fn fixed(self) -> Dialog { Dialog { closable: false, ..self } }

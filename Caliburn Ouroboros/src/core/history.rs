@@ -76,7 +76,7 @@ fn add(account: &Account, at: i64, mut entry: Value) {
         list.drain(..extra);
     });
 
-    SAVE.after(3000);
+    SAVE.within(30_000);
     ui::push("history", entry);
 }
 

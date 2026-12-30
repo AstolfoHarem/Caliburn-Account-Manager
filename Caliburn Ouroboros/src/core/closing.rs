@@ -1,7 +1,7 @@
 //! Closes Roblox at a set time, and turns the PC off afterwards when that was picked. It lives as long as the app is open.
 use super::accounts::{self, Login};
 use super::tools::{lock, now, pause};
-use super::{Out, account_control, game_store, history, launcher, live, log, players, playtime, problem, shell, ui};
+use super::{Out, account_control, launcher, live, log, players, problem, program, shell, ui};
 use chrono::{Duration as Span, Local, NaiveTime, TimeZone};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -94,10 +94,7 @@ fn end(timer: &Timer) -> Out {
     if windows > 0 { ui::toast("ok", &format!("{} closed", ui::plural(windows, "window")), Some("Close timer")) } else { ui::toast("info", "Roblox is not running", Some("Close timer")) }
     if !timer.off { return Ok(()) }
 
-    accounts::finish();
-    history::finish();
-    playtime::finish();
-    game_store::finish();
+    program::save();
     turn_off()
 }
 

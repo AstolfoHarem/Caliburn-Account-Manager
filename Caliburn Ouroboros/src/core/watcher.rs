@@ -3,7 +3,7 @@
 use super::account_control::{lines, open_log, player_logs, user_in};
 use super::players::{self, Player};
 use super::shell::{self, Program};
-use super::tools::lock;
+use super::tools::{lock, reading_time};
 use super::{Fail, Out, log, paths, problem, settings};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -41,7 +41,8 @@ pub fn tick(players: &[Arc<Player>]) {
 
     if state.next_read.is_none_or(|next| now >= next) {
         state.next_read = Some(now + Duration::from_secs_f64(number("ReadInterval", 50.0, 60_000.0) / 1000.0));
-        for reader in state.readers.values_mut() { reader.read() }
+        let until = reading_time();
+        for reader in state.readers.values_mut() { reader.read(until) }
     }
 }
 
@@ -184,7 +185,7 @@ impl Follower {
 
         loop {
             let count = file.by_ref().take(BLOCK).read_to_end(&mut self.rest).unwrap_or_else(|error| { log::warn(&format!("The log of Roblox {} could not be read: {error}", self.player.id)); 0 });
-            if count == 0 { return None }
+            if count == 0 { self.rest.shrink_to(8 * 1024); return None }
             // The rest never holds a whole line, so only the new part can end one.
             let Some(end) = self.rest[self.rest.len() - count..].iter().rposition(|byte| *byte == b'\n').map(|end| self.rest.len() - count + end) else { continue };
             let text = String::from_utf8_lossy(&self.rest[..end]).into_owned();
@@ -231,16 +232,23 @@ impl Reader {
         Reader { log: Follower::new(player.clone()), player, disconnected: now + Duration::from_secs(90), connected: false, paused: false, closing: false, model: None, last: String::new() }
     }
 
-    fn read(&mut self) {
+    fn read(&mut self, until: Instant) {
         if self.closing { return }
 
         let (timeout, without) = (number("NoConnectionTimeout", 0.0, 100_000.0), self.disconnected.elapsed().as_secs_f64());
         if on("ExitIfNoConnection") && timeout > 0.0 && !self.connected && without > timeout { return self.close(&format!("no connection for {without:.0} seconds")) }
 
-        while let Some(new) = self.log.read() { for line in new.split('\n') { self.line(line); if self.closing { return } } }
+        while let Some(new) = self.log.read() {
+            for line in new.split('\n') { self.line(line); if self.closing { return } }
+            // The rest of a long log comes at the next look.
+            if Instant::now() > until { return }
+        }
     }
 
     fn line(&mut self, line: &str) {
+        // Most lines are about other things.
+        if !regex!("! Joining game|Sending disconnect|UGCGameController|SurfaceController|returnToLuaApp").is_match(line) { return self.last.clear() }
+
         let start = || {
             let found = regex!(r"\[FLog::UGCGameController\] UGCGameController, initialized DataModel\((\w+)\)|\[FLog::SurfaceController\] SurfaceController\[_:1\]::start dataModel\((\w+)\)").captures(line)?;
             Some(found.get(1).or(found.get(2))?.as_str().to_string())

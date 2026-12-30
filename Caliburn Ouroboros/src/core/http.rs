@@ -3,7 +3,7 @@ use super::account::Account;
 use super::tools::{Json, Stop, escape, lock};
 use super::{Fail, Out, log, problem, shell};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -113,6 +113,7 @@ impl<'a> Ask<'a> {
 
         match answer {
             Ok(answer) => {
+                if lock(&UNREACHED).as_mut().is_some_and(|all| all.remove(address.host().unwrap_or_default())) { log::info(&format!("{} answers again", address.host().unwrap_or_default())) }
                 note_limit(address.host().unwrap_or_default(), &answer);
                 reply = Reply { status: answer.status, body: String::from_utf8_lossy(&answer.body).into_owned(), problem: None, headers: answer.headers };
                 if let Some(account) = self.by.filter(|_| reply.ok()) { account.renew(&reply.cookie(COOKIE_NAME)) }
@@ -120,13 +121,17 @@ impl<'a> Ask<'a> {
             Err(Trouble::Slow) => reply.problem = Some("Roblox took too long to answer".into()),
             Err(Trouble::Offline(reason)) => {
                 reply.problem = Some("No connection to Roblox".into());
-                log::warn(&format!("{} {}{}: {reason}", self.method, address.host().unwrap_or_default(), address.path()));
+                // Once is enough until it answers again.
+                if lock(&UNREACHED).get_or_insert_default().insert(address.host().unwrap_or_default().into()) { log::warn(&format!("{} {}{}: {reason}", self.method, address.host().unwrap_or_default(), address.path())) }
             }
         }
 
         Ok(reply)
     }
 }
+
+/// The addresses that could not be reached the last time.
+static UNREACHED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
 /// The parts of Roblox that asked for fewer requests: until when, and how often in a row.
 static LIMITS: Mutex<Option<HashMap<String, (Instant, u32)>>> = Mutex::new(None);

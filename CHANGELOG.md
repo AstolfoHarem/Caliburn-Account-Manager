@@ -1,5 +1,18 @@
 # Changelog
 
+## 5.3.1
+
+- Fixed: Send now in Discord also sent screenshots when Screenshots was off
+- Fixed: after a crash, the folder of a login browser could stay on the PC. It is deleted at the next start
+- Private server codes and webhook links no longer get into the log
+- One Roblox window that hangs no longer holds up Auto Rejoin, Anti-AFK and the close timer for the others
+- Play time of running games is saved when Windows shuts down
+- Without internet, one check every 10 seconds is enough for all waiting accounts, and each one goes back to the server it was in
+- The private server setting asks Roblox for a few accounts at a time instead of all at once
+- History is faster with many entries, and pictures in Game storage take less memory
+- Long Roblox logs no longer hold up the app after a start
+- Fewer files are written, and the program is 17 % smaller
+
 ## 5.3.0
 
 - Close timer in Account control > Instances, in the menu of an account and with Ctrl+K: closes Roblox after some time or at a time of day, for all or the selected accounts. Turning off the PC afterwards is its own switch and off by default

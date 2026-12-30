@@ -57,6 +57,24 @@ fn cleans_only_what_it_says() {
     assert_eq!(t.all(), stays);
 }
 
+/// Only the signed-in browsers of an earlier run go, and never one that is open.
+#[test]
+fn old_logins_are_forgotten() {
+    let t = full();
+    t.write("Temp/caliburn-chromium-new/Default/Cookies", 5);
+    t.write("Temp/caliburn-firefox-open/parent.lock", 0);
+    t.age("Temp/caliburn-firefox-open", 1);
+    let open = OpenOptions::new().write(true).share_mode(0).open(t.folder.join("Temp/caliburn-firefox-open/parent.lock")).unwrap();
+    let before = t.all();
+    let started = SystemTime::now() - Duration::from_secs(600);
+    assert_eq!(forget_logins(&t.places, started), 3);
+    let gone = ["Data/Browsers/CefSharpCache/12", "Temp/caliburn-chromium-12", "Temp/caliburn-firefox-12"];
+    assert!(gone.iter().all(|name| !t.there(name)));
+    assert_eq!(t.all(), before.into_iter().filter(|file| !gone.iter().any(|name| file.starts_with(name))).collect::<Vec<_>>());
+    drop(open);
+    assert_eq!((forget_logins(&t.places, started), t.there("Temp/caliburn-chromium-new")), (1, true));
+}
+
 /// While Roblox is open its cache stays, and so does the log it writes.
 #[test]
 fn leaves_what_is_in_use() {

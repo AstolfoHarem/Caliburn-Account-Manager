@@ -913,10 +913,7 @@ Next key press	Penekanan berikutnya
 Avatar JSON	JSON avatar
 The account manager	Manajer akun
 days	hari
-Window title	Judul jendela
 Unknown	Tidak diketahui
-Light mode	Mode terang
-Failed to load	Gagal dimuat
 account	akun
 login	login
 {n} running	{n} berjalan

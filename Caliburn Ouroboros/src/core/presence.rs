@@ -12,7 +12,7 @@ const URL: &str = "https://presence.roblox.com/v1/presence/users";
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Kind { #[default] Offline, Online, InGame, InStudio }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Presence { pub user: i64, pub kind: Kind, pub text: Option<String>, pub place: Option<i64>, pub job: Option<String> }
 
 impl Presence {
@@ -56,8 +56,7 @@ pub fn update(accounts: &[Login], asked: bool) -> Out {
 
     for account in accounts {
         if let Some(presence) = found.remove(&account.user_id) {
-            account.edit(|data| data.presence = Some(presence));
-            accounts::changed(account.user_id);
+            if account.edit(|data| { let new = Some(presence); let other = data.presence != new; data.presence = new; other }) { accounts::changed(account.user_id) }
         }
     }
 

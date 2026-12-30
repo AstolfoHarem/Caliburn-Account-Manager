@@ -1,6 +1,6 @@
 //! Colored tags for accounts, and the list of what happened in their games.
 use super::{app::*, dialogs::list_item, kit::*, layers::{Col, Dialog, Field, Form}, menu::{Menu, Opt, BIG}, motion, paint::*, servers::{Bar, table_back}, settings::color_picker, sound};
-use chrono::{Local, TimeZone};
+use chrono::{Local, NaiveDate, TimeZone};
 use egui::{Color32, CursorIcon, Id, Painter, Pos2, Rect, Sense, Ui, Vec2, pos2, vec2};
 use serde_json::{Value, json};
 use std::rc::Rc;
@@ -140,9 +140,13 @@ impl App {
 
 /// Something that happened to an account.
 #[derive(Clone)]
-pub struct Event { pub at: i64, id: String, name: String, kind: String, reason: String, game: String, place: String, seconds: Option<i64> }
+pub struct Event { pub at: i64, day: Option<NaiveDate>, time: String, id: String, name: String, kind: String, reason: String, game: String, place: String, seconds: Option<i64> }
 impl Event {
-    pub fn read(v: &Value) -> Event { Event { at: int(v, "at"), id: text(v, "id"), name: text(v, "name"), kind: text(v, "kind"), reason: text(v, "text"), game: text(v, "game"), place: text(v, "place"), seconds: v["seconds"].as_i64() } }
+    pub fn read(v: &Value) -> Event {
+        let when = Local.timestamp_millis_opt(int(v, "at")).single();
+        let (day, time) = (when.map(|t| t.date_naive()), when.map(|t| t.format("%H:%M").to_string()).unwrap_or_default());
+        Event { at: int(v, "at"), day, time, id: text(v, "id"), name: text(v, "name"), kind: text(v, "kind"), reason: text(v, "text"), game: text(v, "game"), place: text(v, "place"), seconds: v["seconds"].as_i64() }
+    }
     fn bad(&self) -> bool { matches!(self.kind.as_str(), "lost" | "failed") }
     /// What to write, its icon and its color.
     fn shown(&self) -> (String, &'static str, Color32) {
@@ -159,10 +163,7 @@ impl Event {
     }
 }
 fn lasted(seconds: i64) -> String { match seconds { 0..60 => format!("{seconds} s"), 60..3600 => format!("{} min", seconds / 60), _ => format!("{} h {} min", seconds / 3600, seconds / 60 % 60) } }
-fn day_of(at: i64) -> String {
-    let Some(time) = Local.timestamp_millis_opt(at).single() else { return String::new() };
-    match (Local::now().date_naive() - time.date_naive()).num_days() { 0 => "Today".into(), 1 => "Yesterday".into(), _ => time.format("%Y-%m-%d").to_string() }
-}
+pub fn day_name(day: NaiveDate, today: NaiveDate) -> String { match (today - day).num_days() { 0 => "Today".into(), 1 => "Yesterday".into(), _ => day.format("%Y-%m-%d").to_string() } }
 
 #[derive(Default)]
 pub struct HistoryView { pub rows: Option<Vec<Event>>, who: String, kind: usize }
@@ -198,21 +199,26 @@ impl App {
         let r = col.next(34.0);
         if let Some(i) = seg(col.ui, at(r.left(), r.top(), seg_width(col.ui, &kinds), 34.0), Id::new("history kinds"), &kinds, self.history.kind, Tabs::Small) { self.history.kind = i }
 
-        let rows: Option<Vec<Event>> = self.history.rows.as_ref().map(|all| all.iter().filter(|e| (self.history.who.is_empty() || e.id == self.history.who) && match self.history.kind { 1 => !e.bad(), 2 => e.bad(), _ => true }).cloned().collect());
         let r = col.next((room.bottom() - 16.0 - col.y).max(150.0));
+        let rows = self.history.rows.take();
+        self.history_rows(col, r, on, rows.as_deref());
+        self.history.rows = rows
+    }
+    fn history_rows(&mut self, col: &mut Col, r: Rect, on: bool, rows: Option<&[Event]>) {
+        let c = pal();
         table_back(col.ui.painter(), r);
         let Some(rows) = rows else { return blank(col.ui, r, "history", "Loading") };
-        if rows.is_empty() { return blank(col.ui, r, "history", if on { "Nothing yet" } else { "History is off" }) }
+        let (who, kind) = (self.history.who.clone(), self.history.kind);
+        let wanted = |e: &Event| (who.is_empty() || e.id == who) && match kind { 1 => !e.bad(), 2 => e.bad(), _ => true };
+        if !rows.iter().any(wanted) { return blank(col.ui, r, "history", if on { "Nothing yet" } else { "History is off" }) }
         let hide = self.on("General", "HideUsernames");
         Col::scroll(col.ui, r.shrink(1.0), Id::new("history rows"), Vec2::ZERO, 0.0, |col| {
-            let mut day = String::new();
-            for (i, e) in rows.iter().enumerate() {
-                let now = day_of(e.at);
-                if now != day {
+            let (today, mut day) = (Local::now().date_naive(), None);
+            for (i, e) in rows.iter().enumerate().filter(|(_, e)| wanted(e)) {
+                if let Some(new) = e.day.filter(|new| day != Some(*new)) {
                     let r = col.next(30.0);
-                    if r.intersects(col.ui.clip_rect()) { text_in(col.ui.painter(), Rect::from_min_max(r.min + vec2(14.0, 4.0), r.max), &now, outfit(12.0, 670), c.rose) }
-                    else { 0.0 };
-                    day = now
+                    if r.intersects(col.ui.clip_rect()) { text_in(col.ui.painter(), Rect::from_min_max(r.min + vec2(14.0, 4.0), r.max), &day_name(new, today), outfit(12.0, 670), c.rose); }
+                    day = Some(new)
                 }
                 let r = col.next(46.0);
                 if !r.intersects(col.ui.clip_rect()) { continue }
@@ -224,8 +230,7 @@ impl App {
                 avatar(&p, at(r.left() + 12.0, r.center().y - 15.0, 30.0, 30.0), face);
                 let name = account.map_or_else(|| if hide { "Account".into() } else { e.name.clone() }, |a| self.name(&a));
                 let (what, icon, color) = e.shown();
-                let time = Local.timestamp_millis_opt(e.at).single().map(|t| t.format("%H:%M").to_string()).unwrap_or_default();
-                text_right(&p, Rect::from_min_max(r.min, pos2(r.right() - 14.0, r.bottom())), &time, outfit(12.5, 560), c.dim);
+                text_right(&p, Rect::from_min_max(r.min, pos2(r.right() - 14.0, r.bottom())), &e.time, outfit(12.5, 560), c.dim);
                 let room = Rect::from_min_max(pos2(r.left() + 53.0, r.top()), pos2(r.right() - 62.0, r.bottom()));
                 text_in(&p, at(room.left(), r.top() + 5.0, room.width(), 18.0), &own(&name), outfit(13.5, 660), c.text);
                 mark(&p, pos2(room.left() + 6.0, r.top() + 32.0), icon, 12.0, color);

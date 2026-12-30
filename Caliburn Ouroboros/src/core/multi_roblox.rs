@@ -31,6 +31,7 @@ fn names() -> (String, String) {
 }
 
 fn wanted() -> bool { settings::on("General", "EnableMultiRbx") }
+#[cfg(test)]
 pub fn active() -> bool { lock(&STATE).active }
 /// What has the lock instead: roblox, manager, other, or nothing.
 pub fn blocker() -> &'static str { lock(&STATE).blocker }
@@ -198,5 +199,6 @@ fn hold_cookies() {
     }
 }
 
+#[cfg(test)]
 pub fn holds_cookies() -> bool { lock(&COOKIES).0.is_some() }
 pub fn release_cookies() { *lock(&COOKIES) = (None, None) }

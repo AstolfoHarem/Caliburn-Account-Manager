@@ -141,14 +141,15 @@ pub fn tick() {
     last.0 = Some(Instant::now());
 
     ui::background("Discord", || {
-        let result = ui::guarded(|| report(on("Pictures"), false));
+        let result = ui::guarded(|| report(false));
         BUSY.store(false, Ordering::Release);
         match result { Err(Fail::Problem(text)) => { log::warn(&format!("Discord: {text}")); Ok(()) } other => other }
     });
 }
 
 /// Every window with what it does, and a picture of it. Without any window it is only sent when somebody asked for it, or once.
-pub fn report(pictures: bool, asked: bool) -> Out {
+pub fn report(asked: bool) -> Out {
+    let pictures = on("Pictures");
     let lines = live::lines();
     let had = std::mem::replace(&mut lock(&REPORT).1, !lines.is_empty());
     if lines.is_empty() && !had && !asked { return Ok(()) }
@@ -178,7 +179,7 @@ pub fn report(pictures: bool, asked: bool) -> Out {
 fn photo(player: &Player) -> Option<Vec<u8>> {
     const INSIDE_AND_EVERYTHING: PRINT_WINDOW_FLAGS = PRINT_WINDOW_FLAGS(1 | 2);
     if player.is_minimized() { return None }
-    let window = player.window()?;
+    let window = player.window().filter(|window| stage::answers(*window))?;
 
     unsafe {
         let mut area = RECT::default();

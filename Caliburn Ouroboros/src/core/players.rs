@@ -238,6 +238,8 @@ impl Player {
         let before = match &*named { Some((before, ours)) if *ours == shown => before.clone(), _ if shown.starts_with(NAMED) => "Roblox".into(), _ if shown == "Roblox" => shown.clone(), _ => return };
 
         let next = name.unwrap_or(&before).to_string();
+        // One that hangs gets it when it reacts again.
+        if next != shown && !super::stage::answers(window) { return }
         if next != shown { unsafe { let _ = SetWindowTextW(window, &windows::core::HSTRING::from(&next)); } }
         *named = name.map(|name| (before, name.to_string()));
     }
@@ -431,7 +433,7 @@ pub fn restore_position(account: &Account) {
     let until = Instant::now() + Duration::from_secs(45);
 
     while Instant::now() < until {
-        if let Some(window) = of(account).last().and_then(|player| player.window()) { unsafe { let _ = MoveWindow(window, x, y, width, height, true); } return }
+        if let Some(window) = of(account).last().and_then(|player| player.window()).filter(|window| super::stage::answers(*window)) { unsafe { let _ = MoveWindow(window, x, y, width, height, true); } return }
         pause(350);
     }
 }

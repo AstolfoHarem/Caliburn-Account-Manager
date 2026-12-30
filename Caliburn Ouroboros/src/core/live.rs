@@ -5,7 +5,7 @@ use super::accounts::{self, Login};
 use super::destination::Destination;
 use super::http::Ask;
 use super::players::{self, Player};
-use super::tools::{Json, lock, now, pause};
+use super::tools::{Json, lines_with, lock, now, pause, reading_time};
 use super::watcher::Follower;
 use super::{Fail, Out, afk, discord, history, in_use, launcher, log, places, playtime, power, problem, servers, settings, stage, ui};
 use serde_json::{Value, json};
@@ -86,6 +86,8 @@ struct Live {
     loss: Option<Loss>,
     /// Was open before the app, so its past is no news.
     old: bool,
+    /// It was open before the app, and its log was not read to the end yet. What that says is not how it is now.
+    behind: bool,
     /// The processor time at the last look, for the share it uses.
     used: Option<(u64, Instant)>,
 }
@@ -94,18 +96,22 @@ struct Live {
 enum News { Opened, Joining, Joined, Left, Lost(Loss), Closed }
 
 impl Live {
-    fn new(player: Arc<Player>, old: bool) -> Self { Live { log: Follower::new(player.clone()), player, phase: Phase::Starting, place: 0, job: String::new(), since: Instant::now(), loss: None, old, used: None } }
+    fn new(player: Arc<Player>, old: bool) -> Self { Live { log: Follower::new(player.clone()), player, phase: Phase::Starting, place: 0, job: String::new(), since: Instant::now(), loss: None, old, behind: false, used: None } }
 
     fn turn(&mut self, phase: Phase) { if self.phase != phase { self.phase = phase; self.since = Instant::now(); } }
 
-    fn read(&mut self) -> Vec<News> {
+    /// What it is doing now, as far as that is known.
+    fn now(&self) -> Phase { if self.behind { Phase::Starting } else { self.phase } }
+
+    /// What an old window did before can take several looks.
+    fn read(&mut self, until: Instant) -> Vec<News> {
         let mut news = vec![];
-        let mut some = false;
+        let mut some = std::mem::take(&mut self.behind);
 
         while let Some(text) = self.log.read() {
             some = true;
             // Most lines are about other things.
-            for line in text.lines().filter(|line| ["! Joining game", "[FLog::Network]", "game_join_loadtime", "returnToLuaApp"].iter().any(|word| line.contains(word))) {
+            for line in lines_with(&text, regex!(r"! Joining game|\[FLog::Network\]|game_join_loadtime|returnToLuaApp")) {
                 // Two windows that opened at the same moment can be mixed up. The log says who really joined.
                 if line.contains("game_join_loadtime") && let Some(user) = super::account_control::user_in(line) && self.player.account().is_some_and(|account| account.user_id != user) {
                     self.log.is_wrong();
@@ -114,6 +120,7 @@ impl Live {
                 }
                 if let Some(new) = self.line(line) { news.push(new) }
             }
+            if self.old && Instant::now() > until { self.behind = true; return vec![] }
         }
 
         if some && std::mem::take(&mut self.old) { news.retain(|_| false); if let (Phase::Lost, Some(loss)) = (self.phase, &self.loss) { news.push(News::Lost(loss.clone())) } }
@@ -152,6 +159,7 @@ impl Live {
     fn seen(&self) -> Seen {
         // The window was closed, only the program is still there.
         if self.player.idle() { return Seen::Out }
+        if self.behind { return Seen::Loading }
         let loading = |time: Duration| if time < PATIENCE { Seen::Loading } else { Seen::Unsure };
 
         match self.phase {
@@ -189,8 +197,9 @@ pub fn tick(players: &[Arc<Player>]) {
             windows.entry(player.id).or_insert_with(|| { afk::repair(player); if !first { news.push((player.clone(), News::Opened, Destination::default())) } Live::new(player.clone(), first) });
         }
 
+        let until = reading_time();
         for live in windows.values_mut() {
-            for new in live.read() { news.push((live.player.clone(), new, live.server())) }
+            for new in live.read(until) { news.push((live.player.clone(), new, live.server())) }
             // Going to another part of a game also passes the menu, but only for a moment.
             if live.phase == Phase::Menu && live.since.elapsed() > AWAY && history::inside(live.player.id) { news.push((live.player.clone(), News::Left, live.server())) }
             if players.iter().any(|player| player.id == live.player.id) { continue }
@@ -198,7 +207,7 @@ pub fn tick(players: &[Arc<Player>]) {
             news.push((live.player.clone(), if crashed { News::Lost(Loss::of(1)) } else { News::Closed }, live.server()));
         }
         windows.retain(|id, _| players.iter().any(|player| player.id == *id));
-        playing = windows.values().filter(|live| live.phase == Phase::Playing && !live.player.left()).map(|live| (live.player.id, live.place)).collect();
+        playing = windows.values().filter(|live| live.now() == Phase::Playing && !live.player.left()).map(|live| (live.player.id, live.place)).collect();
     }
 
     playtime::follow(&playing, |id| players.iter().find(|player| player.id == id)?.account().map(|account| account.id()));
@@ -271,6 +280,8 @@ struct Again { goal: Destination, tries: u32, next: Option<Instant>, until: Opti
 
 static AGAIN: Mutex<Option<HashMap<i64, Again>>> = Mutex::new(None);
 static WORKING: AtomicBool = AtomicBool::new(false);
+/// There is no internet. Until then nobody tries it, and then one asks for all.
+static OFFLINE: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// Whether this account is on its way back into a game.
 pub fn coming_back(user: i64) -> bool { lock(&AGAIN).as_ref().and_then(|all| all.get(&user)).is_some_and(|again| again.good.is_none()) }
@@ -337,7 +348,8 @@ fn come_back() {
         }
         for (user, _) in &ended { all.remove(user); }
 
-        if !WORKING.load(Ordering::Acquire) && !launcher::busy() && !afk::pressing() {
+        let offline = lock(&OFFLINE).is_some_and(|until| now < until);
+        if !offline && !WORKING.load(Ordering::Acquire) && !launcher::busy() && !afk::pressing() {
             due = all.iter().filter_map(|(user, again)| Some((again.next.filter(|next| *next <= now)?, *user))).min().map(|due| due.1);
             if let Some(again) = due.and_then(|user| all.get_mut(&user)) { (again.busy, again.next) = (true, None); WORKING.store(true, Ordering::Release); }
         }
@@ -383,7 +395,12 @@ fn rejoin(user: i64) -> Out<Step> {
     let (goal, tries, old) = { let all = lock(&AGAIN); let Some(again) = all.as_ref().and_then(|all| all.get(&user)) else { return Ok(Step::Stop(String::new())) }; (again.goal.clone(), again.tries, again.old) };
 
     // Without internet nothing can start, and that is no reason to use up the tries.
-    if Ask::get("https://clientsettingscdn.roblox.com/v2/client-version/WindowsPlayer").send()?.offline() { status(&format!("{name} waits for the internet")); return Ok(Step::Wait(10)) }
+    if Ask::get("https://clientsettingscdn.roblox.com/v2/client-version/WindowsPlayer").send()?.offline() {
+        *lock(&OFFLINE) = Some(Instant::now() + Duration::from_secs(10));
+        status(&format!("{name} waits for the internet"));
+        return Ok(Step::Wait(10))
+    }
+    *lock(&OFFLINE) = None;
 
     // The same server first, then any other one, and in the end the place it was started with.
     let mut target = goal.clone();
@@ -435,7 +452,7 @@ fn settle(account: &Account, old: u32, before: windows::Win32::Foundation::HWND,
 // For the page
 
 /// False only when it is sure that this window can't be kicked for being idle now.
-pub fn could_be_kicked(id: u32) -> bool { lock(&WINDOWS).as_ref().and_then(|windows| windows.get(&id)).is_none_or(|live| matches!(live.phase, Phase::Playing | Phase::Joining) || !live.log.found()) }
+pub fn could_be_kicked(id: u32) -> bool { lock(&WINDOWS).as_ref().and_then(|windows| windows.get(&id)).is_none_or(|live| matches!(live.phase, Phase::Playing | Phase::Joining) || live.behind || !live.log.found()) }
 
 /// The name of a game. Asked for once.
 pub fn name_of(place: i64) -> Option<String> {
@@ -473,12 +490,13 @@ pub fn view() -> Value {
 
         let mut windows = lock(&WINDOWS);
         if let Some(live) = windows.as_mut().and_then(|windows| windows.get_mut(&player.id)) {
-            let state = match live.phase { Phase::Starting => if player.seconds() > 60.0 { "open" } else { "starting" }, Phase::Menu => "menu", Phase::Joining => "joining", Phase::Playing => "playing", Phase::Lost => "lost" };
+            let phase = live.now();
+            let state = match phase { Phase::Starting => if player.seconds() > 60.0 { "open" } else { "starting" }, Phase::Menu => "menu", Phase::Joining => "joining", Phase::Playing => "playing", Phase::Lost => "lost" };
             row["state"] = state.into();
-            if live.place > 0 && matches!(live.phase, Phase::Joining | Phase::Playing | Phase::Lost) { (row["place"], row["job"]) = (live.place.to_string().into(), live.job.as_str().into()); }
+            if live.place > 0 && matches!(phase, Phase::Joining | Phase::Playing | Phase::Lost) { (row["place"], row["job"]) = (live.place.to_string().into(), live.job.as_str().into()); }
             row["private"] = player.goal.private().into();
-            if live.phase == Phase::Playing { row["playing"] = live.since.elapsed().as_secs().into() }
-            if live.phase == Phase::Lost { row["reason"] = live.loss.as_ref().map(|loss| loss.text.as_str()).into() }
+            if phase == Phase::Playing { row["playing"] = live.since.elapsed().as_secs().into() }
+            if phase == Phase::Lost { row["reason"] = live.loss.as_ref().map(|loss| loss.text.as_str()).into() }
 
             let used = player.processor_time().map(|used| (used, Instant::now()));
             if let (Some((before, then)), Some((used, now))) = (live.used, used) {
@@ -516,7 +534,7 @@ impl Known {
 /// The server of a window, to send other accounts there.
 pub fn server_of(id: u32) -> Out<Destination> {
     let windows = lock(&WINDOWS);
-    let Some(live) = windows.as_ref().and_then(|windows| windows.get(&id)).filter(|live| live.phase == Phase::Playing || live.player.goal.private()) else { return problem("This window is not in a game") };
+    let Some(live) = windows.as_ref().and_then(|windows| windows.get(&id)).filter(|live| live.now() == Phase::Playing || live.player.goal.private()) else { return problem("This window is not in a game") };
     Ok(live.server())
 }
 
@@ -524,7 +542,7 @@ pub fn server_of(id: u32) -> Out<Destination> {
 pub fn lines() -> Vec<(Arc<Player>, String)> {
     players::all().into_iter().map(|player| {
         let name = player.account().map_or("No account".into(), |account| shown(&account));
-        let (phase, place, since, loss) = lock(&WINDOWS).as_ref().and_then(|windows| windows.get(&player.id)).map_or((Phase::Starting, 0, 0, None), |live| (live.phase, live.place, live.since.elapsed().as_secs() / 60, live.loss.clone()));
+        let (phase, place, since, loss) = lock(&WINDOWS).as_ref().and_then(|windows| windows.get(&player.id)).map_or((Phase::Starting, 0, 0, None), |live| (live.now(), live.place, live.since.elapsed().as_secs() / 60, live.loss.clone()));
         let text = match phase {
             Phase::Playing => format!("{}, {}", name_of(place).unwrap_or_else(|| "in a game".into()), if since >= 60 { format!("{} h {} min", since / 60, since % 60) } else { format!("{since} min") }),
             Phase::Lost => loss.map_or("Disconnected".into(), |loss| loss.text),
@@ -536,7 +554,7 @@ pub fn lines() -> Vec<(Arc<Player>, String)> {
     }).collect()
 }
 
-pub fn phase_of(id: u32) -> Option<Phase> { lock(&WINDOWS).as_ref().and_then(|windows| windows.get(&id)).map(|live| live.phase) }
+pub fn phase_of(id: u32) -> Option<Phase> { lock(&WINDOWS).as_ref().and_then(|windows| windows.get(&id)).map(|live| live.now()) }
 
 #[cfg(test)]
 #[test]

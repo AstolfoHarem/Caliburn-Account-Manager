@@ -21,8 +21,6 @@ pub fn push(event: &str, data: Value) {
 
 pub fn toast(kind: &str, text: &str, title: Option<&str>) { push("toast", json!({ "kind": kind, "text": text, "title": title })) }
 pub fn good(text: &str) { toast("ok", text, None) }
-pub fn info(text: &str) { toast("info", text, None) }
-pub fn warn(text: &str) { toast("warn", text, None) }
 pub fn bad(text: &str) { toast("bad", text, None) }
 
 /// A yes/no question.

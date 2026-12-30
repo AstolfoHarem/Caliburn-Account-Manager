@@ -33,7 +33,7 @@ static QUESTIONS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static BEFORE_ALL: extern "C" fn() = { extern "C" fn before() { if pretend::played() { std::process::exit(0) } } before };
 
 macro_rules! groups { ($($name:ident)*) => { $(#[test] fn $name() { run(stringify!($name), checks::$name) })* } }
-groups! { play_time closing_time staying_closed themes keeping_minimized small_windows trying_forever minimizing files logins listing groups_and_tags looking_back friends_and_items backups destinations launching frame_rates games_and_servers saved storage people watching several_windows one_copy control relaunching relaunching_windows no_freeze sound_after_muting fewer_requests names_and_limits coming_back stopping_to_come_back messages undoing own_desktop updates installing requests pictures_and_photos network formats at_once }
+groups! { play_time closing_time staying_closed themes keeping_minimized small_windows trying_forever frozen_windows outage long_logs minimizing files logins listing groups_and_tags looking_back friends_and_items backups destinations launching frame_rates games_and_servers saved storage people watching several_windows one_copy control relaunching relaunching_windows no_freeze sound_after_muting fewer_requests names_and_limits coming_back stopping_to_come_back messages undoing own_desktop updates installing requests pictures_and_photos network formats at_once }
 
 // These need more than this program: the .NET version, a hidden desktop, or the internet. Started by hand with --ignored.
 macro_rules! by_hand { ($($name:ident)*) => { $(#[test] #[ignore] fn $name() { run(stringify!($name), by_hand::$name) })* } }
@@ -1308,6 +1308,10 @@ mod checks {
         let player = playing(&accounts[1], 1);
         call("discord.report", &json!({})).unwrap();
         let report = posts().last().unwrap().clone();
+        check_with("without Screenshots it only sends the list", report.contains("Two: ") && !report.contains("files[") && !report.contains("jpg") && !report.contains("picture"), report);
+        set("Discord", "Pictures", "true");
+        call("discord.report", &json!({})).unwrap();
+        let report = posts().last().unwrap().clone();
         check_with("sends a picture of each window", report.contains("name=\"files[0]\"") && report.contains("attachment://window0.jpg") && report.contains("Two: ") && report.len() > 1500, report.chars().take(700).collect::<String>());
         // A minimized window is opened for its picture, and nothing else of the app touches it meanwhile.
         use windows::Win32::UI::WindowsAndMessaging::*;
@@ -1542,7 +1546,7 @@ mod checks {
         // Another tool closes the lock of this app.
         unsafe { let _ = windows::Win32::Foundation::CloseHandle(windows::Win32::Foundation::HANDLE(multi_roblox::HELD.load(Ordering::Relaxed) as _)); }
         check("a lost lock", lock_is_free());
-        check("is taken again by itself", until_for(4.0, || !lock_is_free()) && multi_roblox::active());
+        check("is taken again by itself", until_for(4.0, || !lock_is_free() && multi_roblox::active()));
         multi_roblox::stop();
 
         // Left alone when the setting is off.
@@ -1868,6 +1872,12 @@ mod checks {
         playtime::finish();
         playtime::checks::forget();
         check_with("closing the app saves a game that is still running", near(&times("100", "g3"), [2 * hour; 4]), format!("{:?}", times("100", "g3")));
+        ticking(1.0, || false);
+        playtime::checks::pass(open[0].id, hour as u64);
+        crate::ui::run::shut_down();
+        check("so does turning off the PC, and the app can go on", near(&times("100", "g3"), [3 * hour; 4]) && ticking(1.0, || !live::view()["windows"].items().is_empty()));
+        playtime::checks::forget();
+        check_with("it is there after that", near(&times("100", "g3"), [3 * hour; 4]), format!("{:?}", times("100", "g3")));
         end_players();
         ticking(1.0, || false);
 
@@ -2244,6 +2254,150 @@ mod checks {
         set("AccountControl", "AutoGrid", "false");
         *lock(&players::SAID) = None;
         *lock(&in_use::SAID) = None;
+    }
+
+    /// One Roblox that hangs must not hold up the others.
+    pub fn frozen_windows() {
+        use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
+        use windows::Win32::UI::WindowsAndMessaging::*;
+        let area = |player: &Player| unsafe { let mut area = RECT::default(); GetWindowRect(player.window().unwrap(), &mut area).unwrap(); area };
+        let accounts = fresh(&["One", "Two"]);
+        for name in ["SavePower", "MuteBackground"] { set("Performance", name, "true") }
+        set("General", "WindowNames", "true");
+        person(0, AWAY, false);
+        for account in &accounts { launcher::launch(account, &to(1818), true).unwrap(); }
+        let (one, two) = (playing(&accounts[0], 1), playing(&accounts[1], 2));
+        let both = || vec![one.clone(), two.clone()];
+        let hang = |milliseconds: usize| unsafe { PostMessageW(Some(one.window().unwrap()), pretend::FREEZE, WPARAM(milliseconds), LPARAM(0)).unwrap(); pause(200) };
+        let took = |work: &dyn Fn()| { let start = Instant::now(); work(); start.elapsed().as_millis() };
+        let all = |note: &str| {
+            let desktop = HWND::default();
+            let times = [
+                ("looking", took(&|| { players::all(); players::in_front(); })),
+                ("live", took(&|| live::tick(&both()))),
+                ("control", took(&|| account_control::tick(&both()))),
+                ("power", took(&|| power::tick(&both()))),
+                ("stage", took(&|| stage::tick(&both()))),
+                ("afk", took(&|| afk::tick(&both()))),
+                ("watcher", took(&|| watcher::tick(&both()))),
+                ("grid", took(&|| { stage::grid(&both(), desktop).unwrap(); })),
+                ("opacity", took(&|| stage::fade(&both(), 60.0))),
+                ("background", took(&|| { stage::send_away(&one); })),
+                ("back", took(&|| { stage::bring_back(&one); })),
+                ("small", took(&|| stage::shrink(&one, &both()))),
+                ("minimize", took(&|| { one.minimize(); })),
+                ("show", took(&|| { one.show(); })),
+                ("Anti-AFK", took(&|| { afk::trial::round(std::slice::from_ref(&one)); })),
+                ("name", took(&|| one.name(Some("Another name")))),
+            ];
+            check_with(&format!("nothing waits for a window that hangs {note}"), times.iter().all(|time| time.1 < 900), format!("{times:?}"));
+        };
+        check("a normal window answers", stage::answers(one.window().unwrap()));
+
+        hang(12_000);
+        let start = Instant::now();
+        check("one that hangs does not", !stage::answers(one.window().unwrap()) && stage::answers(two.window().unwrap()));
+        all("since a moment");
+        pause(5500);
+        all("for a while");
+        set("Discord", "Pictures", "true");
+        call("discord.set", &json!({ "link": format!("https://discord.com/api/webhooks/123456789012345678/{}", "t".repeat(60)) })).unwrap();
+        two.show();
+        until(|| !two.is_minimized());
+        let sending = took(&|| call("discord.report", &json!({})).map(drop).unwrap());
+        let report = roblox().posts.last().unwrap().clone();
+        check_with("the report has the picture of the others", sending < 3000 && report.contains("name=\"files[0]\"") && report.contains("(no picture)"), format!("{sending} ms {}", report.chars().take(500).collect::<String>()));
+        check_with("it still hung until now", start.elapsed().as_millis() < 11_500 && !stage::answers(one.window().unwrap()), start.elapsed().as_millis());
+        check("then it answers again", until_for(8.0, || stage::answers(one.window().unwrap())));
+        one.show();
+        check("and can be shown again", until(|| !one.is_minimized()));
+        hang(2500);
+        stage::grid(&both(), HWND::default()).unwrap();
+        let other = area(&two);
+        check("the grid does not wait for it", !stage::answers(one.window().unwrap()));
+        check_with("later it has its place next to the other one", until(|| { stage::tick(&both()); pause(200); let now = area(&one); (now.right - now.left, now.bottom - now.top) == (other.right - other.left, other.bottom - other.top) && now.left != other.left && now.top == other.top }), format!("{:?} {other:?}", area(&one)));
+        *lock(&players::SAID) = None;
+        *lock(&in_use::SAID) = None;
+    }
+
+    /// The internet is gone while several accounts wait to come back.
+    pub fn outage() {
+        let accounts = fresh(&["One", "Two", "Three"]);
+        for (name, value) in [("Enabled", "true"), ("Wait", "2"), ("Tries", "1")] { set("Rejoin", name, value) }
+        accounts::edit_window(&strings(&["100", "101", "102"]), &json!({ "rejoin": true })).unwrap();
+        live::tick(&players::all());
+        for account in &accounts { launcher::launch(account, &to(1818), true).unwrap(); }
+        let open: Vec<_> = accounts.iter().map(|account| playing(account, 1)).collect();
+        let probes = || roblox().seen.iter().filter(|asked| asked.contains("client-version/WindowsPlayer")).count();
+        let before = probes();
+        roblox().offline = true;
+        let count = started().len();
+        for player in &open { write_log(player, &[DROPPED]); }
+        check("one of them looks for the internet", ticking(8.0, || probes() == before + 1));
+        ticking(7.0, || false);
+        check_with("and the others wait for it", probes() == before + 1 && started().len() == count, probes() - before);
+        check_with("until the next look", ticking(8.0, || probes() == before + 2), probes() - before);
+        roblox().offline = false;
+        check_with("then all of them come back", ticking(40.0, || accounts.iter().zip(&open).all(|(account, old)| players::of(account).iter().any(|player| player.id != old.id && player.window().is_some()))), started().len() - count);
+        let links: Vec<_> = started()[count..].iter().map(|link| unescape(link)).collect();
+        check_with("to the server they were in", links.len() == 3 && links.iter().all(|link| link.contains(&format!("gameId={}", server(1)))), format!("{links:?}"));
+        let log = fs::read_to_string(paths::log()).unwrap_or_default();
+        let lines = |text: &str| log.lines().filter(|line| line.contains("clientsettingscdn.roblox.com") && line.contains(text)).count();
+        check_with("the log says it once, and when it is back", lines("offline") == 1 && lines("answers again") == 1, format!("{} {}", lines("offline"), lines("answers again")));
+
+        // Roblox does not say whether a server has room
+        check("a full server is full", !servers::has_room(&accounts[0], 1818, &server(3)).unwrap());
+        roblox().offline = true;
+        check("without an answer the same server is worth a try", servers::has_room(&accounts[0], 1818, &server(3)).unwrap());
+        roblox().offline = false;
+        roblox().limit_next = 5;
+        check("also when it is asked too often", servers::has_room(&accounts[0], 1818, &server(3)).unwrap());
+        roblox().limit_next = 0;
+
+        // One setting for many accounts
+        let names: Vec<_> = (0..12).map(|number| format!("Many{number}")).collect();
+        let many = fresh(&names.iter().map(String::as_str).collect::<Vec<_>>());
+        *lock(&pretend::BUSY) = (0, 0);
+        let result = call("me.setPrivate", &json!({ "ids": many.iter().map(|account| account.id()).collect::<Vec<_>>(), "value": "Friends" })).unwrap();
+        let most = lock(&pretend::BUSY).1;
+        check_with("many accounts ask for a few at a time", result["changed"] == 12 && (2..=4).contains(&most), format!("{most} {result}"));
+    }
+
+    /// The app starts while Roblox is open since hours.
+    pub fn long_logs() {
+        let accounts = fresh(&["One"]);
+        history::clear().unwrap();
+        pretend::start(&pretend::player(), &format!("roblox-player:1+browsertrackerid:{}", accounts[0].tracker()), false).unwrap();
+        check("a window is open", until(|| players::all().iter().any(|player| player.window().is_some())));
+        let player = players::all().pop().unwrap();
+        joins(&player, &accounts[0], 1);
+        let filler = vec!["[FLog::Something] a line about something else that nobody needs to know"; 100_000];
+        for _ in 0..2 { write_log(&player, &filler); }
+        write_log(&player, &["[FLog::Network] Sending disconnect with reason: 285"]);
+        joins(&player, &accounts[0], 2);
+        write_log(&player, &filler);
+        set("Watcher", "Enabled", "true");
+
+        let (mut longest, mut looks, mut wrong, start) = (0, 0, vec![], Instant::now());
+        while live::server_of(player.id).map(|now| now.job).ok() != Some(server(2)) || live::phase_of(player.id) != Some(live::Phase::Playing) {
+            if start.elapsed().as_secs() > 40 { break }
+            let look = Instant::now();
+            let all = players::all();
+            live::tick(&all);
+            watcher::tick(&all);
+            longest = longest.max(look.elapsed().as_millis());
+            looks += 1;
+            let row = &live::view()["windows"][0];
+            if row["state"] == "playing" && row["job"] != server(2) { wrong.push(row.to_string()) }
+            pause(30);
+        }
+        println!("       {looks} looks, the longest one {longest} ms, {:.1} s", start.elapsed().as_secs_f64());
+        check_with("a long log is read to its end", live::phase_of(player.id) == Some(live::Phase::Playing) && live::server_of(player.id).unwrap().job == server(2), live::view());
+        check_with("in several looks that are all short", looks > 4 && longest < 700, format!("{looks} {longest}"));
+        check_with("and what is long over is not shown", wrong.is_empty(), wrong.join(" "));
+        check_with("nothing of it is news", call("history", &json!({})).unwrap().items().is_empty(), call("history", &json!({})).unwrap());
+        write_log(&player, &[DROPPED]);
+        check("but what happens now is", ticking(6.0, || call("history", &json!({})).unwrap().items().iter().any(|entry| entry["kind"] == "lost")));
     }
 
     pub fn trying_forever() {
@@ -2696,10 +2850,10 @@ mod checks {
         const NAMES: &str = "answer start.settings start.accounts start.ready settings.set settings.prompts settings.startup settings.folder settings.log settings.clientFile theme.save theme.reset theme.import themes.list themes.look themes.create themes.folder update.check update.install uninstall link link.roblox \
             accounts.unlock accounts.startOver accounts.useBackup accounts.protect accounts.import accounts.addCookies accounts.edit accounts.remove accounts.move accounts.renameGroup accounts.sort accounts.clearSaved accounts.check accounts.presence \
             accounts.fields accounts.setField accounts.dump accounts.copy copy faces browsers browsers.pick browsers.stop browsers.reinstall browsers.manual browsers.manualLink login login.again login.bulk login.stop login.custom browse \
-            launch launch.cancel launch.app players players.windows players.closeAll store.times store.resetTime timer.set timer.stop multi.fix version version.set control.sources control.join watcher.logs watcher.handle places.search places.get places.universe places.inside places.forget \
+            launch launch.cancel launch.app players players.windows players.closeAll store.times store.resetTime timer.set timer.stop multi.fix version version.set control.sources control.join watcher.logs watcher.handle places.search places.universe places.inside places.forget \
             favorites.add favorites.rename favorites.check favorites.remove servers.list servers.find servers.stop servers.regions store.set store.photo me.info me.privacy me.setPrivacy me.pin me.password me.email me.displayName me.signOutOthers \
             me.friend me.block me.unblockAll me.enterCode me.confirmCode clipboard.code outfits outfits.get avatar.get avatar.wear avatar.buy log
-            instances instances.do instances.grid instances.join afk.now discord.set discord.test discord.report accounts.window accounts.undoRemove accounts.undos me.private me.setPrivate \
+            instances instances.do instances.grid instances.join afk.now discord.set discord.test discord.report accounts.window accounts.undoRemove me.private me.setPrivate \
             accounts.addGroup accounts.saveTag accounts.deleteTag accounts.tag history history.clear friends.list friends.requests friends.accept friends.decline friends.remove friends.faces inventory inventory.pictures \
             backup.save backup.pick backup.restore proxies.list proxies.find proxies.check proxies.stop proxies.close proxies.save proxies.add proxies.remove proxies.copy cleanup.look cleanup.run";
         // These open a dialog or are asked with real arguments elsewhere.
@@ -2766,8 +2920,8 @@ mod checks {
         check_with("avatar.wear", missing[0]["id"] == "100" && keys(&missing[0]["item"]) == "id name price icon", &missing);
         check("outfits", ok("outfits", json!({ "user": "Two" }))[0] == json!({ "id": "11", "name": "First", "icon": null }));
 
-        let place = ok("places.get", json!({ "place": "1818" }));
-        check_with("places.get", keys(&place) == "placeId universeId name icon creator playing likes server id state looked code game twin" && place["icon"] == "https://tr.rbxcdn.com/game1818", &place);
+        let place = places::get(1818).unwrap().unwrap().view();
+        check_with("what is known about a game", keys(&place) == "placeId universeId name icon creator playing likes server id state looked code game twin" && place["icon"] == "https://tr.rbxcdn.com/game1818", &place);
         check("places.universe", ok("places.universe", json!({ "place": "1818" })) == "2818");
         let favorite = ok("favorites.add", json!({ "place": "1818", "job": "VIP:abc", "name": "Mine" }));
         check_with("favorites.add", favorite["server"] == "VIP:abc" && favorite["name"] == "Mine" && favorite["game"] == "Thing 1818", &favorite);
@@ -2970,6 +3124,17 @@ mod checks {
         fs::write(folder.join("holiday.jpg"), "").unwrap();
         check("notices a folder with other files", alone && !program::own_folder(&folder, &folder) && program::own_folder(&folder, &pretend::folder()));
         check("only repairs an autostart entry that starts nothing", engine::starts_nothing("\"C:\\missing\\x.exe\"") && !engine::starts_nothing(&format!("\"{}\"", std::env::current_exe().unwrap().display())));
+        // What Windows shows in the details of the exe
+        let details = include_bytes!("../../assets/app.res");
+        let fixed = details.windows(4).position(|four| four == 0xFEEF_04BDu32.to_le_bytes()).unwrap();
+        let part = |at: usize| u16::from_le_bytes([details[fixed + at], details[fixed + at + 1]]);
+        let version = env!("CARGO_PKG_VERSION");
+        let wide: Vec<u8> = version.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        check_with("the exe says its version", format!("{}.{}.{}", part(10), part(8), part(14)) == version && details.windows(wide.len()).filter(|part| **part == *wide).count() == 2, version);
+        let hidden = |text: &str| secrets::hide(text);
+        check_with("hides the codes of private servers", hidden("https://www.roblox.com/games/5/x?privateServerLinkCode=1234567&a=b") == "https://www.roblox.com/games/5/x?privateServerLinkCode=[hidden]&a=b" && hidden("roblox-player:1+placelauncherurl:https%3A%2F%2Fx%3Frequest%3DRequestPrivateGame%26accessCode%3Dabc-1%26linkCode%3D77") == "roblox-player:1+placelauncherurl:https%3A%2F%2Fx%3Frequest%3DRequestPrivateGame%26accessCode%3D[hidden]%26linkCode%3D[hidden]" && hidden("https://www.roblox.com/share?code=ab12&type=Server") == "https://www.roblox.com/share?code=[hidden]&type=Server", hidden("accessCode%3Dabc-1%26linkCode%3D77 ?code=ab12&type=Server"));
+        check_with("hides links to a webhook", hidden("POST discord.com/api/webhooks/123/a-B_c: no") == "POST discord.com/api/webhooks/[hidden]: no" && hidden("https://discord.com/api/v10/webhooks/1/x?wait=true") == "https://discord.com/api/v10/webhooks/[hidden]?wait=true", hidden("POST discord.com/api/webhooks/123/a-B_c: no"));
+        check("other lines stay as they are", hidden("GET games.roblox.com/v1/games/1818/servers: no connection, code 5, zip=1") == "GET games.roblox.com/v1/games/1818/servers: no connection, code 5, zip=1");
         check("hides secrets", !secrets::hide(&format!("{WARNING}ABCDEF gameinfo:TICKET+x linkCode=5-5")).contains("ABCDEF"));
 
         let answer = std::thread::spawn(|| { answer_next("yes!"); ui::ask(ui::Question { title: "T", text: "Q", ..Default::default() }) }).join().unwrap();
@@ -2987,7 +3152,7 @@ mod checks {
         let calls = [
             ("accounts.edit", json!({ "ids": ["100", "101"], "values": { "alias": "x", "fav": true } })), ("accounts.move", json!({ "ids": ["103"], "target": "100" })), ("accounts.sort", json!({})), ("accounts.presence", json!({})),
             ("accounts.check", json!({ "ids": ["102"] })), ("settings.set", json!({ "section": "General", "name": "Sort", "value": "name" })), ("settings.set", json!({ "section": "General", "name": "EnableMultiRbx", "value": "true" })), ("faces", json!({})),
-            ("places.get", json!({ "place": "1818" })), ("favorites.check", json!({ "again": true })), ("servers.list", json!({ "place": "1818" })), ("store.set", json!({ "account": "100", "games": [{ "id": "g", "name": "Game" }] })),
+            ("favorites.check", json!({ "again": true })), ("servers.list", json!({ "place": "1818" })), ("store.set", json!({ "account": "100", "games": [{ "id": "g", "name": "Game" }] })),
             ("me.info", json!({ "id": "101" })), ("me.block", json!({ "id": "101", "user": "One" })), ("players.windows", json!({})), ("control.sources", json!({})), ("theme.save", json!({ "FormsBG": "#111111" })), ("log", json!({ "text": "x" })),
         ];
         let work: Vec<_> = (0..12).flat_map(|_| calls.iter()).collect();

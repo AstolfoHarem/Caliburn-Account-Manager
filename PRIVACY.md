@@ -7,7 +7,7 @@ All of these are next to the exe. If that folder is read-only they are in `%LOCA
 | File | What is in it |
 | --- | --- |
 | `AccountData.json` | Accounts, cookies and saved passwords. Encrypted by Windows or by your password |
-| `AccountData.json.backup`, `.bak` | Copies of it, encrypted the same way |
+| `AccountData.json.backup`, `.bak`, `.old` | Older copies of it, encrypted the way the file was at that time |
 | `RAMSettings.ini`, `RAMTheme.ini` | Settings, including your NopeCHA key and Discord webhook if you use them |
 | `RecentGames.json`, `FavoriteGames.json` | Games and private server links |
 | `GameData` | Game storage, its pictures and the play time of the games in it |
@@ -17,8 +17,8 @@ All of these are next to the exe. If that folder is read-only they are in `%LOCA
 | `BrowserConfig.json`, `proxies.txt`, `extension` | Browser settings you add yourself |
 | `Browsers`, `WebView` | Downloaded browsers and the cache of the built-in one |
 | `AccountDumps` | Account details, only when you use Dump Details |
-| A `.caliburn` file, where you save it | Your backup: accounts, games, history and settings, encrypted with the password you chose |
-| `log.txt` | What the app did, with usernames and place IDs. Cookies and tickets are left out |
+| A `.caliburn` file, where you save it | Your backup: accounts, games, history, settings and proxies, encrypted with the password you chose |
+| `log.txt`, `log.txt.1` | What the app did, with usernames and place IDs. Cookies, tickets, private server codes and webhook links are left out |
 
 Git ignores all of them. Never share them.
 
@@ -29,9 +29,11 @@ If you turn encryption off with the `NoEncryption` file, anyone who can read the
 ## Addresses
 
 - **roblox.com** and its subdomains: everything about accounts, games and joining. Cookies are only ever sent here.
+- **rbxcdn.com** and its subdomains: pictures of accounts, games and items, without a cookie.
 - **clientsettingscdn.roblox.com**: the current Roblox version, without a cookie.
+- **Game servers of Roblox**: a ping, when you look at the servers of a game.
 - **api.github.com**, **github.com**: looking for a new version of this app. Can be turned off.
-- **ip-api.com**: the region of game servers. It gets the address of the server, and you can enter another service.
+- **ip-api.com**: the region of game servers. It gets the address of the server, over a connection that is not encrypted. You can enter another service.
 - **storage.googleapis.com**: Chromium, only if you pick it.
 - **api.nuget.org**: CefSharp, only if you pick it.
 - **discord.com**: only with your own webhook link. It gets the messages and screenshots you turned on.

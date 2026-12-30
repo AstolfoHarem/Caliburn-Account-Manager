@@ -59,7 +59,8 @@ pub fn tick(players: &[Arc<Player>]) {
         }
     }
 
-    let saving = windows.values().any(|applied| applied.saving);
+    // Noted once until the last Roblox is closed, not at every change.
+    let saving = windows.values().any(|applied| applied.saving) || on("Saving") && !left && !players.is_empty();
     if saving != on("Saving") { settings::set("Performance", "Saving", if saving { "true" } else { "false" }) }
 
     // Sounds. A game can open a new one at any time, so they are looked at again now and then.

@@ -30,6 +30,7 @@ pub fn load_problem() -> Option<String> { lock(&LOAD_PROBLEM).clone() }
 pub fn has_password() -> bool { lock(&PASSWORD).is_some() }
 
 pub fn all() -> Vec<Login> { lock(&LIST).clone() }
+#[cfg(test)]
 pub fn count() -> usize { lock(&LIST).len() }
 pub fn ids() -> Vec<i64> { lock(&LIST).iter().map(|account| account.user_id).collect() }
 pub fn find_user(user_id: i64) -> Option<Login> { lock(&LIST).iter().find(|account| account.user_id == user_id).cloned() }

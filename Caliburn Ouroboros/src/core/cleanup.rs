@@ -69,6 +69,29 @@ fn weigh(path: &Path) -> u64 {
     if about.is_dir() { entries(path).iter().map(|entry| weigh(&entry.1)).sum() } else { about.len() }
 }
 
+/// The folders of login browsers. Each one is only needed until its window closes, and somebody may be signed in there.
+fn signed_in(places: &Places) -> Vec<(String, PathBuf)> {
+    let mut all = entries(&places.temp);
+    all.retain(|(name, _)| name.starts_with("caliburn-chromium-") || name.starts_with("caliburn-firefox-"));
+    all.extend(entries(&places.data.join("Browsers").join("CefSharpCache")));
+    all
+}
+
+/// Deletes the ones an earlier run left behind, for example after a crash. Anything newer than that moment may be in use now.
+fn forget_logins(places: &Places, before: SystemTime) -> usize {
+    let mut all = signed_in(places);
+    all.retain(|(_, path)| path.is_dir() && fs::metadata(path).and_then(|about| about.modified()).is_ok_and(|time| time < before) && !browser_open(path));
+    all.retain(|(_, path)| { clear(std::slice::from_ref(path)); !path.exists() });
+    all.len()
+}
+
+/// Called once, when the app starts.
+pub fn after_crash(started: SystemTime) -> Out {
+    let count = forget_logins(&Places::real()?, started);
+    if count > 0 { log::info(&format!("{} of login browsers left from last time deleted", super::ui::plural(count, "folder"))) }
+    Ok(())
+}
+
 /// What can go. Things in one group only go together.
 fn list(kind: &str, places: &Places, used: &Used) -> Vec<Vec<PathBuf>> {
     let one = |path: PathBuf| vec![path];
@@ -99,9 +122,8 @@ fn list(kind: &str, places: &Places, used: &Used) -> Vec<Vec<PathBuf>> {
             entries(&logs).into_iter().filter(|(name, _)| name.ends_with(".log") || name.ends_with(ASIDE)).chain(reports).chain(dumps).filter(|(_, path)| path.is_dir() || free(path)).map(|entry| one(entry.1)).collect()
         }
         "browsers" => {
-            let left = entries(&places.temp).into_iter().filter(|(name, _)| name.starts_with("caliburn-chromium-") || name.starts_with("caliburn-firefox-"));
             let view = entries(&places.data).into_iter().filter(|(name, _)| name == "WebView" || *name == format!("WebView{ASIDE}"));
-            left.chain(view).chain(entries(&places.data.join("Browsers").join("CefSharpCache"))).filter(|(name, path)| path.is_dir() && !browser_open(path) && (name.ends_with(ASIDE) || older(path, 60))).map(|entry| one(entry.1)).collect()
+            signed_in(places).into_iter().chain(view).filter(|(name, path)| path.is_dir() && !browser_open(path) && (name.ends_with(ASIDE) || older(path, 60))).map(|entry| one(entry.1)).collect()
         }
         _ => vec![],
     }

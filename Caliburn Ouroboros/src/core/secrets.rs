@@ -8,8 +8,8 @@ const WARNING: &str = r"_\|WARNING:-DO-NOT-SHARE-THIS\.--Sharing-this-will-allow
 /// Every Roblox cookie inside a text.
 pub fn find(text: &str) -> Vec<&str> { cookies().find_iter(text).map(|found| found.as_str()).collect() }
 
-/// The same text without cookies, tickets and access codes.
+/// The same text without cookies, tickets, codes of private servers and links to a Discord webhook.
 pub fn hide(text: &str) -> String {
-    let hidden = regex!(&format!(r"(?:{WARNING})?[\w\-\.]*[A-F0-9]{{200,}}[\w\-\.]*|(gameinfo:)[^\s+]+|(accessCode(?:=|%3D|%3d))[\w\-]+"));
-    hidden.replace_all(&cookies().replace_all(text, "[hidden]"), "$1$2[hidden]").into_owned()
+    let hidden = regex!(&format!(r"(?:{WARNING})?[\w\-\.]*[A-F0-9]{{200,}}[\w\-\.]*|(gameinfo:)[^\s+]+|(?i:(accessCode|linkCode|privateServerLinkCode|[?&]code|%26code|%3Fcode)(=|%3D))[\w\-]+|(/api/(?:v\d+/)?webhooks/)[\w\-/]+"));
+    hidden.replace_all(&cookies().replace_all(text, "[hidden]"), "$1$2$3$4[hidden]").into_owned()
 }

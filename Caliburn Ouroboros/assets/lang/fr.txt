@@ -913,10 +913,7 @@ Next key press	Prochain appui
 Avatar JSON	JSON d'avatar
 The account manager	Le gestionnaire de comptes
 days	jours
-Window title	Titre de la fenêtre
 Unknown	Inconnu
-Light mode	Mode clair
-Failed to load	Échec du chargement
 account	compte
 login	connexion
 {n} running	{n} en cours

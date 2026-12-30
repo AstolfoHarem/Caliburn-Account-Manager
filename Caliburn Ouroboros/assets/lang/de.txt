@@ -913,10 +913,7 @@ Next key press	Nächster Tastendruck
 Avatar JSON	Avatar-JSON
 The account manager	Der Account-Manager
 days	Tage
-Window title	Fenstertitel
 Unknown	Unbekannt
-Light mode	Heller Modus
-Failed to load	Laden fehlgeschlagen
 account	Account
 login	Login
 {n} running	{n} aktiv

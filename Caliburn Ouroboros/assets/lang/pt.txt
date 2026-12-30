@@ -913,10 +913,7 @@ Next key press	Próxima tecla
 Avatar JSON	JSON do avatar
 The account manager	O gerenciador de contas
 days	dias
-Window title	Título da janela
 Unknown	Desconhecido
-Light mode	Modo claro
-Failed to load	Falha ao carregar
 account	conta
 login	login
 {n} running	{n} rodando

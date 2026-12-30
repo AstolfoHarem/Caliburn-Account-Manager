@@ -2,7 +2,7 @@
 use super::account::{Account, SAVED_JOB, SAVED_PLACE};
 use super::accounts::{self, Login, State};
 use super::destination::{Destination, place_in};
-use super::tools::{Json, Stop, lock, together};
+use super::tools::{Gate, Json, Stop, lock, together};
 use super::{Fail, Out, account_control, afk, avatars, backup, cleanup, client_settings, closing, discord, engine, friends, game_store, history, in_use, inventory, launcher, live, local, log, multi_roblox, packs, paths, places, players, playtime, presence, private_servers, problem, program, servers, settings, setup, shell, stage, theme, ui, updater, watcher};
 use crate::browsers::{self, Job, scraper};
 use base64::Engine;
@@ -201,7 +201,6 @@ fn account_list(op: &str, a: &Arguments) -> Out<Value> {
         "accounts.remove" => accounts::remove(&a.ids()),
         "accounts.undoRemove" => return Ok(json!({ "ids": accounts::undo_remove()?, "left": accounts::undos(), "games": game_store::view() })),
         "accounts.window" => accounts::edit_window(&a.ids(), a.get("values"))?,
-        "accounts.undos" => return Ok(accounts::undos().into()),
         "accounts.move" => accounts::move_to(&a.ids(), &a.raw("target"), a.flag("after"), a.get("group").text().as_deref())?,
         "accounts.addGroup" => accounts::add_group(&a.text("name"))?,
         "accounts.saveTag" => accounts::save_tag(&a.raw("old"), &a.text("name"), &a.text("color"))?,
@@ -490,7 +489,7 @@ fn windows(op: &str, a: &Arguments) -> Out<Value> {
             return Ok(link.into());
         }
         "discord.test" => discord::test()?,
-        "discord.report" => discord::report(true, true)?,
+        "discord.report" => discord::report(true)?,
 
         _ => return unknown(op),
     }
@@ -529,10 +528,6 @@ fn games(op: &str, a: &Arguments) -> Out<Value> {
 
     match op {
         "places.search" => return places::search(&a.raw("term"), &a.raw("page")),
-        "places.get" => {
-            let Some(place) = place_in(&a.text("place")).or_else(|| places::recent_by_name(&a.text("place"))) else { return problem(NO_PLACE) };
-            return Ok(places::get(place)?.map(|place| place.view()).unwrap_or_default());
-        }
         "places.universe" => {
             let Some(place) = place_in(&a.text("place")) else { return problem(NO_PLACE) };
             let universe = places::universe(place)?;
@@ -592,7 +587,9 @@ fn people(op: &str, a: &Arguments) -> Out<Value> {
         "me.private" => { let (value, options) = a.many()?[0].privacy(PRIVATE_SERVERS)?; Ok(json!({ "value": value, "options": options })) }
         "me.setPrivate" => {
             let (accounts, value) = (a.many()?, a.text("value"));
-            let results = together(&accounts, |account| account.set_privacy(PRIVATE_SERVERS, &value));
+            // Roblox refuses too many at once.
+            static FEW: Gate = Gate::new(4);
+            let results = together(&accounts, |account| { let _inside = FEW.enter(); account.set_privacy(PRIVATE_SERVERS, &value) });
             let failed = accounts.iter().zip(results).filter_map(|(account, result)| Some(json!({ "id": account.id(), "user": account.username(), "problem": match result { Ok(()) => return None, Err(Fail::Problem(text)) => text, Err(error) => { log::error("Private servers", &error); "Something went wrong".into() } } }))).collect::<Vec<_>>();
             Ok(json!({ "changed": accounts.len() - failed.len(), "failed": failed }))
         }

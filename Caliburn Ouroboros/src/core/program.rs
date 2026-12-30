@@ -62,13 +62,18 @@ pub fn begin(data: Option<&str>) -> Out {
     Ok(())
 }
 
-/// After the window closed: writes what is waiting to be saved and gives the locks back.
-pub fn finish() {
-    engine::end();
+/// Writes what is waiting to be saved, and what was played until now. The app can go on after it.
+pub fn save() {
     accounts::finish();
     super::history::finish();
     super::playtime::finish();
     game_store::finish();
+}
+
+/// After the window closed: saves, and gives the locks back.
+pub fn finish() {
+    engine::end();
+    save();
     multi_roblox::stop();
     multi_roblox::release_cookies();
 }
