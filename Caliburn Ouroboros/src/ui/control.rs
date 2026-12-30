@@ -121,7 +121,7 @@ impl App {
             let c = pal();
             let beat = if running > 0 { motion::drift(ui.ctx(), 2.4, 0.0, 0.08) } else { 0.0 };
             dot(ui.painter(), pos2(line.left() + 5.0, line.center().y), c.good, running > 0, beat);
-            text_in(ui.painter(), Rect::from_min_max(pos2(line.left() + 18.0, line.top()), line.max), &format!("{running} running"), outfit(13.0, 500), Color32::WHITE) - line.left()
+            text_in(ui.painter(), Rect::from_min_max(pos2(line.left() + 18.0, line.top()), line.max), &format!("{running} running"), outfit(13.0, 500), rgb(0xffffff)) - line.left()
         });
         let side = side_back(ui, room);
         if let Some(i) = seg(ui, at(side.left() + 16.0, side.top() + 16.0, 172.0, 330.0_f32.max(9.0 * 41.0).min(side.height() - 32.0)), Id::new("control tabs"), &TABS, self.control.tab, Tabs::Side) { self.control.way = if i > self.control.tab { 1.0 } else { -1.0 }; self.control.tab = i; self.control.asked = 0.0; motion::start(Id::new("control swap")); self.live_sources() }

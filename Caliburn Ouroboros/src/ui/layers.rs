@@ -94,7 +94,7 @@ impl App {
                 };
                 ui.set_opacity(fade_);
                 let radius = if self.window.before.is_some() { 0.0 } else { 24.0 };
-                ui.painter().rect_filled(shell, radius, match layer { Layer::Popup => rgba(0x0d0811b8), Layer::Viewer => rgba(0x09050be8), _ => rgba(0x0c0711ab) });
+                ui.painter().rect_filled(shell, radius, match layer { Layer::Viewer => rgba(0x09050be8), _ if is_day() => rawa(0x18181b73), Layer::Popup => rgba(0x0d0811b8), _ => rgba(0x0c0711ab) });
                 ui.set_opacity(fade_ * alpha);
                 let (w, h) = (shell.width(), shell.height());
                 let section = match layer {
@@ -152,13 +152,17 @@ impl App {
         let y = band.top() + (band.height() - 7.0 - size * 1.3 - if title_ == "Settings" { 0.0 } else { 36.0 }) / 2.0 + 1.0;
         let at_ = pos2(band.left() + 25.0, y);
         let slant = Slant { pivot: at_ + g.size() / 2.0, skew: -8.0, turn: 0.0 };
-        slant.text(&top, at_, &g, c.ink, &[(1.0, 2.0, c.title_drop)]);
-        Mark::new("spark", 24.0, rgb(0xff5493)).fill(true).draw(&top, pos2(at_.x + g.size().x + 24.0, at_.y + g.size().y / 2.0));
+        slant.text(&top, at_, &g, c.ink, &[(1.0, 2.0, if c.plain { NONE } else { c.title_drop })]);
+        if !c.plain { Mark::new("spark", 24.0, rgb(0xff5493)).fill(true).draw(&top, pos2(at_.x + g.size().x + 24.0, at_.y + g.size().y / 2.0)) }
         // The small text under the title
         let line_ = at(band.left() + 25.0, y + g.size().y + 5.0, band.width() * 0.48, 28.0);
         let back = p.add(egui::Shape::Noop);
         let w = by(self, ui, line_.shrink2(vec2(13.0, 0.0)));
-        if w > 0.0 { p.set(back, egui::epaint::RectShape::filled(Rect::from_min_size(line_.min, vec2(w + 26.0, 28.0)), 14.0, rgba(0x21111feb))); }
+        if w > 0.0 {
+            let pill = Rect::from_min_size(line_.min, vec2(w + 26.0, 28.0));
+            p.set(back, egui::epaint::RectShape::filled(pill, 14.0, if c.plain { c.btn_b } else { rgba(0x21111feb) }));
+            if c.plain { border(&p, pill, 14.0, 1.0, c.edge) }
+        }
         border(&p, r, 23.0, 1.0, rgba(0xffb8d476));
         if Ic::new("x", "Close").round().mute().show(ui, at(band.right() - 50.0, band.top() + 15.0, 34.0, 34.0), Id::new(("close", title_))) { self.close_top() }
         Rect::from_min_max(pos2(r.left(), band.bottom()), r.max)
@@ -194,10 +198,12 @@ pub fn banner(p: &egui::Painter, box_: Rect, fill: Rect, height: f32, right: f32
 
 /// The pink line at the bottom of a header.
 pub fn stripe(p: &egui::Painter, band: Rect) {
+    let c = pal();
+    if c.plain { p.hline(band.x_range(), band.bottom() - 0.5, (1.0, c.edge)); return }
     let r = Rect::from_min_max(pos2(band.left(), band.bottom() - 7.0), band.max);
-    p.hline(r.x_range(), r.top() - 0.5, (1.0, rgb(0xffb9ce)));
-    gradient(p, r, 0.0, 105.0, &[(0.0, rgb(0xf55291)), (0.35, rgb(0xffb7cf)), (0.555, Color32::WHITE), (0.76, rgb(0xff8ab4)), (1.0, rgb(0xe2427c))]);
-    p.rect_filled(Rect::from_min_max(pos2(r.left(), r.bottom() - 2.0), r.max), 0.0, rgb(0x522039));
+    p.hline(r.x_range(), r.top() - 0.5, (1.0, steady(0xffb9ce)));
+    gradient(p, r, 0.0, 105.0, &[(0.0, steady(0xf55291)), (0.35, steady(0xffb7cf)), (0.555, Color32::WHITE), (0.76, steady(0xff8ab4)), (1.0, steady(0xe2427c))]);
+    p.rect_filled(Rect::from_min_max(pos2(r.left(), r.bottom() - 2.0), r.max), 0.0, steady(0x522039));
 }
 
 // Forms
@@ -313,10 +319,10 @@ pub fn warn_box(col: &mut Col, icon: &'static str, text: &str) {
     let h = block_height(col.ui.painter(), col.w - 52.0, text, outfit(13.0, 500));
     let r = col.next(h + 20.0);
     let p = col.ui.painter();
-    p.rect_filled(r, 11.0, rawa(0xa7772e24));
-    border(p, r, 11.0, 1.0, rawa(0xffcf8759));
+    p.rect_filled(r, 11.0, signa(0xa7772e24));
+    border(p, r, 11.0, 1.0, signa(0xffcf8759));
     mark(p, pos2(r.left() + 21.0, r.center().y), icon, 18.0, c.warn);
-    text_block(p, pos2(r.left() + 40.0, r.top() + 10.0), r.width() - 52.0, text, outfit(13.0, 500), raw(0xffe2b4));
+    text_block(p, pos2(r.left() + 40.0, r.top() + 10.0), r.width() - 52.0, text, outfit(13.0, 500), sign(0xffe2b4));
 }
 
 #[derive(Clone)]
@@ -475,7 +481,7 @@ impl App {
                 let from = col.y;
                 let parts = std::mem::take(&mut d.parts);
                 d.parts = parts.into_iter().map(|mut part| { part(self, col, &mut d.form); part }).collect();
-                if !d.error.is_empty() { col.text(&d.error, 14.0, 500, raw(0xff91ad)) }
+                if !d.error.is_empty() { col.text(&d.error, 14.0, 500, sign(0xff91ad)) }
                 used = col.y - col.gap - from + 34.0;
             });
             if (used - d.height).abs() > 0.5 { d.height = used; self.ctx.request_repaint() }
@@ -487,7 +493,7 @@ impl App {
             let mut x = tools.left() + 15.0;
             for (i, e) in d.extras.iter().enumerate() {
                 let id = Id::new(("extra", serial, i));
-                let clicked = if e.look >= 3 { let mut b = Ic::new(e.icon, e.text.as_str()); if e.look == 4 { b = b.color(raw(0xff91ad)) } let hit = b.show(ui, at(x, tools.top() + 15.0, 30.0, 30.0), id); x += 36.0; hit } else {
+                let clicked = if e.look >= 3 { let mut b = Ic::new(e.icon, e.text.as_str()); if e.look == 4 { b = b.color(sign(0xff91ad)) } let hit = b.show(ui, at(x, tools.top() + 15.0, 30.0, 30.0), id); x += 36.0; hit } else {
                     let b = Btn::new(e.text.as_str(), e.icon);
                     let b = match e.look { 1 => b.pink(), 2 => b.danger(), _ => b };
                     let w = b.width(ui);
@@ -500,7 +506,7 @@ impl App {
             let mut right = tools.right() - 15.0;
             if let Some((text, _)) = &d.submit {
                 let b = Btn::new(text.as_str(), if d.danger { "trash" } else { "check" }).busy(d.busy);
-                let b = if d.danger { b.white() } else { b.pink() };
+                let b = if !d.danger { b.pink() } else if c.plain { b.danger() } else { b.white() };
                 let w = b.width(ui);
                 if b.show(ui, at(right - w, tools.top() + 12.0, w, 36.0), Id::new(("submit", serial))) { submit = true }
                 right -= w + 9.0;
@@ -611,7 +617,7 @@ impl App {
                     gradient(&p, r, 17.0, 108.0, &[(0.0, rgb(0x623048)), (0.3, rgb(0x251622)), (1.0, rgb(0x150c18))]);
                     let color = match t.kind { "ok" => c.good, "warn" => c.warn, "bad" => c.bad, _ => c.pink };
                     if t.time > 0.0 { let low = p.with_clip_rect(Rect::from_min_max(pos2(r.left(), r.bottom() - 3.0), pos2(r.left() + r.width() * t.left / t.time, r.bottom())).intersect(p.clip_rect())); low.rect_filled(r, 17.0, c.pink); }
-                    border(&p, r, 17.0, 1.0, if t.kind == "bad" { rawa(0xff958fa8) } else { rgba(0xff9bbc99) });
+                    border(&p, r, 17.0, 1.0, if t.kind == "bad" { signa(0xff958fa8) } else { rgba(0xff9bbc99) });
                     let bob = motion::drift(ui.ctx(), 1.8, 0.0, 0.04);
                     if let Some((tex, _)) = art("Chibi") { turned(&p, pos2(r.left() + 31.0, r.center().y - 5.0 * bob), Vec2::splat(44.0), tex, WHOLE, (3.0 * bob).to_radians(), Color32::WHITE) }
                     let mark_at = pos2(r.left() + 48.0, r.bottom() - 18.0);

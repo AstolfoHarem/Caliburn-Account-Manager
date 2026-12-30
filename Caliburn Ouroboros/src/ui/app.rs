@@ -383,7 +383,7 @@ impl App {
     pub fn wanted_look(&self) -> (Pal, Tones) {
         match self.setting("Interface", "Theme") {
             "midnight" => Pal::theme(&self.pack, true),
-            "custom" => (Pal::custom(|name| text(&self.theme, name), Pal::theme(&self.pack, false).0, Pal::theme(&self.pack, true).0), Pal::own_tones(&text(&self.theme, "ButtonsBC"))),
+            "custom" => (Pal::custom(|name| text(&self.theme, name), Pal::theme(&self.pack, false), Pal::theme(&self.pack, true).0), Pal::own_tones(&text(&self.theme, "ButtonsBC"))),
             _ => Pal::theme(&self.pack, false),
         }
     }

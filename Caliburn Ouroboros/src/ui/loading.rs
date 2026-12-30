@@ -4,7 +4,7 @@ use egui::{Color32, Id, Painter, Rect, Shape, Ui, Vec2, pos2, vec2};
 use serde_json::{Value, json};
 
 const STAGES: [(&str, &str); 5] = [("spark", "Starting Caliburn…"), ("gear", "Restoring settings…"), ("heart", "Loading artwork…"), ("bolt", "Building interface…"), ("spark", "Ready")];
-const SHOWN: [&str; 6] = ["Face", "Chibi", "Banner-Light", "Banner-Dark", "Background-Light", "Background-Dark"];
+const SHOWN: [&str; 8] = ["Face", "Face-Dark", "Chibi", "Chibi-Dark", "Banner-Light", "Banner-Dark", "Background-Light", "Background-Dark"];
 const LEFT: f32 = 24.0;
 const WIDE: f32 = 432.0;
 
@@ -16,6 +16,7 @@ impl App {
     pub fn start(&mut self) {
         self.loading = Some(Loading { last: motion::now(), ..Default::default() });
         self.art(&["Spark", "Loading-Light", "Loading-Dark"]);
+        if !crate::core::packs::has_loading(&text(&self.pack, "name")) { self.art(&["Chibi", "Chibi-Dark"]) }
         self.ask("start.settings", json!({}), |app, v| match v { Ok(first) => app.restored(first), Err(e) => app.start_failed(&e) })
     }
     fn art(&self, names: &'static [&'static str]) {
@@ -136,9 +137,15 @@ impl App {
             if let Some((t, size)) = art(base) { cover(&p, r, 22.0, t, size, Color32::WHITE) }
             // Astolfo has the name and the dark ground for the bar in the picture.
             if self.writes_logo(base) {
-                gradient(&p, r, 22.0, 90.0, &[(0.0, fade(c.light, 0.94)), (0.26, fade(c.light, 0.8)), (0.58, fade(c.light, 0.0))]);
+                if art(base).is_none() { p.rect_filled(r, 22.0, c.light); } else { gradient(&p, r, 22.0, 90.0, &[(0.0, fade(c.light, 0.94)), (0.26, fade(c.light, 0.8)), (0.58, fade(c.light, 0.0))]) }
                 gradient(&p, r, 22.0, 180.0, &[(0.0, fade(c.shell, 0.0)), (0.5, fade(c.shell, 0.0)), (0.76, fade(c.shell, 0.9)), (1.0, c.shell)]);
-                super::accounts::logo(ui, &p, r.min + vec2(30.0, 46.0), 43.0, 6.0)
+                // Without a picture the small figure stands beside the name.
+                let figure = art("Chibi").filter(|_| art(base).is_none());
+                super::accounts::logo(ui, &p, r.min + vec2(30.0, 46.0), 43.0, 6.0);
+                if let Some((t, _)) = figure {
+                    let bob = motion::drift(ui.ctx(), 3.4, 0.0, 0.08);
+                    turned(&p, r.min + vec2(372.0, 104.0 - 7.0 * bob), Vec2::splat(116.0), t, WHOLE, (6.0 - 5.0 * bob).to_radians(), Color32::WHITE)
+                }
             }
             border(&p, r, 22.0, 1.0, rgba(0xffb4ce7a));
             let o = r.min;
@@ -148,11 +155,11 @@ impl App {
             let s = motion::bounce(t);
             Mark::new(icon, 21.0, rgb(0xffd9e6)).fill(true).turn(-40.0 * (1.0 - s)).grow(0.3 + 0.7 * s).draw(&p, o + vec2(33.5, 208.5));
             let e = motion::out((motion::part(Id::new("load stage"), 0.35)).min(1.0));
-            let dark = rgba(0x00000099);
+            let dark = if is_day() { NONE } else { rgba(0x00000099) };
             let line_ = at(o.x + 52.0, o.y + 197.0 + 10.0 * (1.0 - e), 330.0, 21.0);
             let shown_text = if broken { &error } else { text };
             text_in(&p, line_.translate(vec2(0.0, 1.0)), shown_text, outfit(16.0, 620), fade(dark, e));
-            text_in(&p, line_, shown_text, outfit(16.0, 620), fade(Color32::WHITE, e));
+            text_in(&p, line_, shown_text, outfit(16.0, 620), fade(rgb(0xffffff), e));
             let place = at(o.x + 300.0, o.y + 196.0, 480.0 - 300.0 - 23.0, 24.0);
             for (d, color) in [(1.0, dark), (0.0, rgb(0xffb4ce))] {
                 let x = text_right(&p, place.translate(vec2(0.0, d + 2.0)), "%", exo(15.0, 700), color);
@@ -167,28 +174,30 @@ impl App {
                 let lit = at_ >= i;
                 let t = motion::part(Id::new(("gem", i)), 0.8);
                 let (s, turn) = if lit { (motion::keys(&[(0.0, 0.4), (0.12, 1.1), (0.25, 1.65), (0.4, 1.7), (0.6, 1.15), (0.75, 0.96), (1.0, 1.0)], t), -135.0 + 180.0 * motion::bounce(t)) } else { (1.0, 45.0) };
-                if lit { glow(&p, q, Vec2::splat(26.0 * s), rgba(0xff6da0b0)) }
+                if lit && !c.plain { glow(&p, q, Vec2::splat(26.0 * s), rgba(0xff6da0b0)) }
                 diamond(&p, q, 9.0 * s, turn, if lit { rgb(0xffe1ed) } else { rgb(0x685569) }, if lit { rgb(0xee73a3) } else { rgb(0x2a1422) })
             }
 
             // The star at its end
             let Some((spark, _)) = art("Spark") else { return };
+            // In a plain theme the star of the app is one color.
+            let tint = if c.plain && look(|l| l.art["Spark"].as_ref().is_some_and(|a| a.inside)) { c.pink } else { Color32::WHITE };
             if !broken {
                 let q = pos2(o.x + LEFT + WIDE * shown, o.y + 232.5);
                 let t = motion::cycle(1.0);
                 let wave = 1.0 - (2.0 * t - 1.0).abs();
                 let swell = motion::part(Id::new("load swell"), 0.6);
                 let s = if swell < 1.0 { motion::keys(&[(0.0, 1.0), (0.1, 1.7), (0.2, 2.1), (0.3, 2.15), (0.45, 1.7), (0.6, 1.1), (0.75, 0.94), (1.0, 1.0)], swell) } else { 1.0 + 0.25 * wave * wave * (3.0 - 2.0 * wave) };
-                glow(&p, q, Vec2::splat(46.0 * s), rgba(0xff6da090));
-                turned(&p, q, Vec2::splat(28.0 * s), spark, WHOLE, std::f32::consts::TAU * motion::cycle(1.8), Color32::WHITE)
+                if !c.plain { glow(&p, q, Vec2::splat(46.0 * s), rgba(0xff6da090)) }
+                turned(&p, q, Vec2::splat(28.0 * s), spark, WHOLE, std::f32::consts::TAU * motion::cycle(1.8), tint)
             }
             for (x, start) in &sparks {
                 let q = pos2(o.x + x, o.y + 232.0);
                 let t = ((now - start) / 0.65) as f32;
                 let s = motion::keys(&[(0.0, 0.2), (0.46, 1.0), (1.0, 1.3)], t);
-                turned(&p, q, Vec2::splat(50.0 * s), spark, WHOLE, motion::keys(&[(0.0, -180.0), (0.46, 0.0), (1.0, 180.0)], t).to_radians(), fade(Color32::WHITE, ((1.0 - t) / 0.54).min(1.0)));
+                turned(&p, q, Vec2::splat(50.0 * s), spark, WHOLE, motion::keys(&[(0.0, -180.0), (0.46, 0.0), (1.0, 180.0)], t).to_radians(), fade(tint, ((1.0 - t) / 0.54).min(1.0)));
                 let e = motion::out(((now - start) / 0.6) as f32);
-                if e < 1.0 { for i in 0..6 { let a = std::f32::consts::TAU * i as f32 / 6.0 + 0.4; turned(&p, q + vec2(a.cos() * 36.0, a.sin() * 26.0) * e, Vec2::splat(14.0 * (1.0 - 0.8 * e)), spark, WHOLE, std::f32::consts::PI * e, fade(Color32::WHITE, 1.0 - e)) } }
+                if e < 1.0 { for i in 0..6 { let a = std::f32::consts::TAU * i as f32 / 6.0 + 0.4; turned(&p, q + vec2(a.cos() * 36.0, a.sin() * 26.0) * e, Vec2::splat(14.0 * (1.0 - 0.8 * e)), spark, WHOLE, std::f32::consts::PI * e, fade(tint, 1.0 - e)) } }
             }
             if broken {
                 let b = Btn::new("Try again", "").pink();

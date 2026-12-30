@@ -395,7 +395,7 @@ fn item(app: &mut App, ui: &mut Ui, r: Rect, o: &Opt, id: Id, at_: bool, chosen:
         let p = ui.painter().clone();
         if chosen { p.rect_filled(r, 9.0, rgba(0xff809a22)); border(&p, r, 9.0, 1.0, rgba(0xffafc63b)) }
         if at_ || resp.hovered() { p.rect_filled(r, 9.0, rgba(0xff9fc021)); }
-        let color = if o.danger { raw(0xff91ad) } else if at_ || chosen || resp.hovered() { Color32::WHITE } else { c.dim };
+        let color = if o.danger { sign(0xff91ad) } else if at_ || chosen || resp.hovered() { rgb(0xffffff) } else { c.dim };
         let mut x = r.left() + 9.0;
         match app.pic(&o.image) {
             Some((t, size)) => { cover(&p, Rect::from_center_size(pos2(x + 13.0, r.center().y), Vec2::splat(26.0)), 7.0, t, size, Color32::WHITE); x += 35.0 }

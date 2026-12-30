@@ -202,8 +202,8 @@ impl App {
         let name = self.game_name(&self.servers.place);
         let name = if !name.is_empty() { name } else if self.servers.place.is_empty() { "No game".into() } else { format!("Place {}", self.servers.place) };
         let room = self.sheet_frame(ui, r, "Servers & games", |_, ui, line| {
-            mark(ui.painter(), pos2(line.left() + 9.0, line.center().y), "game", 18.0, Color32::WHITE);
-            text_in(ui.painter(), Rect::from_min_max(pos2(line.left() + 27.0, line.top()), line.max), &name, outfit(13.0, 500), Color32::WHITE) - line.left()
+            mark(ui.painter(), pos2(line.left() + 9.0, line.center().y), "game", 18.0, rgb(0xffffff));
+            text_in(ui.painter(), Rect::from_min_max(pos2(line.left() + 27.0, line.top()), line.max), &name, outfit(13.0, 500), rgb(0xffffff)) - line.left()
         });
         let tabs = at(room.left() + 22.0, room.top() + 14.0, room.width() - 44.0, 44.0);
         if let Some(i) = seg(ui, tabs, Id::new("server tabs"), &TABS, self.servers.tab, Tabs::Wide) { self.servers.way = if i > self.servers.tab { 1.0 } else { -1.0 }; self.servers.tab = i; motion::start(Id::new("server swap")); motion::start(Id::new("cards in")); self.enter_tab() }
@@ -573,7 +573,7 @@ impl App {
                     let mid = q.center().y;
                     let checking = self.checking.contains(&s.id);
                     let color = if checking { fade(c.pink, 1.0 - 0.55 * motion::drift(ui.ctx(), 1.4, 0.0, 0.06)) } else { match s.state.as_str() { "active" => c.good, "inactive" => c.warn, "invalid" => c.bad, _ => rgb(0x8a7b88) } };
-                    if s.state == "active" && !checking { glow(&p, pos2(q.left() + 18.5, mid), Vec2::splat(26.0), rawa(0x8fe3b480)) }
+                    if s.state == "active" && !checking { glow(&p, pos2(q.left() + 18.5, mid), Vec2::splat(26.0), signa(0x8fe3b480)) }
                     p.circle_filled(pos2(q.left() + 18.5, mid), 4.5, color);
                     let off = !s.state.is_empty() && s.state != "active";
                     let font = outfit(14.5, 700);
@@ -651,7 +651,7 @@ impl App {
     }
     pub fn draw_avatars(&mut self, ui: &mut Ui, r: Rect) {
         let names = self.targets().iter().map(|a| self.shown(a)).collect::<Vec<_>>().join(", ");
-        let room = self.sheet_frame(ui, r, "Avatar", |_, ui, line| { mark(ui.painter(), pos2(line.left() + 9.0, line.center().y), "users", 18.0, Color32::WHITE); text_in(ui.painter(), Rect::from_min_max(pos2(line.left() + 27.0, line.top()), line.max), &names, outfit(13.0, 500), Color32::WHITE) - line.left() });
+        let room = self.sheet_frame(ui, r, "Avatar", |_, ui, line| { mark(ui.painter(), pos2(line.left() + 9.0, line.center().y), "users", 18.0, rgb(0xffffff)); text_in(ui.painter(), Rect::from_min_max(pos2(line.left() + 27.0, line.top()), line.max), &names, outfit(13.0, 500), rgb(0xffffff)) - line.left() });
         Col::scroll(ui, room, Id::new("avatars"), vec2(22.0, 14.0), 12.0, |col| {
             let c = pal();
             let mut bar = Bar::new(col.next(38.0));

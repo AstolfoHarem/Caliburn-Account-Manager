@@ -76,7 +76,7 @@ impl App {
             let p = ui.painter().clone();
             let mid = row.center().y;
             let face = at(row.left(), mid - 22.5, 45.0, 45.0);
-            p.circle_filled(face.center(), 25.5, rawa(0xff9cb019));
+            p.circle_filled(face.center(), 25.5, rgba(0xff9cb019));
             let picture = self.face(&a);
             avatar(&p, face, picture);
             if Ic::new("edit", "Edit account").show(ui, at(row.right() - 30.0, mid - 15.0, 30.0, 30.0), Id::new("edit account")) { self.edit_account() }
@@ -93,7 +93,7 @@ impl App {
             hot(&resp);
             let s = press_scale(&resp, 1.0, 0.95);
             moved(ui, hr.center(), s, Vec2::ZERO, |ui| {
-                let color = mix(c.rose, egui::Color32::WHITE, 0.4 * motion::on(id.with("was"), resp.hovered()));
+                let color = mix(c.rose, rgb(0xffffff), 0.4 * motion::on(id.with("was"), resp.hovered()));
                 let end = text_in(ui.painter(), Rect::from_min_max(hr.min, hr.max - vec2(20.0, 0.0)), &handle, outfit(13.0, 430), color);
                 mark(ui.painter(), pos2(end + 13.0, hr.center().y), "copy", 13.0, color)
             });
@@ -171,8 +171,8 @@ impl App {
             if stopped {
                 let r = col.next(52.0);
                 let p = col.ui.painter().clone();
-                p.rect_filled(r, 11.0, rawa(0xa735321c));
-                border(&p, r, 11.0, 1.0, rawa(0xff857850));
+                p.rect_filled(r, 11.0, signa(0xa735321c));
+                border(&p, r, 11.0, 1.0, signa(0xff857850));
                 mark(&p, pos2(r.left() + 20.0, r.center().y), "alert", 18.0, c.bad);
                 text_in(&p, at(r.left() + 39.0, r.top() + 7.0, r.width() - 120.0, 19.0), "Login expired", outfit(14.0, 670), c.bad);
                 text_in(&p, at(r.left() + 39.0, r.top() + 26.0, r.width() - 120.0, 17.0), "Log in again to join", outfit(12.0, 430), c.dim);

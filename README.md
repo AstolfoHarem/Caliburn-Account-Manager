@@ -32,7 +32,7 @@
 | **[Screenshots and status](#screenshots-and-status-on-discord)** | Sends pictures of every window and what it is doing to your Discord channel |
 | **[Game info](#game-info-for-each-account)** | Game, time played, CPU and memory of each account, a history, and notes for each game |
 | **[Servers](#servers-and-games)** | Private servers with names and a status, server list with regions, game search |
-| **[Themes](#themes)** | Astolfo, Giselle, Juuzou, Makima or your own. Changes the colors and every picture |
+| **[Themes](#themes)** | Astolfo, Giselle, Juuzou, Makima, Minimalistic or your own. Changes the colors and every picture |
 | **[Roblox cleanup](#roblox-cleanup)** | Deletes the cache, old versions and logs that Roblox leaves on the disk |
 
 ## Download
@@ -115,7 +115,7 @@ Settings > General > Roblox cleanup shows how much space each part takes, and yo
 
 ### Themes
 
-Settings > Look has a list of themes, each with a light and a dark side: **Astolfo**, **Giselle**, **Juuzou** and **Makima**. A theme changes the colors, the background, the banner, the loading screen, the small figure, the picture of accounts without one, and the icon in the taskbar.
+Settings > Look has a list of themes, each with a light and a dark side: **Astolfo**, **Giselle**, **Juuzou**, **Makima** and **Minimalistic**, which has plain colors and no background picture. A theme changes the colors, the background, the banner, the loading screen, the small figure, the picture of accounts without one, and the icon in the taskbar.
 
 To make your own:
 

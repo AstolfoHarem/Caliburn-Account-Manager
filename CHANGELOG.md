@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.2.2
+
+- New theme Minimalistic in Settings > Look: plain light and dark colors without a background picture, and a cat paw as the small figure, white for light and black for dark
+- For your own themes: a light `Background` for the light side makes the whole window light, `Plain=Yes` leaves out the dots, stars and glow, and `Chibi` and `Face` can have another picture for the light and the dark side
+
 ## 5.2.1
 
 - Three more themes in Settings > Look: Giselle, Juuzou and Makima, each with a light and a dark side. Astolfo is still the one you start with

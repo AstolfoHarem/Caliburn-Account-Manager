@@ -23,13 +23,22 @@ macro_rules! art { ($($name:literal)*) => { [$(($name, include_bytes!(concat!(".
 /// The pictures of a theme, and how they look in Astolfo.
 pub static ART: [(&str, &[u8]); 10] = art!("Background-Light" "Background-Dark" "Banner-Light" "Banner-Dark" "Loading-Light" "Loading-Dark" "Chibi" "Face" "Spark" "Icon");
 
+/// These can have another picture for the dark side. It is only there when the theme has one.
+pub const DARK: [&str; 2] = ["Chibi-Dark", "Face-Dark"];
+/// Every name a picture can have.
+fn known_picture(stem: &str) -> bool {
+    let (kind, one) = side(stem).unwrap_or((stem, ""));
+    let kind = ART.iter().map(|art| side(art.0).map_or(art.0, |side| side.0)).find(|known| known.eq_ignore_ascii_case(kind));
+    kind.is_some_and(|kind| one.is_empty() || !matches!(kind, "Spark" | "Icon") && (one.eq_ignore_ascii_case("Light") || one.eq_ignore_ascii_case("Dark")))
+}
+
 /// A theme that comes with the app: its name, how big each picture is, and its `theme.ini`. The pictures themselves are not part of the program.
-type Ours = (&'static str, [(&'static str, usize); 10], &'static str);
+type Ours = (&'static str, &'static [(&'static str, usize)], &'static str);
 macro_rules! ours {
     ($theme:literal) => { ours!($theme "Background-Light" "Background-Dark" "Banner-Light" "Banner-Dark" "Loading-Light" "Loading-Dark" "Chibi" "Face" "Spark" "Icon") };
-    ($theme:literal $($art:literal)+) => { ($theme, [$((concat!($art, ".png"), include_bytes!(concat!("../../themes/", $theme, "/", $art, ".png")).len())),+], include_str!(concat!("../../themes/", $theme, "/theme.ini"))) };
+    ($theme:literal $($art:literal)+) => { ($theme, &[$((concat!($art, ".png"), include_bytes!(concat!("../../themes/", $theme, "/", $art, ".png")).len())),+], include_str!(concat!("../../themes/", $theme, "/theme.ini"))) };
 }
-pub static OURS: [Ours; 4] = [ours!("Astolfo"), ours!("Giselle"), ours!("Juuzou"), ours!("Makima")];
+pub static OURS: [Ours; 5] = [ours!("Astolfo"), ours!("Giselle"), ours!("Juuzou"), ours!("Makima"), ours!("Minimalistic" "Chibi-Light" "Chibi-Dark" "Face-Light" "Face-Dark" "Icon")];
 
 /// The colors a theme can set. The window works out the ones that are missing.
 pub const NAMES: [&str; 14] = ["Accent", "Background", "Panel", "Field", "Text", "Faded", "Button", "ButtonText", "Header", "HeaderEnd", "HeaderText", "Good", "Warning", "Bad"];
@@ -60,7 +69,9 @@ pub fn list() -> Vec<String> {
 }
 fn is_theme(name: &str) -> bool { folder(name).join(COLORS).is_file() || has_pictures(name) }
 /// The star alone does not count.
-fn has_pictures(name: &str) -> bool { ART.iter().filter(|art| art.0 != "Spark").any(|art| file(name, art.0).is_some() || side(art.0).is_some_and(|(kind, _)| file(name, kind).is_some())) }
+fn has_pictures(name: &str) -> bool { ["Background", "Banner", "Loading", "Chibi", "Face", "Icon"].iter().any(|kind| ["", "-Light", "-Dark"].iter().any(|side| known_picture(&format!("{kind}{side}")) && file(name, &format!("{kind}{side}")).is_some())) }
+/// Whether the loading screen has a picture. Without one it shows the small figure.
+pub fn has_loading(name: &str) -> bool { name == FIRST || !has_pictures(name) || find(name, "Loading-Light").is_some() }
 
 /// The theme that is used now. One that is gone counts as Astolfo.
 pub fn chosen() -> String {
@@ -88,8 +99,8 @@ fn read(name: &str, side: &str) -> Value {
             if regex!("^[0-9A-F]{6}$").is_match(&value) { found.insert(color.to_string(), value.into()); }
         } else if let Some(place) = ["BackgroundZoom", "BackgroundX", "BackgroundY"].iter().find(|place| place.eq_ignore_ascii_case(&key)) {
             if let Some(number) = value.trim_end_matches('%').trim().parse::<f64>().ok().filter(|number| number.is_finite()) { found.insert(place.to_string(), number.clamp(0.0, 1000.0).into()); }
-        } else if key.eq_ignore_ascii_case("Logo") {
-            found.insert("Logo".into(), ["yes", "true", "1", "on"].contains(&&*value.to_ascii_lowercase()).into());
+        } else if let Some(word) = ["Logo", "Plain"].iter().find(|word| word.eq_ignore_ascii_case(&key)) {
+            found.insert(word.to_string(), ["yes", "true", "1", "on"].contains(&&*value.to_ascii_lowercase()).into());
         }
     }
     Value::Object(found)
@@ -107,12 +118,11 @@ pub fn view(name: &str) -> Value {
 /// Files with the name of a picture that can't be read.
 fn odd(name: &str) -> Vec<String> {
     use std::io::Read;
-    let ours = |stem: &str| ART.iter().any(|art| art.0.eq_ignore_ascii_case(stem) || side(art.0).is_some_and(|(kind, _)| kind.eq_ignore_ascii_case(stem)));
     let readable = |file: &Path| {
         let mut start = vec![];
         fs::File::open(file).is_ok_and(|file| file.take(64).read_to_end(&mut start).is_ok()) && image::guess_format(&start).is_ok_and(|format| format.reading_enabled()) && file.extension().is_some_and(|kind| KINDS.iter().any(|known| kind.eq_ignore_ascii_case(known)))
     };
-    let mut names: Vec<String> = fs::read_dir(folder(name)).into_iter().flatten().flatten().take(500).map(|entry| entry.path()).filter(|file| file.is_file() && file.file_stem().is_some_and(|stem| ours(&stem.to_string_lossy())) && !readable(file)).map(|file| paths::file_name(&file)).collect();
+    let mut names: Vec<String> = fs::read_dir(folder(name)).into_iter().flatten().flatten().take(500).map(|entry| entry.path()).filter(|file| file.is_file() && file.file_stem().is_some_and(|stem| known_picture(&stem.to_string_lossy())) && !readable(file)).map(|file| paths::file_name(&file)).collect();
     names.sort();
     names
 }
@@ -121,7 +131,9 @@ fn odd(name: &str) -> Vec<String> {
 fn untouched(theme: &str, file: &Path, size: u64) -> bool {
     let name = paths::file_name(file);
     let Some((_, pictures, colors)) = OURS.iter().find(|ours| ours.0.eq_ignore_ascii_case(theme)) else { return false };
-    if name.eq_ignore_ascii_case(COLORS) { return size < 1 << 20 && paths::read_text(file).is_ok_and(|text| lines(&text) == lines(colors)) }
+    // The explanation in it can be from another version.
+    let said = |text: &str| text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with(';')).collect::<Vec<_>>().join("\n");
+    if name.eq_ignore_ascii_case(COLORS) { return size < 1 << 20 && paths::read_text(file).is_ok_and(|text| said(&text) == said(colors)) }
     pictures.iter().any(|(picture, wanted)| *wanted as u64 == size && name == *picture)
 }
 fn stamp(name: &str) -> String {
@@ -175,8 +187,9 @@ fn file(name: &str, art: &str) -> Option<PathBuf> { let folder = folder(name); K
 
 /// The file for a picture, or the one that takes its place.
 fn find(name: &str, art: &str) -> Option<PathBuf> {
+    if DARK.contains(&art) { return file(name, art) }
     if name == FIRST {
-        let file = file(name, art).or_else(|| file(name, side(art)?.0))?;
+        let file = file(name, art).or_else(|| file(name, side(art)?.0)).or_else(|| file(name, &format!("{art}-Light")))?;
         let size = fs::metadata(&file).ok()?.len();
         return (!untouched(FIRST, &file, size)).then_some(file)
     }
@@ -185,7 +198,7 @@ fn find(name: &str, art: &str) -> Option<PathBuf> {
         let other = if one == "Light" { "Dark" } else { "Light" };
         kinds.into_iter().find_map(|kind| file(name, &format!("{kind}-{one}")).or_else(|| file(name, kind)).or_else(|| file(name, &format!("{kind}-{other}"))))
     };
-    let small = |kinds: [&'static str; 3]| kinds.into_iter().find_map(|kind| file(name, kind)).or_else(|| wide(WIDE, "Light"));
+    let small = |kinds: [&'static str; 3]| kinds.into_iter().find_map(|kind| file(name, kind).or_else(|| file(name, &format!("{kind}-Light"))).or_else(|| file(name, &format!("{kind}-Dark")))).or_else(|| wide(WIDE, "Light"));
     match (side(art), art) {
         (Some(("Background", one)), _) => wide(WIDE, one),
         (Some(("Loading", one)), _) => wide(["Loading", "Background", "Banner"], one),

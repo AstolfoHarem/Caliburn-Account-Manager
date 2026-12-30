@@ -16,7 +16,7 @@ pub fn load(pack: &Value, art: &str) -> Loaded {
     if art == "Spark" && inside {
         // At the start only its name is known.
         let pack = if pack["light"].is_null() { &packs::view(&text(pack, "name")) } else { pack };
-        tones::paint_over(&mut picture, Pal::theme(pack, false).1)
+        if pack["light"]["Plain"] == true || pack["dark"]["Plain"] == true { for pixel in picture.pixels_mut() { pixel.0 = [255, 255, 255, pixel.0[3]] } } else { tones::paint_over(&mut picture, Pal::theme(pack, false).1) }
     }
     Some((paint::pixels(&picture), inside, if inside { art.to_owned() } else { packs::source(&text(pack, "name"), art) }))
 }
@@ -47,7 +47,7 @@ impl App {
             packs::remember();
             // The loading screen is over.
             let pictures: Pictures = std::thread::scope(|all| {
-                let work: Vec<_> = packs::ART.iter().filter(|(art, _)| *art != ICON && !art.starts_with("Loading")).map(|(art, _)| (*art, all.spawn(|| load(&pack, art)))).collect();
+                let work: Vec<_> = packs::ART.iter().map(|(art, _)| *art).filter(|art| *art != ICON && !art.starts_with("Loading")).chain(packs::DARK).map(|art| { let pack = &pack; (art, all.spawn(move || load(pack, art))) }).collect();
                 work.into_iter().map(|(art, work)| (art, work.join().unwrap_or_default())).collect()
             });
             let icon = icon(&text(&pack, "name"));

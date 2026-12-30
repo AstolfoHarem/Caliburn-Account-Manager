@@ -1,6 +1,6 @@
 //! Drawing: colours, gradients, icons, slanted titles, pictures.
 pub use super::lang::{own, tr};
-pub use super::tones::{rgb, rgba};
+pub use super::tones::{is_day, rgb, rgba, sign, signa, steady};
 use egui::{Color32, Context, FontFamily, FontId, Galley, Id, Mesh, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, TextureHandle, TextureId, TextureOptions, Vec2, epaint::Vertex, pos2, vec2};
 use std::{cell::RefCell, collections::HashMap, sync::Arc};
 
@@ -20,9 +20,10 @@ macro_rules! palette {
         #[derive(Clone, Copy, PartialEq)]
         pub struct Pal { $(pub $name: Color32,)* /// 0 = light header, 1 = dark header
             pub night: f32, /// 1 with own colours
-            pub own: f32, pub square: bool, pub raised: u8, pub label_box: bool, pub heads: bool }
+            pub own: f32, pub square: bool, pub raised: u8, pub label_box: bool, pub heads: bool, /// Without dots, stars, glow and shadows of letters
+            pub plain: bool }
         impl Pal {
-            pub fn day() -> Pal { Pal { $($name: $day,)* night: 0.0, own: 0.0, square: false, raised: 0, label_box: false, heads: true } }
+            pub fn day() -> Pal { Pal { $($name: $day,)* night: 0.0, own: 0.0, square: false, raised: 0, label_box: false, heads: true, plain: false } }
             pub fn between(a: &Pal, b: &Pal, t: f32) -> Pal { Pal { $($name: mix(a.$name, b.$name, t),)* night: a.night + (b.night - a.night) * t, own: a.own + (b.own - a.own) * t, ..*b } }
         }
     };
@@ -40,13 +41,17 @@ palette! {
     band_end = rgb(0xffd1e4); lib_band_end = rgb(0xff92bd); logo_a = rgb(0xffffff); logo_b = rgb(0xff98bc); title_drop = rgb(0xff94b8); tag = rgb(0xa72d5b); summary_icon = rgb(0xdc397c);
 }
 impl Pal {
+    /// What runs. In a plain theme the accent can be grey.
+    pub fn live(&self) -> Color32 { if self.plain { self.good } else { self.pink } }
     pub fn midnight() -> Pal {
         Pal { pink: rgb(0xff80b3), light: rgb(0x110b14), ink: rgb(0xfff5fa), btn_icon: rgb(0xff80b3), band_end: rgb(0x351428), lib_band_end: rgb(0x501735), logo_a: rgb(0x661234), logo_b: rgb(0xe74385), title_drop: rgb(0xdf4e91), tag: rgb(0xffb4cd), summary_icon: rgb(0xff80b3), night: 1.0, ..Pal::day() }
     }
     /// Colours the user picked. `get` returns the text saved for a name.
-    pub fn custom(get: impl Fn(&str) -> String, light: Pal, dark: Pal) -> Pal {
+    pub fn custom(get: impl Fn(&str) -> String, light: (Pal, super::tones::Tones), dark: Pal) -> Pal {
         let c = |name: &str| parse_color(&get(name));
         let yes = |name: &str| get(name).eq_ignore_ascii_case("true");
+        // Own colors have a dark window, so nothing in it can be made for light ground.
+        let light = if light.1.is_light() { Pal { good: dark.good, warn: dark.warn, bad: dark.bad, wash: dark.wash, ..light.0 } } else { light.0 };
         let base = if yes("DarkTopBar") { dark } else { light };
         let (form, list, button, accent, field) = (c("FormsBG"), c("AccountsBG"), c("ButtonsBG"), c("ButtonsBC"), c("TextBoxesBG"));
         let pale = mix(Color32::WHITE, accent, 0.55);
@@ -201,7 +206,10 @@ pub fn upload(ctx: &Context, name: &str, picture: egui::ColorImage) -> TextureHa
     ctx.load_texture(name, picture, TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..TextureOptions::LINEAR })
 }
 /// A picture of the theme.
-pub fn art(name: &str) -> Option<(TextureId, Vec2)> { look(|l| l.art.get(name)?.as_ref().map(|a| (a.texture.id(), a.texture.size_vec2()))) }
+pub fn art(name: &str) -> Option<(TextureId, Vec2)> {
+    // The small figure and the face can have another picture for the dark side.
+    look(|l| (l.pal.night > 0.5).then(|| match name { "Chibi" => "Chibi-Dark", "Face" => "Face-Dark", _ => name }).and_then(|dark| l.art.get(dark)?.as_ref()).or_else(|| l.art.get(name)?.as_ref()).map(|a| (a.texture.id(), a.texture.size_vec2())))
+}
 /// The same with how strong it is drawn: the one from before leaves while the new one comes.
 pub fn arts(name: &str) -> Vec<(TextureId, Vec2, f32, [Option<f32>; 3])> {
     look(|l| [(&l.old, 1.0 - l.swap), (&l.art, l.swap)].into_iter().filter(|x| x.1 > 0.0).filter_map(|(all, t)| all.get(name)?.as_ref().map(|a| (a.texture.id(), a.texture.size_vec2(), t, a.place))).collect())
@@ -414,7 +422,8 @@ pub fn blend(p: &Painter, r: Rect, radius: f32, degrees: f32, a: Color32, b: Col
 pub fn dots(p: &Painter, r: Rect, radius: f32, tile: f32, degrees: f32, stops: &[(f32, Color32)]) { dots_in(p, r, radius, r, tile, degrees, stops) }
 /// Dots whose fading belongs to another place than the one they are cut to.
 pub fn dots_in(p: &Painter, r: Rect, radius: f32, space: Rect, tile: f32, degrees: f32, stops: &[(f32, Color32)]) {
-    let texture = look(|l| l.dots);
+    let (texture, plain) = look(|l| (l.dots, l.pal.plain));
+    if plain { return }
     let corner = space.right_top();
     fill(p, r, radius, space, degrees, stops, Some((texture, &|q| ((q - corner) / tile).to_pos2())))
 }
@@ -443,6 +452,8 @@ pub const WHOLE: Rect = Rect { min: Pos2 { x: 0.0, y: 0.0 }, max: Pos2 { x: 1.0,
 pub fn glow(p: &Painter, center: Pos2, size: Vec2, color: Color32) { let t = look(|l| l.round); turned(p, center, size, t, WHOLE, 0.0, color) }
 pub fn border(p: &Painter, r: Rect, radius: f32, width: f32, color: Color32) { p.rect_stroke(r, radius, Stroke::new(width, color), StrokeKind::Inside); }
 pub fn shadow(p: &Painter, r: Rect, radius: f32, down: f32, blur: f32, color: Color32) {
+    // On light ground a shadow needs much less.
+    let color = if is_day() { fade(color, 0.35) } else { color };
     p.add(egui::epaint::RectShape::filled(r.translate(vec2(0.0, down)).expand(blur * 0.1), radius + blur * 0.1, color).with_blur_width(blur));
 }
 pub fn dashed(p: &Painter, r: Rect, radius: f32, color: Color32) {

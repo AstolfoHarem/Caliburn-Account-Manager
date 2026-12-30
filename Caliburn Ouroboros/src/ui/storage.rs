@@ -55,7 +55,7 @@ impl App {
         let Some((a, g)) = self.stored() else { return };
         let name = self.shown(&a);
         let room = self.sheet_frame(ui, r, "Game storage", |app, ui, line| {
-            let x = text_in(ui.painter(), Rect::from_min_max(line.min, line.max - vec2(110.0, 0.0)), &format!("@{name}"), outfit(13.0, 580), Color32::WHITE);
+            let x = text_in(ui.painter(), Rect::from_min_max(line.min, line.max - vec2(110.0, 0.0)), &format!("@{name}"), outfit(13.0, 580), rgb(0xffffff));
             ui.painter().vline(x + 9.0, line.center().y - 9.0..=line.center().y + 9.0, (1.0, rgba(0xffffff35)));
             app.status(ui, pos2(x + 19.0, line.center().y), &a, false) - line.left()
         });
@@ -206,7 +206,7 @@ impl App {
             let q = at(pic.right() - 10.0 - w, pic.top() + 10.0, w, 24.0);
             tag(q);
             mark(&p, pos2(q.left() + 16.0, q.center().y), "image", 14.0, c.rose);
-            text_in(&p, Rect::from_min_max(pos2(q.left() + 28.0, q.top()), q.max), &text, outfit(12.0, 580), Color32::WHITE);
+            text_in(&p, Rect::from_min_max(pos2(q.left() + 28.0, q.top()), q.max), &text, outfit(12.0, 580), rgb(0xffffff));
         }
         if resp.on_hover_text(tr(if some { "View pictures" } else { "Add pictures" })).clicked() { sound::play("press", 1.0); act = Some(if some { 2 } else { 0 }) }
 
@@ -227,7 +227,7 @@ impl App {
         let view = Rect::from_min_max(pos2(r.left() + 1.0, y + 31.0), pos2(r.right() - 1.0, (y + 31.0 + 118.0).min(r.bottom() - 12.0)));
         let resp = ui.interact(Rect::from_min_max(view.min, r.max), id.with("note"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
         hot(&resp);
-        let color = mix(rgb(0xdecfdf), Color32::WHITE, motion::on(id.with("noted"), resp.hovered()));
+        let color = mix(rgb(0xdecfdf), rgb(0xffffff), motion::on(id.with("noted"), resp.hovered()));
         if h <= view.height() + 1.0 { text_block(&p, pos2(r.left() + 16.0, view.top()), r.width() - 32.0, &note, font, color); } else {
             Col::scroll(ui, view, id.with("scroll"), vec2(15.0, 0.0), 0.0, |col| { let h = text_block(col.ui.painter(), pos2(col.x, col.y), col.w, &note, font, color); col.next(h); });
         }
@@ -525,7 +525,7 @@ impl App {
     pub fn draw_finder(&mut self, ui: &mut Ui, r: Rect) {
         self.find_items();
         let c = pal();
-        let room = self.sheet_frame(ui, r, "Item search", |_, ui, line| { mark(ui.painter(), pos2(line.left() + 9.0, line.center().y), "box", 18.0, Color32::WHITE); text_in(ui.painter(), Rect::from_min_max(pos2(line.left() + 27.0, line.top()), line.max), "All accounts and games", outfit(13.0, 500), Color32::WHITE) - line.left() });
+        let room = self.sheet_frame(ui, r, "Item search", |_, ui, line| { mark(ui.painter(), pos2(line.left() + 9.0, line.center().y), "box", 18.0, rgb(0xffffff)); text_in(ui.painter(), Rect::from_min_max(pos2(line.left() + 27.0, line.top()), line.max), "All accounts and games", outfit(13.0, 500), rgb(0xffffff)) - line.left() });
         let p = ui.painter().clone();
         let bar = at(room.left() + 23.0, room.top() + 18.0, room.width() - 46.0, 43.0);
         let sw = scope_width(ui, "Search all slots", 14.0);
@@ -581,7 +581,7 @@ impl App {
         let view = Rect::from_min_max(pos2(room.left() + 12.0, head.bottom()), pos2(room.right() - 4.0, foot.top()));
         if self.store.hits.is_empty() {
             mark(&p, view.center() - vec2(0.0, 22.0), "search", 30.0, c.pink);
-            return text_mid(&p, Rect::from_center_size(view.center() + vec2(0.0, 18.0), vec2(400.0, 26.0)), if text.is_empty() { "Search every slot" } else { "No slots found" }, outfit(17.0, 680), Color32::WHITE)
+            return text_mid(&p, Rect::from_center_size(view.center() + vec2(0.0, 18.0), vec2(400.0, 26.0)), if text.is_empty() { "Search every slot" } else { "No slots found" }, outfit(17.0, 680), rgb(0xffffff))
         }
         let hits = std::mem::take(&mut self.store.hits);
         let mut open = None;

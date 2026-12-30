@@ -131,8 +131,8 @@ impl App {
         let working = view.good;
         let line_ = match &view.work { Some(work) if work.total == 0 => "Loading…".into(), Some(work) => format!("{} of {} tested", thousands(work.done), thousands(work.total)), None if working > 0 => format!("{} working", thousands(working as i64)), None => format!("{} saved", thousands(view.mine.len() as i64)) };
         let room = self.sheet_frame(ui, r, "Proxies", |_, ui, line| {
-            mark(ui.painter(), pos2(line.left() + 9.0, line.center().y), "globe", 17.0, egui::Color32::WHITE);
-            text_in(ui.painter(), Rect::from_min_max(pos2(line.left() + 27.0, line.top()), line.max), &line_, outfit(13.0, 500), egui::Color32::WHITE) - line.left()
+            mark(ui.painter(), pos2(line.left() + 9.0, line.center().y), "globe", 17.0, rgb(0xffffff));
+            text_in(ui.painter(), Rect::from_min_max(pos2(line.left() + 27.0, line.top()), line.max), &line_, outfit(13.0, 500), rgb(0xffffff)) - line.left()
         });
         let tabs = at(room.left() + 22.0, room.top() + 14.0, room.width() - 44.0, 44.0);
         if let Some(i) = seg(ui, tabs, Id::new("proxy tabs"), &TABS, self.proxies.tab, Tabs::Wide) && i != self.proxies.tab {

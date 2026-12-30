@@ -84,7 +84,9 @@ impl Btn {
         if usable { under(&resp); resp = resp.on_hover_cursor(CursorIcon::PointingHand) }
         let clicked = usable && resp.clicked();
         let c = pal();
-        let pink = matches!(self.kind, Kind::Pink | Kind::White);
+        // Two filled buttons next to each other would look the same.
+        let kind = if c.plain && self.kind == Kind::White { Kind::Plain } else { self.kind };
+        let pink = matches!(kind, Kind::Pink | Kind::White);
         if clicked {
             if !self.quiet { sound::play("press", if self.kind == Kind::Pink { 1.06 } else { 1.0 }) }
             if pink { motion::start(id.with("shine")) }
@@ -96,7 +98,7 @@ impl Btn {
         moved(ui, r.center(), scale, Vec2::ZERO, |ui| {
             let mut p = ui.painter().clone();
             if self.off { p.multiply_opacity(0.43) }
-            let color = match self.kind {
+            let color = match kind {
                 Kind::Pink | Kind::White => {
                     let lift = |x: Color32| mix(x, Color32::WHITE, 0.22 * was);
                     if self.kind == Kind::Pink { gradient(&p, r, self.radius, 108.0, &[(0.0, lift(c.pink_a)), (0.56, lift(c.pink_b)), (1.0, lift(c.pink_c))]) } else { p.rect_filled(r, self.radius, rgb(0xfff6f9)); }
@@ -111,7 +113,7 @@ impl Btn {
                     if c.raised == 2 || c.raised == 1 && was > 0.0 { p.rect_filled(r.translate(vec2(0.0, 3.0)), radius, rgba(0x00000088)); }
                     blend(&p, r, radius, 112.0, c.btn_a, c.btn_b);
                     border(&p, r, radius, 1.0, mix(c.edge, rgba(0xff9dc290), was));
-                    if self.kind == Kind::Danger { raw(0xff91ad) } else { mix(c.btn_text, c.rose, was) }
+                    if self.kind == Kind::Danger { sign(0xff91ad) } else { mix(c.btn_text, c.rose, was) }
                 }
             };
             for (name, time) in [("shine", 0.62), ("glide", 0.9)] { let t = motion::part(id.with(name), time); if t < 1.0 { shine(&p, r, self.radius, t) } }
@@ -121,7 +123,7 @@ impl Btn {
                 let all = text.as_ref().map_or(0.0, |g| g.size().x) + if self.icon.is_empty() { 0.0 } else { self.mark + gap };
                 let mut x = if self.left { r.left() + self.pad } else { r.center().x - all / 2.0 };
                 if !self.icon.is_empty() {
-                    let tone = match self.kind { Kind::Plain => c.btn_icon, Kind::Quiet => mix(c.pink, c.rose, was), _ => color };
+                    let tone = match kind { Kind::Plain => c.btn_icon, Kind::Quiet => mix(c.pink, c.rose, was), _ => color };
                     Mark::new(self.icon, self.mark, tone).fill(matches!(self.icon, "play" | "stop")).thick(if pink { 2.35 } else { 1.9 }).turn(turn).draw(&p, pos2(x + self.mark / 2.0, r.center().y));
                     x += self.mark + gap;
                 }
@@ -137,7 +139,7 @@ impl Btn {
 pub fn shine(p: &Painter, r: Rect, radius: f32, t: f32) {
     let at = motion::between(-0.4, 1.4, motion::out(t));
     let strong = (t / 0.15).min(1.0) * (1.0 - t).powf(0.7);
-    gradient(p, r, radius, 100.0, &[(at - 0.2, NONE), (at, fade(rgba(0xffffffa8), strong)), (at + 0.2, NONE)]);
+    gradient(p, r, radius, 100.0, &[(at - 0.2, NONE), (at, fade(rawa(0xffffffa8), strong)), (at + 0.2, NONE)]);
 }
 /// The star that turns while something works.
 pub fn busy(p: &Painter, center: Pos2, size: f32, color: Color32) {
@@ -506,7 +508,7 @@ pub fn badge_width(p: &Painter, text: &str) -> f32 { width(p, text, outfit(12.0,
 /// A small coloured note, like Active or Invalid. Returns its width.
 pub fn chip(ui: &Ui, at_: Pos2, text: &str, kind: &str, tip: &str) -> f32 {
     let c = pal();
-    let (mut back, mut color) = match kind { "good" => (rawa(0x8fe3b426), c.good), "warn" => (rawa(0xffcf8726), c.warn), "bad" => (rawa(0xff958f2b), c.bad), "twin" => (rawa(0xcfa6ff26), raw(0xdcc0ff)), _ => (rgba(0xffffff14), c.dim) };
+    let (mut back, mut color) = match kind { "good" => (signa(0x8fe3b426), c.good), "warn" => (signa(0xffcf8726), c.warn), "bad" => (signa(0xff958f2b), c.bad), "twin" => (signa(0xcfa6ff26), sign(0xdcc0ff)), _ => (rgba(0xffffff14), c.dim) };
     if kind == "wait" { let t = 1.0 - 0.55 * motion::drift(ui.ctx(), 2.0, 0.0, 0.06); back = fade(back, t); color = fade(color, t) }
     let g = line(ui.painter(), text, outfit(11.0, 670), color, 200.0);
     let r = Rect::from_min_size(at_, vec2(g.size().x + 16.0, 19.0));

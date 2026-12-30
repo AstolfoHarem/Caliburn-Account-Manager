@@ -1818,15 +1818,24 @@ mod checks {
         // The other themes that come with the app
         let sources = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("themes");
         let bring = |theme: &str| for entry in fs::read_dir(sources.join(theme)).unwrap().flatten() { write(theme, &entry.file_name().to_string_lossy(), &fs::read(entry.path()).unwrap()) };
-        let whole = |theme: &str| ART.iter().all(|art| picture(theme, art.0).is_some_and(|found| found.1 == (theme == FIRST) && found.0.width() > 60));
-        for (theme, ..) in &packs::OURS[1..] {
+        // Minimalistic has no background, banner, loading picture and star. The other two have a light and a dark one.
+        let whole = |theme: &str| ART.iter().all(|art| match picture(theme, art.0) {
+            Some(found) => found.1 == (theme == FIRST || theme == "Minimalistic" && art.0 == "Spark") && found.0.width() > 60,
+            None => theme == "Minimalistic" && art.0.contains('-')
+        });
+        for (theme, pictures, _) in &packs::OURS[1..] {
             bring(theme);
             let look = packs::view(theme);
             check_with("a theme that comes with the app has every picture", whole(theme) && look["odd"] == json!([]), theme);
             check_with("and every color for light and dark", ["light", "dark"].iter().all(|side| packs::NAMES.iter().all(|name| inner::has(&look, side, name).len() == 6)), &look);
-            check_with("it is ours until something in it changes", !packs::stays(&paths::data(), std::path::Path::new(&format!(r"Themes\{theme}\Face.png"))), theme);
+            check_with("it is ours until something in it changes", !packs::stays(&paths::data(), std::path::Path::new(&format!(r"Themes\{theme}\{}", pictures[pictures.len() - 3].0))), theme);
         }
-        check_with("Astolfo stays the first one and the one that is used", names() == "Astolfo, Giselle, Juuzou, Makima" && packs::chosen() == FIRST, names());
+        check_with("Astolfo stays the first one and the one that is used", names() == "Astolfo, Giselle, Juuzou, Makima, Minimalistic" && packs::chosen() == FIRST, names());
+        let two = |theme: &str| packs::DARK.iter().filter(|art| picture(theme, art).is_some_and(|dark| picture(theme, art.trim_end_matches("-Dark")).unwrap().0 != dark.0)).count();
+        check("only Minimalistic has another small figure and face for the dark side", packs::OURS.iter().all(|(theme, ..)| two(theme) == if *theme == "Minimalistic" { 2 } else { 0 }));
+        check("and no picture for the loading screen", packs::OURS.iter().all(|(theme, ..)| packs::has_loading(theme) == (*theme != "Minimalistic")));
+        let look = packs::view("Minimalistic");
+        check_with("it is plain on both sides, Astolfo is not", look["light"]["Plain"] == true && look["dark"]["Plain"] == true && own["light"]["Plain"] != true && own["dark"]["Plain"] != true, &look);
         for (theme, ..) in &packs::OURS[1..] { paths::delete_folder(&at(theme, "")).unwrap() }
         // Saved data is somewhere else than the program
         let next = paths::app().join("Themes");
@@ -2209,10 +2218,10 @@ mod checks {
 
         // Themes come with it. One that somebody made or changed stays as it is.
         let sources = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("themes");
-        for theme in ["Giselle", "Juuzou", "Makima"] {
-            for (folder, wanted) in [(&source, true), (&target, theme != "Makima")] {
+        for theme in ["Giselle", "Juuzou", "Makima", "Minimalistic"] {
+            for (folder, wanted) in [(&source, true), (&target, theme != "Makima" && theme != "Minimalistic")] {
                 fs::create_dir_all(folder.join("Themes").join(theme)).unwrap();
-                if wanted { for file in ["Face.png", "theme.ini"] { fs::copy(sources.join(theme).join(file), folder.join("Themes").join(theme).join(file)).unwrap(); } }
+                if wanted { for file in [if theme == "Minimalistic" { "Face-Dark.png" } else { "Face.png" }, "theme.ini"] { fs::copy(sources.join(theme).join(file), folder.join("Themes").join(theme).join(file)).unwrap(); } }
             }
         }
         fs::remove_file(target.join(r"Themes\Giselle\Face.png")).unwrap();
@@ -2222,7 +2231,7 @@ mod checks {
         updater::copy_over(&source, &target).unwrap();
         let read = |name: &str| fs::read_to_string(target.join(name)).unwrap();
         let there = |name: &str| target.join("Themes").join(name).is_file();
-        check("brings the themes", there(r"Giselle\Face.png") && there(r"Makima\Face.png") && there(r"Makima\theme.ini"));
+        check("brings the themes", there(r"Giselle\Face.png") && there(r"Makima\Face.png") && there(r"Makima\theme.ini") && there(r"Minimalistic\Face-Dark.png") && there(r"Minimalistic\theme.ini"));
         check("leaves a changed one alone", read(r"Themes\Juuzou\theme.ini") == "Accent=112233" && !there(r"Juuzou\Face.png"));
         check("copies over the old version and keeps saved data", read(PROGRAM) == "new" && read("Tools\\x.txt") == "tool" && read("AccountData.json") == "mine");
 

@@ -12,10 +12,10 @@ const COLORS: [&str; 8] = ["#FF95B9", "#FF6B6B", "#FFB454", "#FFE066", "#7BE0A3"
 
 /// A small colored name. Returns its width.
 pub fn tag_chip(p: &Painter, at_: Pos2, tag: &Tag) -> f32 {
-    let g = line(p, &own(&tag.name), outfit(11.0, 670), mix(tag.color, Color32::WHITE, 0.3), 170.0);
+    let g = line(p, &own(&tag.name), outfit(11.0, 670), if is_day() { mix(tag.color, Color32::BLACK, 0.55) } else { mix(tag.color, Color32::WHITE, 0.3) }, 170.0);
     let r = Rect::from_min_size(at_, vec2(g.size().x + 16.0, 19.0));
-    p.rect_filled(r, 9.5, fade(tag.color, 0.2));
-    border(p, r, 9.5, 1.0, fade(tag.color, 0.42));
+    p.rect_filled(r, 9.5, fade(tag.color, if is_day() { 0.32 } else { 0.2 }));
+    border(p, r, 9.5, 1.0, fade(tag.color, if is_day() { 0.75 } else { 0.42 }));
     p.galley(pos2(r.left() + 8.0, r.center().y - g.size().y / 2.0), g, Color32::WHITE);
     r.width()
 }
@@ -34,7 +34,7 @@ fn swatches(ui: &mut Ui, r: Rect, form: &mut Form) {
         moved(ui, b.center(), s, Vec2::ZERO, |ui| {
             let p = ui.painter();
             p.circle_filled(b.center(), 11.0, parse_color(color));
-            if on { p.circle_stroke(b.center(), 13.5, (2.0, Color32::WHITE)); }
+            if on { p.circle_stroke(b.center(), 13.5, (2.0, rgb(0xffffff))); }
         });
         if resp.clicked() { sound::play("press", 1.0 + i as f32 * 0.04); form.set("color", *color) }
     }

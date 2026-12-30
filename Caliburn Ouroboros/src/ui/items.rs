@@ -55,8 +55,8 @@ impl App {
         let (kind, all) = (v.kind, v.items.clone());
         let room = self.sheet_frame(ui, r, "Compare items", |_, ui, line| {
             let Some(all) = &all else { return 0.0 };
-            mark(ui.painter(), pos2(line.left() + 8.0, line.center().y), "compare", 16.0, Color32::WHITE);
-            text_in(ui.painter(), Rect::from_min_max(pos2(line.left() + 23.0, line.top()), line.max), &plural(all.len(), "item"), outfit(13.0, 500), Color32::WHITE) - line.left()
+            mark(ui.painter(), pos2(line.left() + 8.0, line.center().y), "compare", 16.0, rgb(0xffffff));
+            text_in(ui.painter(), Rect::from_min_max(pos2(line.left() + 23.0, line.top()), line.max), &plural(all.len(), "item"), outfit(13.0, 500), rgb(0xffffff)) - line.left()
         });
         let room = room.shrink2(vec2(22.0, 16.0));
         let mut col = Col { x: room.left(), y: room.top(), w: room.width(), gap: 12.0, line: false, ui };

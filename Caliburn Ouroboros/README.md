@@ -20,7 +20,7 @@ Everything is under Account control or Settings, or in the tools of an account.
 - Friends with their requests, and the items of several accounts next to each other.
 - A backup file with a password.
 - A cleanup for what Roblox leaves on the disk.
-- Themes: folders with pictures and a `theme.ini`, each with a light and a dark side.
+- Themes: folders with pictures and a `theme.ini`, each with a light and a dark side. Minimalistic has plain colors and no background picture.
 - A list of proxies for the login browser that finds and tests free ones.
 - Seven languages.
 - Signed updates.

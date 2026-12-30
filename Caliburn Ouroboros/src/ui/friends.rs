@@ -1,6 +1,6 @@
 //! Friends of an account: who is in a game, joining them, and requests.
 use super::{app::{Account, Act, App, ago, flag, int, list, text}, kit::*, layers::{Col, Dialog, Layer, Sheet, Toast}, menu::{BIG, Menu, Opt}, paint::*, servers::{Bar, table_back}};
-use egui::{Color32, Id, Rect, Sense, Ui, Vec2, pos2, vec2};
+use egui::{Id, Rect, Sense, Ui, Vec2, pos2, vec2};
 use serde_json::{Value, json};
 use std::{collections::HashSet, rc::Rc};
 
@@ -101,7 +101,7 @@ impl App {
         let room = self.sheet_frame(ui, r, "Friends", |_, ui, line| {
             let Some(n) = playing else { return 0.0 };
             dot(ui.painter(), pos2(line.left() + 5.0, line.center().y), pal().good, n > 0, 0.0);
-            text_in(ui.painter(), Rect::from_min_max(pos2(line.left() + 18.0, line.top()), line.max), &format!("{n} in a game"), outfit(13.0, 500), Color32::WHITE) - line.left()
+            text_in(ui.painter(), Rect::from_min_max(pos2(line.left() + 18.0, line.top()), line.max), &format!("{n} in a game"), outfit(13.0, 500), rgb(0xffffff)) - line.left()
         });
         let room = room.shrink2(vec2(22.0, 16.0));
         let mut col = Col { x: room.left(), y: room.top(), w: room.width(), gap: 12.0, line: false, ui };

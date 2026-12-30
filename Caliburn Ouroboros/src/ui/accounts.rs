@@ -221,7 +221,7 @@ impl App {
         if resp.double_clicked() { let top = self.on("Interface", "AlwaysOnTop"); self.window.toggle_maximized(top) } else if resp.drag_started_by(egui::PointerButton::Primary) { self.drag_window() }
 
         gradient(&p, tall, radius, 105.0, &[(0.0, c.light), (0.51, c.light), (1.0, c.band_end)]);
-        if c.night < 1.0 { glow(&p, pos2(band.left() + band.width() * 0.99, band.top() + band.height() * 1.08), vec2(band.width() * 0.9, band.height() * 0.98), fade(rgba(0xff72aa73), 1.0 - c.night)) }
+        if c.night < 1.0 && !c.plain { glow(&p, pos2(band.left() + band.width() * 0.99, band.top() + band.height() * 1.08), vec2(band.width() * 0.9, band.height() * 0.98), fade(rgba(0xff72aa73), 1.0 - c.night)) }
         let slide = entered(0.0, 0.9);
         let mut art_p = p.clone();
         art_p.multiply_opacity((slide * 2.0).min(1.0));
@@ -236,18 +236,20 @@ impl App {
         let first = [format!("{running} running"), plural(self.accounts.len(), "account")];
         let w = width(&p, &first[0], font.clone()) + 41.0;
         let r = at(x, y, w, 30.0);
-        shadow(&p, r, 15.0, 3.0, 9.0, rgba(0x41092233));
-        p.rect_filled(r, 15.0, rgba(0x1a101df2));
+        if c.plain { p.rect_filled(r, 15.0, c.btn_b); border(&p, r, 15.0, 1.0, c.edge) } else {
+            shadow(&p, r, 15.0, 3.0, 9.0, rgba(0x41092233));
+            p.rect_filled(r, 15.0, rgba(0x1a101df2));
+        }
         let beat = if running > 0 { motion::drift(ui.ctx(), 2.2, 0.0, 0.08) } else { 0.0 };
-        dot(&p, pos2(r.left() + 16.5, r.center().y), if running > 0 { c.pink } else { rgb(0x948295) }, running > 0, beat);
-        text_in(&p, Rect::from_min_max(pos2(r.left() + 28.0, r.top()), r.max), &first[0], font.clone(), Color32::WHITE);
+        dot(&p, pos2(r.left() + 16.5, r.center().y), if running > 0 { c.live() } else { rgb(0x948295) }, running > 0, beat);
+        text_in(&p, Rect::from_min_max(pos2(r.left() + 28.0, r.top()), r.max), &first[0], font.clone(), if c.plain { c.btn_text } else { rgb(0xffffff) });
         x += w + 7.0;
         let w = width(&p, &first[1], font.clone()) + 49.0;
         let r = at(x, y, w, 30.0);
-        p.rect_filled(r, 15.0, rgba(0xff90b839));
-        border(&p, r, 15.0, 1.0, rgba(0xe975a14a));
-        mark(&p, pos2(r.left() + 21.0, r.center().y), "users", 14.0, c.summary_icon);
-        text_in(&p, Rect::from_min_max(pos2(r.left() + 36.0, r.top()), r.max), &first[1], font.clone(), c.ink);
+        p.rect_filled(r, 15.0, if c.plain { c.btn_b } else { rgba(0xff90b839) });
+        border(&p, r, 15.0, 1.0, if c.plain { c.edge } else { rgba(0xe975a14a) });
+        mark(&p, pos2(r.left() + 21.0, r.center().y), "users", 14.0, if c.plain { c.btn_icon } else { c.summary_icon });
+        text_in(&p, Rect::from_min_max(pos2(r.left() + 36.0, r.top()), r.max), &first[1], font.clone(), if c.plain { c.btn_text } else { c.ink });
         x += w + 7.0;
         if self.multi_off() {
             let w = width(&p, "Multi Roblox is off", outfit(13.0, 670)) + 51.0;
@@ -274,7 +276,7 @@ impl App {
         dots_in(&p.with_clip_rect(band.intersect(field).intersect(p.clip_rect())), Rect::from_min_max(band.min, band.max + vec2(0.0, 40.0)), radius, field, 6.0, 116.0, &[(0.37, veil), (0.47, fade(tone, 0.4)), (0.53, veil), (0.89, veil), (0.98, tone)]);
         stripe(&p, band);
 
-        if !narrow {
+        if !narrow && !c.plain {
             for (x, y, size, color, delay, strong) in [(band.left() + band.width() * 0.49 + 15.0, 0.34, 30.0, c.pink, 0.0, 1.0), (band.left() + band.width() * 0.46 + 7.5, 0.65, 15.0, c.pink, 1.3, 0.65), (band.right() - 36.0 - 11.5, 0.61, 23.0, Color32::WHITE, 2.4, 1.0)] {
                 let t = motion::drift(ui.ctx(), 4.2, delay, 0.08);
                 Mark::new("spark", size, fade(color, strong)).fill(true).turn(9.0 + 14.0 * t).grow(1.0 + 0.16 * t).draw(&p, pos2(x, band.top() + band.height() * y + size / 2.0))
@@ -688,12 +690,12 @@ impl App {
         let c = pal();
         let p = ui.painter().clone();
         let text = status_text(a);
-        let color = match text { "Running" => rgb(0xffb2ce), "Expired" => raw(0xff958f), "Starting" | "Queued" => c.warn, _ => rgb(0xbcacbf) };
+        let color = match text { "Running" => if c.plain { c.good } else { rgb(0xffb2ce) }, "Expired" => sign(0xff958f), "Starting" | "Queued" => c.warn, _ => rgb(0xbcacbf) };
         let q = pos2(at_.x + 3.5, at_.y);
         let x = match text {
             "Expired" => { Mark::new("alert", 15.0, color).thick(2.3).draw(&p, pos2(at_.x + 7.5, at_.y)); 22.0 }
             "Starting" => { Mark::new("refresh", 16.0, color).turn(360.0 * motion::cycle(1.0)).draw(&p, pos2(at_.x + 8.0, at_.y)); 23.0 }
-            "Running" => { dot(&p, q, c.pink, true, motion::drift(ui.ctx(), 2.2, 0.0, 0.08)); 14.0 }
+            "Running" => { dot(&p, q, c.live(), true, motion::drift(ui.ctx(), 2.2, 0.0, 0.08)); 14.0 }
             _ if a.state == "unknown" => { p.circle_stroke(q, 2.8, (1.5, rgb(0x948295))); 14.0 }
             _ => { p.circle_filled(q, 3.5, if text == "Queued" { c.warn } else { rgb(0x948295) }); 14.0 }
         };
@@ -798,7 +800,7 @@ impl App {
             let w = width(&p, &text, outfit(14.0, 670));
             let x = r.center().x - w / 2.0 + 3.0;
             let beat = if running > 0 { motion::drift(ui.ctx(), 2.2, 0.0, 0.08) } else { 0.0 };
-            dot(&p, pos2(x - 11.0, r.center().y), if running > 0 { c.pink } else { rgb(0x948295) }, running > 0, beat);
+            dot(&p, pos2(x - 11.0, r.center().y), if running > 0 { c.live() } else { rgb(0x948295) }, running > 0, beat);
             text_in(&p, Rect::from_min_max(pos2(x, r.top()), r.max), &text, outfit(14.0, 670), c.ink);
             let b = pos2(r.right() - 10.0 - 13.0, r.center().y);
             p.circle_filled(b, 13.0, c.pink);
@@ -863,7 +865,7 @@ impl App {
     pub fn mode_is(&self, mode: Mode) -> bool { self.window.mode == mode }
 }
 
-/// The name of the app with its star.
+/// The name of the app with its star, which a plain theme leaves out.
 pub fn logo(ui: &Ui, p: &egui::Painter, q: egui::Pos2, size: f32, gap: f32) {
     let c = pal();
     let name = title(p, "Caliburn", exo(size, 900), -2.3, 400.0, 1);
@@ -871,12 +873,13 @@ pub fn logo(ui: &Ui, p: &egui::Painter, q: egui::Pos2, size: f32, gap: f32) {
     let wide = small.size().x + 50.0;
     let box_ = at(q.x, q.y, wide.max(name.size().x), size * 0.98 + gap + 14.4);
     let slant = Slant { pivot: box_.center(), skew: -11.0, turn: -3.0 };
-    let shadows: &[(f32, f32, Color32)] = &if c.night > 0.5 { [(1.0, 2.0, c.logo_a), (2.0, 3.0, c.logo_b), (2.0, 3.0, NONE)] } else { [(1.0, 1.0, c.logo_a), (-1.0, -1.0, c.logo_a), (2.0, 3.0, c.logo_b)] };
+    let shadows: &[(f32, f32, Color32)] = if c.plain { &[] } else { &if c.night > 0.5 { [(1.0, 2.0, c.logo_a), (2.0, 3.0, c.logo_b), (2.0, 3.0, NONE)] } else { [(1.0, 1.0, c.logo_a), (-1.0, -1.0, c.logo_a), (2.0, 3.0, c.logo_b)] } };
     slant.text(p, pos2(box_.left(), box_.top() + (size * 0.98 - name.size().y) / 2.0), &name, c.ink, shadows);
     let y = box_.bottom() - 7.2;
     slant.text(p, pos2(box_.left() + 25.0, y - small.size().y / 2.0), &small, c.ink, &[]);
     slant.bar(p, at(box_.left(), y - 1.0, 16.0, 2.0), rgb(0xf65a91));
     slant.bar(p, at(box_.left() + wide - 16.0, y - 1.0, 16.0, 2.0), rgb(0xf65a91));
+    if c.plain { return }
     let t = motion::drift(ui.ctx(), 3.4, 0.0, 0.08);
     Mark::new("logo", 34.0, rgb(0xff5090)).fill(true).thick(0.1).turn(-3.0 + 14.0 * t).grow(1.0 + 0.16 * t).draw(p, slant.place(pos2(box_.right() + 11.5, box_.top() + 8.0)));
 }
