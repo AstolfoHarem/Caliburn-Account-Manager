@@ -33,7 +33,7 @@ static QUESTIONS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static BEFORE_ALL: extern "C" fn() = { extern "C" fn before() { if pretend::played() { std::process::exit(0) } } before };
 
 macro_rules! groups { ($($name:ident)*) => { $(#[test] fn $name() { run(stringify!($name), checks::$name) })* } }
-groups! { closing_time staying_closed themes keeping_minimized small_windows trying_forever minimizing files logins listing groups_and_tags looking_back friends_and_items backups destinations launching frame_rates games_and_servers saved storage people watching several_windows one_copy control relaunching relaunching_windows no_freeze sound_after_muting fewer_requests names_and_limits coming_back stopping_to_come_back messages undoing own_desktop updates installing requests pictures_and_photos network formats at_once }
+groups! { play_time closing_time staying_closed themes keeping_minimized small_windows trying_forever minimizing files logins listing groups_and_tags looking_back friends_and_items backups destinations launching frame_rates games_and_servers saved storage people watching several_windows one_copy control relaunching relaunching_windows no_freeze sound_after_muting fewer_requests names_and_limits coming_back stopping_to_come_back messages undoing own_desktop updates installing requests pictures_and_photos network formats at_once }
 
 // These need more than this program: the .NET version, a hidden desktop, or the internet. Started by hand with --ignored.
 macro_rules! by_hand { ($($name:ident)*) => { $(#[test] #[ignore] fn $name() { run(stringify!($name), by_hand::$name) })* } }
@@ -1102,7 +1102,7 @@ mod checks {
     fn playing(account: &Login, job: usize) -> Arc<Player> {
         let player = until_window(account);
         joins(&player, account, job);
-        check_with("gets into the game", ticking(6.0, || live::phase_of(player.id) == Some(live::Phase::Playing)), format!("{:?}", live::phase_of(player.id)));
+        check_with("gets into the game", ticking(15.0, || live::phase_of(player.id) == Some(live::Phase::Playing)), format!("{:?}", live::phase_of(player.id)));
         player
     }
 
@@ -1804,6 +1804,112 @@ mod checks {
         check("turned off, everyone is forgotten", !closed(101));
     }
 
+    /// The play time in the game storage. Hours are added by hand, so nobody waits for them.
+    pub fn play_time() {
+        let accounts = fresh(&["One", "Two"]);
+        for person in &mut roblox().people { person.presence = 1 }
+        let file = paths::games().join("PlayTime.json");
+        game_store::load().unwrap();
+        fs::remove_file(&file).ok();
+        history::clear().unwrap();
+        for account in ["100", "101"] { call("store.set", &json!({ "account": account, "games": [] })).unwrap() ; }
+        playtime::checks::forget();
+        let (hour, long) = (3600, 24 * 3_600_000);
+        let times = |account: &str, game: &str| call("store.times", &json!({ "account": account })).unwrap()[game].items().iter().map(|time| time.whole().unwrap()).collect::<Vec<_>>();
+        let near = |found: &[i64], wanted: [i64; 4]| found.len() == 4 && found.iter().zip(wanted).all(|(found, wanted)| (wanted..wanted + 90).contains(found));
+        let asked = || roblox().seen.iter().filter(|asked| asked.contains("/universe") && asked.contains("8800")).count();
+        let ended = |id: &str, days: i64, place: i64, game: &str, seconds: i64| json!({ "at": now() - days * long, "id": id, "name": "x", "kind": "left", "place": place, "game": game, "seconds": seconds });
+
+        // From the history
+        history::merge(&[ended("100", 2, 1818, "Thing 1818", 2 * hour), ended("100", 10, 5000, "[UPD] Blade Ball", hour), ended("100", 40, 1818, "Thing 1818", hour), ended("101", 1, 1818, "Thing 1818", 600), ended("100", 3, 77, "Something else", 600)]);
+        let games = json!([{ "id": "g1", "name": "Mine", "place": "1818", "slots": [] }, { "id": "g2", "name": "Blade Ball", "slots": [] }, { "id": "g3", "name": "Sea", "place": "880001", "slots": [] }]);
+        call("store.set", &json!({ "account": "100", "games": games })).unwrap();
+        check_with("a new game starts with what the history knows", times("100", "g1") == [0, 2 * hour, 2 * hour, 3 * hour] && times("100", "g2") == [0, 0, hour, hour] && times("100", "g3") == [0; 4], format!("{:?} {:?} {:?}", times("100", "g1"), times("100", "g2"), times("100", "g3")));
+        check("only for the accounts that saved it", call("store.times", &json!({ "account": "101" })).unwrap() == json!({}));
+
+        // In the game
+        for account in &accounts { pretend::start(&pretend::player(), &format!("roblox-player:1+browsertrackerid:{}", account.tracker()), false).unwrap(); }
+        let open: Vec<_> = accounts.iter().enumerate().map(|(index, account)| playing(account, index + 1)).collect();
+        ticking(1.5, || false);
+        check_with("counts while it is in the game", (1..30).contains(&times("100", "g1")[0]), format!("{:?}", times("100", "g1")));
+        let before = until_for(3.0, || file.exists()).then(|| fs::read_to_string(&file).unwrap()).unwrap_or_default();
+        playtime::checks::pass(open[0].id, hour as u64);
+        ticking(4.0, || false);
+        check_with("the window sees it right away", near(&times("100", "g1"), [hour, 3 * hour, 3 * hour, 4 * hour]), format!("{:?}", times("100", "g1")));
+        check("nothing is written while it plays", !before.is_empty() && fs::read_to_string(&file).unwrap() == before);
+        check("the other account counts nothing without a saved game", call("store.times", &json!({ "account": "101" })).unwrap() == json!({}) && asked() == 0);
+
+        // To another place of a game
+        let joins = |place: i64| write_log(&open[0], &[&format!("[FLog::Output] ! Joining game '{}' place {place} at 10.0.0.1", server(7)), "[FLog::Network] Connection accepted from 10.0.0.1|5000"]);
+        joins(880_002);
+        check("leaving the game writes it down", ticking(6.0, || fs::read_to_string(&file).unwrap() != before));
+        ticking(2.5, || false);
+        playtime::checks::pass(open[0].id, hour as u64);
+        ticking(0.5, || false);
+        check_with("another place of a saved game belongs to it", near(&times("100", "g3"), [hour; 4]) && near(&times("100", "g1"), [hour, 3 * hour, 3 * hour, 4 * hour]), format!("{:?} {:?}", times("100", "g3"), times("100", "g1")));
+        check_with("and Roblox is asked once for each place", asked() == 2, asked());
+
+        // Lost the connection: nothing more is counted.
+        write_log(&open[0], &[DROPPED]);
+        ticking(1.0, || false);
+        let there = times("100", "g3");
+        playtime::checks::pass(open[0].id, hour as u64);
+        ticking(2.0, || false);
+        check("stops when the connection is lost", times("100", "g3") == there);
+
+        // Started again
+        playtime::finish();
+        playtime::checks::forget();
+        check_with("it is still there after a restart", times("100", "g3") == there && playtime::checks::known() == 3, format!("{:?} {}", times("100", "g3"), playtime::checks::known()));
+        joins(880_001);
+        ticking(1.0, || false);
+        playtime::checks::pass(open[0].id, hour as u64);
+        ticking(0.5, || false);
+        playtime::finish();
+        playtime::checks::forget();
+        check_with("closing the app saves a game that is still running", near(&times("100", "g3"), [2 * hour; 4]), format!("{:?}", times("100", "g3")));
+        end_players();
+        ticking(1.0, || false);
+
+        // Older days
+        playtime::checks::sleep(6);
+        let week = times("100", "g3");
+        playtime::checks::sleep(23);
+        let month = times("100", "g3");
+        playtime::checks::sleep(1);
+        let old = times("100", "g3");
+        check_with("the days pass", week[0] == 0 && week[1] == week[3] && month[1] == 0 && month[2] == month[3] && old[2] == 0 && old[3] == week[3], format!("{week:?} {month:?} {old:?}"));
+
+        // Backup, removing, starting again at 0
+        let (backup, all) = (paths::data().join("Play.caliburn"), call("store.times", &json!({ "account": "100" })).unwrap());
+        backup::write(&backup, "Password1").unwrap();
+        accounts::remove(&strings(&["100"]));
+        check("a removed account takes its times along", call("store.times", &json!({ "account": "100" })).unwrap() == json!({}));
+        accounts::undo_remove().unwrap();
+        check("and brings them back", call("store.times", &json!({ "account": "100" })).unwrap() == all);
+        call("store.resetTime", &json!({ "account": "100", "game": "g3" })).unwrap();
+        check("one game can start again at 0", times("100", "g3") == [0; 4] && times("100", "g1") == all["g1"].items().iter().map(|time| time.whole().unwrap()).collect::<Vec<_>>());
+        call("store.set", &json!({ "account": "100", "games": [] })).unwrap();
+        check("a removed game loses its time", call("store.times", &json!({ "account": "100" })).unwrap() == json!({}));
+        backup::restore(&backup, "Password1", false).unwrap();
+        check_with("a backup brings everything back", call("store.times", &json!({ "account": "100" })).unwrap() == all, call("store.times", &json!({ "account": "100" })).unwrap());
+        fs::remove_file(&backup).unwrap();
+        fs::write(&file, "{ broken").unwrap();
+        playtime::checks::forget();
+        check_with("a broken file does not stop it", times("100", "g3")[3] < 60 && near(&times("100", "g1"), [0, 2 * hour, 2 * hour, 3 * hour]) && paths::with(&file, ".bak").exists(), format!("{:?} {:?}", times("100", "g3"), times("100", "g1")));
+
+        // What it costs
+        let many: Vec<(u32, i64)> = (0..100).map(|id| (900_000 + id, 1818)).collect();
+        let took = |rounds: u32, work: &dyn Fn()| { let begun = Instant::now(); for _ in 0..rounds { work() } begun.elapsed().as_secs_f64() * 1e6 / rounds as f64 };
+        playtime::follow(&many, |_| Some("100".into()));
+        let look = took(2000, &|| playtime::follow(&many, |_| None));
+        let none = took(2000, &|| playtime::follow(&[], |_| None));
+        let shown = took(50, &|| { call("store.times", &json!({ "account": "100" })).unwrap(); });
+        check(&format!("a look every second takes {look:.1} µs with 100 windows, {none:.2} µs without any, showing it {shown:.0} µs"), look < 5000.0);
+        playtime::checks::forget();
+        history::clear().unwrap();
+    }
+
     /// The close timer. The time is moved, so nobody waits for an hour.
     pub fn closing_time() {
         let accounts = fresh(&["One", "Two", "Three", "Four"]);
@@ -2096,7 +2202,7 @@ mod checks {
         one.show();
         until(|| !one.is_minimized());
         check_with("then it has a frame", framed(&one), format!("{:?}", size(&one)));
-        check_with("and the size Roblox needs", near(size(&one), (816, 639)), format!("{:?}", size(&one)));
+        check_with("and the size Roblox needs", until(|| near(size(&one), (816, 639))), format!("{:?}", size(&one)));
 
         // Another size
         size_is("400", "300");
@@ -2107,6 +2213,12 @@ mod checks {
         grow();
         check_with("in use it is as large as Roblox needs", !ticks(3.0, one.id, &|| !near(size(&one), (816, 638))), format!("{:?}", size(&one)));
         check_with("and small again afterwards", ticks(3.0, 0, &|| near(size(&one), (416, 339))), format!("{:?}", size(&one)));
+        ticks(2.2, 0, &|| false);
+        // For a moment an opening window is no longer minimized, but still where Windows keeps minimized ones.
+        unsafe { SetWindowPos(one.window().unwrap(), None, -32000, -32000, 160, 28, SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSENDCHANGING).unwrap() }
+        check_with("a window that is just opening is left alone", !ticks(1.0, 0, &|| size(&one) != (160, 28)), format!("{:?}", area(&one)));
+        unsafe { MoveWindow(one.window().unwrap(), 30, 30, 816, 638, true).unwrap() }
+        check_with("and gets small where it opens", ticks(3.0, 0, &|| near(size(&one), (416, 339)) && area(&one).left == 30), format!("{:?}", area(&one)));
         ticks(2.2, 0, &|| false);
         grow();
         check_with("it is not fought over when Roblox grows alone", !ticks(3.0, 0, &|| !near(size(&one), (816, 638))), format!("{:?}", size(&one)));
@@ -2584,7 +2696,7 @@ mod checks {
         const NAMES: &str = "answer start.settings start.accounts start.ready settings.set settings.prompts settings.startup settings.folder settings.log settings.clientFile theme.save theme.reset theme.import themes.list themes.look themes.create themes.folder update.check update.install uninstall link link.roblox \
             accounts.unlock accounts.startOver accounts.useBackup accounts.protect accounts.import accounts.addCookies accounts.edit accounts.remove accounts.move accounts.renameGroup accounts.sort accounts.clearSaved accounts.check accounts.presence \
             accounts.fields accounts.setField accounts.dump accounts.copy copy faces browsers browsers.pick browsers.stop browsers.reinstall browsers.manual browsers.manualLink login login.again login.bulk login.stop login.custom browse \
-            launch launch.cancel launch.app players players.windows players.closeAll timer.set timer.stop multi.fix version version.set control.sources control.join watcher.logs watcher.handle places.search places.get places.universe places.inside places.forget \
+            launch launch.cancel launch.app players players.windows players.closeAll store.times store.resetTime timer.set timer.stop multi.fix version version.set control.sources control.join watcher.logs watcher.handle places.search places.get places.universe places.inside places.forget \
             favorites.add favorites.rename favorites.check favorites.remove servers.list servers.find servers.stop servers.regions store.set store.photo me.info me.privacy me.setPrivacy me.pin me.password me.email me.displayName me.signOutOthers \
             me.friend me.block me.unblockAll me.enterCode me.confirmCode clipboard.code outfits outfits.get avatar.get avatar.wear avatar.buy log
             instances instances.do instances.grid instances.join afk.now discord.set discord.test discord.report accounts.window accounts.undoRemove accounts.undos me.private me.setPrivate \

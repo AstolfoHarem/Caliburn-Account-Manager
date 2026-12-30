@@ -483,14 +483,18 @@ impl App {
 
     /// Things the page kept in the browser: the open account, closed groups, the open game of every account.
     pub fn remember(&mut self) { self.remember_at = motion::now() + 0.5; self.ctx.request_repaint_after_secs(0.55) }
-    fn write_memory(&self) {
-        let v = json!({"active": self.active, "closed": self.closed.iter().collect::<Vec<_>>(), "games": self.chosen_games});
-        if let Some(path) = super::MEMORY.get() { std::fs::write(path, v.to_string()).ok(); }
+    fn memory(&self) -> Value {
+        json!({"active": self.active, "closed": self.closed.iter().collect::<Vec<_>>(), "games": self.chosen_games, "playTime": self.store.range})
     }
+    fn write_memory(&self) { if let Some(path) = super::MEMORY.get() { std::fs::write(path, self.memory().to_string()).ok(); } }
     pub fn read_memory(&mut self) {
         let v: Value = super::MEMORY.get().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-        self.active = text(&v, "active");
+        self.take_memory(&v)
+    }
+    fn take_memory(&mut self, v: &Value) {
+        self.active = text(v, "active");
         self.closed = list(&v["closed"]).iter().filter_map(|x| x.as_str().map(str::to_owned)).collect();
+        self.store.range = v["playTime"].as_u64().unwrap_or(0).min(3) as usize;
         self.chosen_games = v["games"].as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_owned())).collect()).unwrap_or_default();
     }
 
@@ -631,6 +635,24 @@ mod check {
         for place in ["1", "2"] { app.look_inside(place); std::thread::sleep(Duration::from_millis(10)) }
         settle(&mut app);
         assert_eq!(app.looked_up(), ["new", "new", "new", "2", "2"].map(str::to_owned));
+    }
+
+    /// The open account, the open games and the picked play time are the same after a restart.
+    #[test]
+    fn choices_stay() {
+        let (mut app, _) = self::app(|_, _, _| Ok(Value::Null));
+        app.active = "2".into();
+        app.store.range = 2;
+        app.chosen_games.insert("2".into(), "g1".into());
+        let kept: Value = serde_json::from_str(&app.memory().to_string()).unwrap();
+        let (mut next, _) = self::app(|_, _, _| Ok(Value::Null));
+        assert_eq!(next.store.range, 0, "today at first");
+        next.take_memory(&kept);
+        assert_eq!((next.active.as_str(), next.store.range, next.chosen_games["2"].as_str()), ("2", 2, "g1"));
+        next.take_memory(&json!({"playTime": 99}));
+        assert_eq!(next.store.range, 3);
+        next.take_memory(&json!({"active": "1"}));
+        assert_eq!(next.store.range, 0, "a file from before");
     }
 
     /// With "Saved game" everyone goes to its own one, whatever the box says and whoever is open.

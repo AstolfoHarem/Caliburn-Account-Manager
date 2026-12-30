@@ -1211,3 +1211,8 @@ Pick a time in the next 24 hours	Pilih waktu dalam 24 jam ke depan
 Replaces the timer at {}	Mengganti timer pukul {}
 The PC could not be turned off	PC tidak bisa dimatikan
 {n} h	{n} jam
+Play time	Waktu bermain
+{n} days	{n} hari
+Total	Total
+Reset time	Reset waktu
+The play time starts again at 0.	Waktu bermain mulai lagi dari 0.

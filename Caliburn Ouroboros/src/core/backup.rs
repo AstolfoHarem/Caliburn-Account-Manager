@@ -1,6 +1,6 @@
 //! One file with everything the app saves, locked with a password. It opens on any PC.
 use super::tools::{Json, pretty};
-use super::{Fail, Out, accounts, client_settings, cryptography, game_store, history, log, paths, places, problem, settings, shell, theme};
+use super::{Fail, Out, accounts, client_settings, cryptography, game_store, history, log, paths, places, playtime, problem, settings, shell, theme};
 use serde_json::{Value, json};
 use std::fs;
 use std::io::{Cursor, Read, Write};
@@ -37,7 +37,7 @@ fn pack() -> Out<Vec<u8>> {
     let mut add = |name: &str, data: &[u8]| -> Out { zip.start_file(name, options).map_err(failed)?; Ok(zip.write_all(data)?) };
 
     let places = places::saved();
-    for (name, value) in [("accounts.json", accounts::saved()), ("favorites.json", places.0), ("recent.json", places.1), ("games.json", game_store::view()), ("history.json", history::view()), ("settings.json", settings::all()), ("theme.json", theme::load(None)?)] { add(name, pretty(&value).as_bytes())? }
+    for (name, value) in [("accounts.json", accounts::saved()), ("favorites.json", places.0), ("recent.json", places.1), ("games.json", game_store::view()), ("history.json", history::view()), ("playtime.json", playtime::saved()), ("settings.json", settings::all()), ("theme.json", theme::load(None)?)] { add(name, pretty(&value).as_bytes())? }
     if paths::proxies().is_file() { add("proxies.txt", &fs::read(paths::proxies())?)? }
     if !settings::get("General", "CustomClientSettings").is_empty() && paths::client_settings().is_file() { add("client.json", &fs::read(paths::client_settings())?)? }
 
@@ -68,7 +68,7 @@ pub fn restore(file: &Path, password: &str, with_settings: bool) -> Out<Value> {
 
     // Everything is read before the first change, so a damaged file changes nothing.
     let (saved, favorites, recent, games, past) = (read("accounts.json")?, read("favorites.json")?, read("recent.json")?, read("games.json")?, read("history.json")?);
-    let (values, colors) = (read("settings.json")?, read("theme.json")?);
+    let (values, colors, played) = (read("settings.json")?, read("theme.json")?, read("playtime.json")?);
     if !saved.is_array() { return Err(broken(())) }
 
     // The names and colors of tags are kept in the settings, but belong to the accounts.
@@ -77,9 +77,11 @@ pub fn restore(file: &Path, password: &str, with_settings: bool) -> Out<Value> {
 
     let (added, updated) = accounts::merge(accounts::parse_value(&saved)?)?;
     let games_added = places::merge(&favorites, &recent)?;
+    playtime::merge(&played);
     let photos = game_store::merge(&games);
     for name in photos { if let Some(data) = take(&format!("photos/{name}"))? { game_store::restore_photo(&name, &data)? } }
     history::merge(past.items());
+    playtime::merged();
 
     if with_settings {
         for (section, names) in values.as_object().into_iter().flatten() {

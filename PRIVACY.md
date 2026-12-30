@@ -10,9 +10,9 @@ All of these are next to the exe. If that folder is read-only they are in `%LOCA
 | `AccountData.json.backup`, `.bak` | Copies of it, encrypted the same way |
 | `RAMSettings.ini`, `RAMTheme.ini` | Settings, including your NopeCHA key and Discord webhook if you use them |
 | `RecentGames.json`, `FavoriteGames.json` | Games and private server links |
-| `GameData` | Game storage and its pictures |
+| `GameData` | Game storage, its pictures and the play time of the games in it |
 | `History.json` | Games, disconnects and rejoins of each account. Can be turned off and cleared in Account control > History |
-| `Interface.json`, `LoginChecks.json` | Which account and groups were open, and when logins were last checked |
+| `Interface.json`, `LoginChecks.json` | Which account, groups and games were open, the picked play time, and when logins were last checked |
 | `CustomClientAppSettings.json` | Your own Roblox settings file, if you use one |
 | `BrowserConfig.json`, `proxies.txt`, `extension` | Browser settings you add yourself |
 | `Browsers`, `WebView` | Downloaded browsers and the cache of the built-in one |

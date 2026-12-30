@@ -80,6 +80,7 @@ fn answer(state: &Mutex<Demo>, op: &str, a: &Value) -> Result<Value, String> {
         }
         "accounts.deleteTag" => { { let mut s = state.lock().unwrap(); s.tags.retain(|t| t["name"] != a["name"]); for x in &mut s.accounts { if let Some(t) = x["tags"].as_array_mut() { t.retain(|t| *t != a["name"]) } } } all(); Value::Null }
         "accounts.tag" => { for id in &ids { change(id, &|x| { let mut t = list(&x["tags"]).to_vec(); t.retain(|t| *t != a["name"]); if flag(a, "on") { t.push(a["name"].clone()) } x["tags"] = json!(t) }) } Value::Null }
+        "store.times" => match text(a, "account").as_str() { "1000" => json!({"g1": [7_980, 71_400, 268_200, 1_123_200], "g2": [0, 5_460, 41_400, 88_260]}), "1002" => json!({"g3": [0, 0, 12_600, 12_600]}), _ => json!({}) },
         "history" => {
             let row = |minutes: f64, id: &str, kind: &str, game: &str, more: &str, seconds: Option<i64>| json!({"at": (millis() - minutes * 60000.0) as i64, "id": id, "name": "KuroTrade", "kind": kind, "game": game, "place": 5130598377i64, "text": more, "seconds": seconds});
             json!([row(2.0, "1000", "back", "A Universal Time", "", None), row(3.0, "1000", "lost", "A Universal Time", "Lost the connection", Some(7523)), row(20.0, "1001", "joined", "Blox Fruits", "", None), row(41.0, "1006", "lost", "Blade Ball", "Kicked: You have been idle for too long", Some(1210)), row(44.0, "1006", "failed", "", "The game did not load", None),

@@ -24,6 +24,9 @@ static BEFORE: Mutex<Option<HashMap<u32, RECT>>> = Mutex::new(None);
 
 fn area(window: HWND) -> RECT { let mut area = RECT::default(); unsafe { let _ = GetWindowRect(window, &mut area); } area }
 
+/// Minimized, or just opening: until that is done the window is where Windows keeps minimized ones.
+fn minimized(window: HWND) -> bool { unsafe { IsIconic(window) }.as_bool() || area(window).left <= -32000 }
+
 fn off_screen(window: HWND) -> bool { unsafe { !IsIconic(window).as_bool() && MonitorFromRect(&area(window), MONITOR_DEFAULTTONULL).is_invalid() } }
 
 /// Whether a window is in the background place. One from a copy of the app that was ended has its size there.
@@ -106,7 +109,7 @@ fn count(players: &[Arc<Player>]) -> usize { players.iter().filter(|player| play
 /// Makes a window small where it is. A minimized one is small when it opens. This does not wait for the window.
 pub fn shrink(player: &Player, players: &[Arc<Player>]) {
     let Some(window) = player.window().filter(|_| !is_away(player)) else { return };
-    let size = if unsafe { IsIconic(window) }.as_bool() { None } else { make_small(window, small(window, count(players))) };
+    let size = if minimized(window) { None } else { make_small(window, small(window, count(players))) };
     lock(&BOXES).get_or_insert_default().insert(player.id, Small { size, since: Instant::now(), touched: false, grid: false });
 }
 
@@ -152,7 +155,7 @@ fn keep_small(players: &[Arc<Player>], front: u32) {
     lock(&BOXES).get_or_insert_default().retain(|id, small_one| {
         let Some(player) = players.iter().find(|player| player.id == *id) else { return false };
         let Some(window) = player.window() else { return true };
-        if unsafe { IsIconic(window) }.as_bool() { small_one.touched = true; return true }
+        if minimized(window) { small_one.touched = true; return true }
         if is_away(player) || small_one.since.elapsed() < Duration::from_secs(2) { return true }
 
         let place = area(window);
@@ -226,7 +229,7 @@ pub fn send_away(player: &Player) -> bool {
         // The size it has when it is not minimized or maximized
         let mut place = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
         let known = GetWindowPlacement(window, &mut place).is_ok();
-        lock(&BEFORE).get_or_insert_default().insert(player.id, if known && (IsIconic(window).as_bool() || IsZoomed(window).as_bool()) { place.rcNormalPosition } else { area(window) });
+        lock(&BEFORE).get_or_insert_default().insert(player.id, if known && (minimized(window) || IsZoomed(window).as_bool()) { place.rcNormalPosition } else { area(window) });
         if IsIconic(window).as_bool() || IsZoomed(window).as_bool() { let _ = ShowWindow(window, SW_SHOWNOACTIVATE); }
 
         let (right, top) = (GetSystemMetrics(SM_XVIRTUALSCREEN) + GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN));

@@ -39,6 +39,7 @@ pub mod packs;
 pub mod paths;
 pub mod pictures;
 pub mod places;
+pub mod playtime;
 pub mod players;
 pub mod power;
 pub mod presence;

@@ -469,7 +469,7 @@ pub fn remove(ids: &[String]) {
         list.retain(|account| !ids.contains(&account.id()));
         gone
     };
-    if !gone.is_empty() { let games = super::game_store::take(ids); let mut removed = lock(&REMOVED); removed.push((gone, games)); if removed.len() > 20 { removed.remove(0); } }
+    if !gone.is_empty() { super::playtime::take(ids); let games = super::game_store::take(ids); let mut removed = lock(&REMOVED); removed.push((gone, games)); if removed.len() > 20 { removed.remove(0); } }
 
     { let mut last = lock(&LAST_VALID); if last.is_some_and(|last| ids.contains(&last.to_string())) { *last = None } }
 
@@ -481,6 +481,7 @@ pub fn remove(ids: &[String]) {
 pub fn undo_remove() -> Out<Vec<String>> {
     let Some((gone, games)) = lock(&REMOVED).pop() else { return problem("There is nothing to undo") };
     super::game_store::give_back(games);
+    super::playtime::give_back(&gone.iter().map(|(_, account)| account.id()).collect::<Vec<_>>());
     let mut back = vec![];
     {
         let mut list = lock(&LIST);

@@ -189,7 +189,7 @@ fn answer(url: &str, query: &str, body: &str, me: Option<usize>) -> Option<Answe
     if is(r"GET avatar.roblox.com/v3/outfits/(\d+)/details") { return Some(reply(json!({ "id": 11, "name": "First", "assets": [{ "id": 5 }, { "id": 901 }], "bodyColor3s": { "headColor3": "FFFFFF" }, "scale": { "height": 1.0 }, "playerAvatarType": "R15" }))) }
     if is(r"GET avatar.roblox.com/v2/avatar/users/(\d+)/avatar") { return Some(reply(json!({ "playerAvatarType": "R15", "assets": [{ "id": 5 }] }))) }
 
-    if let Some(id) = asked.is(r"GET apis.roblox.com/universes/v1/places/(\d+)/universe") { return Some(reply(json!({ "universeId": (id != 404).then_some(id + 1000) }))) }
+    if let Some(id) = asked.is(r"GET apis.roblox.com/universes/v1/places/(\d+)/universe") { return Some(reply(json!({ "universeId": (id != 404).then_some(if id / 10 == 88_000 { 88_000 } else { id + 1000 }) }))) }
     if is(r"GET develop.roblox.com/v1/universes/(\d+)/places") { return Some(reply(json!({ "data": [{ "id": 1818, "name": "Main" }, { "id": 1819, "name": "Other" }], "nextPageCursor": null }))) }
     if is("GET games.roblox.com/v1/games") { return Some(reply(json!({ "data": [{ "rootPlaceId": query_of("universeIds").parse::<i64>().unwrap_or(0) - 1000 }] }))) }
 

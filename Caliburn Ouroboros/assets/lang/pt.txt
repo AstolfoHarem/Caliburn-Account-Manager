@@ -1211,3 +1211,8 @@ Pick a time in the next 24 hours	Escolha um horário nas próximas 24 horas
 Replaces the timer at {}	Substitui o timer das {}
 The PC could not be turned off	Não foi possível desligar o PC
 {n} h	{n} h
+Play time	Tempo jogado
+{n} days	{n} dias
+Total	Total
+Reset time	Redefinir tempo
+The play time starts again at 0.	O tempo jogado recomeça em 0.

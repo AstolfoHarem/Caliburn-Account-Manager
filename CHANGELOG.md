@@ -6,6 +6,9 @@
 - A minute before, a notice can stop the timer. Accounts it closed stay closed until you start them again
 - Saved game under Join by: each account goes to its own saved game or private server, also when several join at once
 - FPS limit for each account, in Window settings and in Account control > Performance. Accounts with a limit start about 2 seconds apart, because Roblox has only one settings file for all windows
+- Play time in Game storage: how long an account played each of its saved games today, in 7 days, in 30 days or in total. It counts while the app is open, and recent games from the history are included
+- Fixed: a small window could stay large when it was opened at just the wrong moment
+- Fixed: lists near the right edge of a window went past it
 
 ## 5.2.2
 

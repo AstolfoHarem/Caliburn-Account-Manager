@@ -1,6 +1,6 @@
 //! What each account owns in each game. Kept apart from the logins, so it can be copied or shared safely.
 use super::tools::{Json, Later, lock, new_id, pretty};
-use super::{Out, accounts, log, paths, pictures, problem, ui};
+use super::{Out, accounts, log, paths, pictures, playtime, problem, ui};
 use serde_json::{Map, Value, json};
 use std::collections::HashSet;
 use std::sync::Mutex;
@@ -44,6 +44,13 @@ fn game(game: &Value) -> Value {
 }
 
 pub fn view() -> Value { Value::Object(lock(&GAMES).clone().unwrap_or_default()) }
+/// A game of an account, without its slots.
+pub struct Saved { pub id: String, pub place: i64, pub name: String }
+pub fn saved(account: &str) -> Vec<Saved> {
+    let read = |game: &Value| Saved { id: game["id"].words(), place: game["place"].words().trim().parse().unwrap_or(0), name: game["name"].words() };
+    lock(&GAMES).as_ref().and_then(|all| all.get(account)).map(|games| games.items().iter().map(read).collect()).unwrap_or_default()
+}
+pub fn owners() -> Vec<String> { lock(&GAMES).iter().flat_map(|all| all.keys()).cloned().collect() }
 pub fn was_unreadable() -> bool { UNREADABLE.load(Ordering::Relaxed) }
 
 /// Replaces the games of one account.
@@ -68,6 +75,7 @@ pub fn set(account: &str, games: &Value) -> Out {
     }
 
     SAVE.after(300);
+    playtime::changed(account);
     Ok(())
 }
 

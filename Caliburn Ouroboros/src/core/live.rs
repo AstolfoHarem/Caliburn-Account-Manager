@@ -7,7 +7,7 @@ use super::http::Ask;
 use super::players::{self, Player};
 use super::tools::{Json, lock, now, pause};
 use super::watcher::Follower;
-use super::{Fail, Out, afk, discord, history, in_use, launcher, log, places, power, problem, servers, settings, stage, ui};
+use super::{Fail, Out, afk, discord, history, in_use, launcher, log, places, playtime, power, problem, servers, settings, stage, ui};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -178,6 +178,7 @@ fn number(name: &str, minimum: f64, maximum: f64) -> f64 { settings::number("Rej
 /// Called every second.
 pub fn tick(players: &[Arc<Player>]) {
     let mut news = vec![];
+    let playing: Vec<(u32, i64)>;
 
     {
         let mut windows = lock(&WINDOWS);
@@ -197,8 +198,10 @@ pub fn tick(players: &[Arc<Player>]) {
             news.push((live.player.clone(), if crashed { News::Lost(Loss::of(1)) } else { News::Closed }, live.server()));
         }
         windows.retain(|id, _| players.iter().any(|player| player.id == *id));
+        playing = windows.values().filter(|live| live.phase == Phase::Playing && !live.player.left()).map(|live| (live.player.id, live.place)).collect();
     }
 
+    playtime::follow(&playing, |id| players.iter().find(|player| player.id == id)?.account().map(|account| account.id()));
     for (player, new, server) in news { happened(&player, new, server) }
     come_back();
 }

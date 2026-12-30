@@ -269,6 +269,9 @@ impl Player {
         if shown { quiet > left_after } else if self.tray { quiet > 2.0 } else { quiet > left_after && self.seconds() > 180.0 }
     }
 
+    /// Its window was closed. From the last look at all of them, so it costs nothing.
+    pub fn left(&self) -> bool { let (shown, last) = *lock(&self.seen); shown && last.elapsed().as_secs_f64() > names().2 }
+
     pub fn account(&self) -> Option<Login> { if self.tracker.is_empty() { None } else { accounts::all().into_iter().find(|account| account.read(|data| data.tracker == self.tracker)) } }
 
     /// One in the background place is out of sight already.

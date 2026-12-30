@@ -3,7 +3,7 @@ use super::account::{Account, SAVED_JOB, SAVED_PLACE};
 use super::accounts::{self, Login, State};
 use super::destination::{Destination, place_in};
 use super::tools::{Json, Stop, lock, together};
-use super::{Fail, Out, account_control, afk, avatars, backup, cleanup, client_settings, closing, discord, engine, friends, game_store, history, in_use, inventory, launcher, live, local, log, multi_roblox, packs, paths, places, players, presence, private_servers, problem, program, servers, settings, setup, shell, stage, theme, ui, updater, watcher};
+use super::{Fail, Out, account_control, afk, avatars, backup, cleanup, client_settings, closing, discord, engine, friends, game_store, history, in_use, inventory, launcher, live, local, log, multi_roblox, packs, paths, places, players, playtime, presence, private_servers, problem, program, servers, settings, setup, shell, stage, theme, ui, updater, watcher};
 use crate::browsers::{self, Job, scraper};
 use base64::Engine;
 use serde_json::{Value, json};
@@ -560,6 +560,8 @@ fn games(op: &str, a: &Arguments) -> Out<Value> {
         "servers.regions" => servers::regions(&a.ids(), place_in(&a.text("main")).unwrap_or(0))?,
 
         "store.set" => game_store::set(&a.text("account"), a.get("games"))?,
+        "store.times" => return Ok(playtime::view(&a.text("account"))),
+        "store.resetTime" => playtime::reset(&a.text("account"), &a.text("game")),
         "store.photo" => {
             let text: String = a.raw("data").split_whitespace().collect();
             let Ok(data) = base64::engine::general_purpose::STANDARD.decode(text) else { return problem("This picture could not be read") };

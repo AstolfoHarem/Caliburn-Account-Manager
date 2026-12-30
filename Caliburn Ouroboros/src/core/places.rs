@@ -275,6 +275,13 @@ pub fn universe(place_id: i64) -> Out<i64> {
     Ok(reply.json()["universeId"].whole().unwrap_or(0))
 }
 
+/// What is known about a place without asking Roblox.
+pub fn known(place_id: i64) -> Option<Place> {
+    if let Some(place) = lock(&KNOWN).as_ref().and_then(|known| known.get(&place_id)) { return Some(place.clone()) }
+    let lists = lock(&LISTS);
+    lists.recent.iter().chain(&lists.favorites).find(|place| place.place_id == place_id && place.universe_id > 0 && place.server.is_none()).cloned()
+}
+
 /// Name, icon and universe of a place. Nothing when Roblox does not know it.
 pub fn get(place_id: i64) -> Out<Option<Place>> {
     if place_id <= 0 { return Ok(None) }

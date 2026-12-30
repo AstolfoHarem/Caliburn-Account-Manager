@@ -31,7 +31,7 @@
 | **[Close timer](#close-timer)** | Closes Roblox after some time or at a time of day, and can turn off the PC afterwards |
 | **[Window minimizing](#window-minimizing-and-performance)** | Minimizes, shrinks, mutes and slows down the windows you don't look at |
 | **[Screenshots and status](#screenshots-and-status-on-discord)** | Sends pictures of every window and what it is doing to your Discord channel |
-| **[Game info](#game-info-for-each-account)** | Game, time played, CPU and memory of each account, a history, and notes for each game |
+| **[Game info](#game-info-for-each-account)** | Game, time, CPU and memory of each account, a history, and play time and notes for each game |
 | **[Servers](#servers-and-games)** | Private servers with names and a status, server list with regions, game search |
 | **[Themes](#themes)** | Astolfo, Giselle, Juuzou, Makima, Minimalistic or your own. Changes the colors and every picture |
 | **[Roblox cleanup](#roblox-cleanup)** | Deletes the cache, old versions and logs that Roblox leaves on the disk |
@@ -102,6 +102,7 @@ Anti-AFK, Auto Rejoin, performance and Discord are off until you turn them on. M
 - **Instances**: every open window with its game, time, CPU and memory, and whether it is playing, joining or disconnected.
 - **History**: games, disconnects with the reason, and rejoins.
 - **Game storage**: slots with pictures and notes for each account and game. Search finds an item across all accounts.
+- **Play time**: how long an account played each saved game today, in 7 days, in 30 days or in total.
 - **Compare items**: limiteds, accessories, gear, game passes and more, side by side.
 
 ### Accounts

@@ -1,13 +1,21 @@
 //! Game storage: what each account owns, in slots with notes and pictures. Also the search through all of them, and the pictures in full size.
-use super::{accounts::risen, app::*, drop, inspector::place_in, kit::*, layers::{Col, Dialog, Field, Form, Layer, label_text}, menu::{Drop, Menu, Opt}, motion, paint::*, servers::Bar, sound};
+use super::{accounts::risen, app::*, drop, inspector::place_in, kit::*, layers::{Col, Dialog, Field, Form, Layer, label_text}, menu::{Drop, Menu, Opt, ROW}, motion, paint::*, servers::Bar, sound};
 use egui::{Color32, CursorIcon, Id, Key, Modifiers, Rect, Sense, Ui, Vec2, pos2, vec2};
 use serde_json::{Value, json};
-use std::{collections::HashSet, rc::Rc};
+use std::{collections::{HashMap, HashSet}, rc::Rc};
 
 struct Found { account: Rc<Account>, game: String, game_name: String, slot: Slot, number: usize }
 struct Gallery { name: String, note: String, photos: Vec<String>, index: usize, way: f32 }
 #[derive(Default)]
-pub struct Store { pub filter: String, find: String, hits: Vec<Found>, seen: u64, looked: String, at: Option<usize>, scroll: bool, hit: Option<(String, String)>, gallery: Option<Gallery>, last: bool, pasting: bool }
+pub struct Store { pub filter: String, find: String, hits: Vec<Found>, seen: u64, looked: String, at: Option<usize>, scroll: bool, hit: Option<(String, String)>, gallery: Option<Gallery>, last: bool, pasting: bool,
+    /// How long the games were played by the account in `timed`, and when that was asked.
+    times: HashMap<String, [i64; 4]>, timed: (String, f64),
+    /// Which of the four times is shown.
+    pub range: usize }
+const RANGES: [&str; 4] = ["Today", "7 days", "30 days", "Total"];
+
+/// Hours are enough for a long time.
+fn played(seconds: i64) -> String { match seconds / 60 { m @ 0..60 => format!("{m} min"), m @ 60..6000 if m % 60 > 0 => format!("{} h {} min", m / 60, m % 60), m => format!("{} h", m / 60) } }
 
 /// Stored photos have a name, pictures from Roblox a link.
 pub fn photo_url(name: &str) -> String { if name.starts_with("data:") || name.starts_with("assets/") || name.starts_with("http") { name.to_owned() } else { format!("https://photos.example/{name}") } }
@@ -38,14 +46,58 @@ impl App {
         let serial = self.dialog.as_ref().map_or(0, |d| d.form.serial);
         if form { self.dialog_busy(true) }
         self.ask("store.set", args, move |app, v| match v {
-            Ok(_) => { if form { app.finish_dialog(serial) } done(app) }
+            Ok(_) => { app.store.timed.1 = 0.0; if form { app.finish_dialog(serial) } done(app) }
             Err(e) => { app.games.insert(id, before.unwrap_or_default()); if form { app.form_error(e); } else { app.bad(&e) } }
         });
         false
     }
 
+    /// Asks for the play time when another account is shown, and once a minute while it is looked at.
+    fn load_times(&mut self, account: &str) {
+        let now = motion::now();
+        if self.store.timed.0 != account { self.store.times.clear() } else if self.store.timed.1 > 0.0 && now - self.store.timed.1 < 60.0 { return self.ctx.request_repaint_after_secs((60.05 - (now - self.store.timed.1)) as f32) }
+        self.store.timed = (account.to_owned(), now.max(0.001));
+        let id = account.to_owned();
+        self.ask("store.times", json!({"account": account}), move |app, v| if let Ok(v) = v && app.store.timed.0 == id {
+            app.store.times = v.as_object().into_iter().flatten().map(|(game, t)| (game.clone(), std::array::from_fn(|i| t[i].as_i64().unwrap_or(0)))).collect()
+        })
+    }
+    /// How long the game was played, in the time that is picked on the right.
+    fn time_row(&mut self, ui: &mut Ui, r: Rect, a: &Account, g: &Game) {
+        let c = pal();
+        let p = ui.painter().clone();
+        blend(&p, r, 12.0, 115.0, c.tile_a, c.tile_b);
+        border(&p, r, 12.0, 1.0, c.edge);
+        // Below the dropdown
+        let resp = ui.interact(r, Id::new("play time"), Sense::click());
+        mark(&p, pos2(r.left() + 23.0, r.center().y), "clock", 17.0, c.pink);
+        let x = text_in(&p, Rect::from_min_max(pos2(r.left() + 40.0, r.top()), r.max), "Play time", outfit(14.0, 560), c.dim);
+        let box_ = Rect::from_min_max(pos2(r.right() - 142.0, r.top() + 6.0), r.max - vec2(6.0, 6.0));
+        if let Some(t) = self.store.times.get(&g.id) {
+            // A new time pops in.
+            let (text, id) = (played(t[self.store.range]), Id::new("played"));
+            let shown = (g.id.clone(), text.clone());
+            if ui.ctx().data(|d| d.get_temp::<(String, String)>(id)).as_ref() != Some(&shown) { ui.ctx().data_mut(|d| d.insert_temp(id, shown)); motion::start(id) }
+            let s = 0.6 + 0.4 * motion::settle(motion::part(id, 0.42));
+            let line = Rect::from_min_max(pos2(x + 14.0, r.top()), pos2(box_.left() - 10.0, r.bottom()));
+            moved(ui, line.left_center(), s, Vec2::ZERO, |ui| { text_in(ui.painter(), line, &text, outfit(18.0, 680), c.text); })
+        }
+        self.dd(ui, box_, Id::new("play time range"), "", RANGES[self.store.range.min(3)], ROW, |app| {
+            let options = RANGES.iter().enumerate().map(|(i, name)| Opt::new(*name, "").value(i.to_string())).collect();
+            Menu::new(options, app.store.range.to_string(), |app, o| { app.store.range = o.value.parse().unwrap_or(0).min(3); app.remember() })
+        });
+        if resp.secondary_clicked() {
+            let (a, g) = (a.id.clone(), g.clone());
+            self.point_menu(vec![Opt::title(own(&g.name)), Opt::new("Reset time", "refresh").danger().run(move |app| {
+                let (a, g) = (a.clone(), g.clone());
+                app.confirm(Dialog::new("Reset time", own(&g.name)).text("The play time starts again at 0.").danger(), "Reset", move |app| app.call("store.resetTime", json!({"account": a, "game": g.id}), |app, _| app.store.timed.1 = 0.0))
+            })])
+        }
+    }
+
     pub fn open_library(&mut self) {
         if self.current().is_none() { return }
+        self.store.timed.1 = 0.0;
         self.store.filter.clear();
         self.store.hit = None;
         motion::start(Id::new("slots in"));
@@ -70,6 +122,7 @@ impl App {
             return
         };
         let narrow = self.ctx.content_rect().width() <= 900.0;
+        self.load_times(&a.id);
 
         // The game
         let mut bar = Bar::new(at(room.left() + 22.0, room.top() + if narrow { 8.0 } else { 16.0 }, room.width() - 44.0, 38.0));
@@ -83,7 +136,7 @@ impl App {
         let q = bar.take_start(wide);
         self.dd(ui, q, Id::new("stored game"), "game", &g.name, Drop { radius: 11.0, size: 16.0, color: Some(c.rose) }, |app| {
             let Some((a, g)) = app.stored() else { return Menu::default() };
-            let mut o: Vec<Opt> = app.games_of(&a.id).iter().map(|x| Opt::new(x.name.clone(), "game").image(x.icon.clone()).value(x.id.clone()).count(x.slots.len())).collect();
+            let mut o: Vec<Opt> = app.games_of(&a.id).iter().map(|x| Opt::new(x.name.clone(), "game").image(x.icon.clone()).value(x.id.clone()).note(app.store.times.get(&x.id).map(|t| played(t[app.store.range])).unwrap_or_default()).count(x.slots.len())).collect();
             o.push(Opt::line());
             o.push(Opt::new("Add game", "plus").run(|app| app.edit_game(true)));
             Menu::new(o, g.map(|g| g.id).unwrap_or_default(), move |app, o| { app.select_game(&a.id, &o.value); app.store.filter.clear(); motion::start(Id::new("slots in")) })
@@ -96,6 +149,8 @@ impl App {
         if !g.note.is_empty() { tooltip(ui, q, &g.note) }
         let line_y = room.top() + if narrow { 54.0 } else { 67.0 } + low;
         ui.painter().hline(room.left() + 22.0..=room.right() - 22.0, line_y, (1.0, c.edge));
+        self.time_row(ui, at(room.left() + 22.0, line_y + 12.0, room.width() - 44.0, 46.0), &a, &g);
+        let line_y = line_y + 58.0;
 
         // Slots
         let text = self.store.filter.trim().to_lowercase();
@@ -123,7 +178,7 @@ impl App {
             let w = col.w - 8.0;
             let n = if narrow { 2 } else { 3 };
             let one = (w - 14.0 * (n as f32 - 1.0)) / n as f32;
-            let cover_h = ((r.height() - (room.top() - r.top()) - 361.0) / 2.0).clamp(126.0, 235.0);
+            let cover_h = ((r.height() - (room.top() - r.top()) - 419.0) / 2.0).clamp(126.0, 235.0);
             let info = |ui: &Ui, s: &Slot| block_height(ui.painter(), one - 32.0, if s.note.is_empty() { "Add notes" } else { &s.note }, outfit(14.0, 440));
             if found.is_empty() && !text.is_empty() {
                 let r = col.next(150.0);

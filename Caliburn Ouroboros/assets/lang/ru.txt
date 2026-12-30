@@ -1211,3 +1211,8 @@ Pick a time in the next 24 hours	Выбери время в ближайшие 2
 Replaces the timer at {}	Заменяет таймер на {}
 The PC could not be turned off	Не удалось выключить ПК
 {n} h	{n} ч
+Play time	Время в игре
+{n} days	{n} дней
+Total	Всего
+Reset time	Сбросить время
+The play time starts again at 0.	Время в игре снова начнётся с 0.

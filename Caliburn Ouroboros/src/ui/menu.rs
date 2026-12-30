@@ -261,7 +261,9 @@ impl App {
             let below = screen.bottom() - m.anchor.bottom() - 26.0;
             let up = height.min(340.0) > below && m.anchor.top() - 26.0 > below;
             let h = height.min(340.0).min((if up { m.anchor.top() - 26.0 } else { below }).max(80.0));
-            (at(m.anchor.left().min(screen.right() - w - 20.0).max(20.0), if up { m.anchor.top() - h - 6.0 } else { m.anchor.bottom() + 6.0 }, w, h), up)
+            // At the right edge of a popup it ends where the dropdown ends.
+            let x = if m.anchor.left() + w > screen.right() - 44.0 { m.anchor.right() - w } else { m.anchor.left() };
+            (at(x.min(screen.right() - w - 20.0).max(20.0), if up { m.anchor.top() - h - 6.0 } else { m.anchor.bottom() + 6.0 }, w, h), up)
         };
         m.rect = rect;
         let (leaving, point, chosen, none, find) = (m.leaving, m.point, m.menu.value.clone(), m.menu.none, m.find != m.typed && !m.find.is_empty());

@@ -67,6 +67,7 @@ pub fn finish() {
     engine::end();
     accounts::finish();
     super::history::finish();
+    super::playtime::finish();
     game_store::finish();
     multi_roblox::stop();
     multi_roblox::release_cookies();

@@ -1211,3 +1211,8 @@ Pick a time in the next 24 hours	Wähle eine Zeit in den nächsten 24 Stunden
 Replaces the timer at {}	Ersetzt den Timer um {}
 The PC could not be turned off	Der PC konnte nicht ausgeschaltet werden
 {n} h	{n} h
+Play time	Spielzeit
+{n} days	{n} Tage
+Total	Gesamt
+Reset time	Zeit zurücksetzen
+The play time starts again at 0.	Die Spielzeit beginnt wieder bei 0.

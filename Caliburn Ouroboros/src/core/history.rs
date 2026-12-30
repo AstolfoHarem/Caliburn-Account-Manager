@@ -34,6 +34,13 @@ fn save_now() {
 /// Writes what is still waiting, when the app closes.
 pub fn finish() { if SAVE.used() { save_now() } }
 
+/// A game an account was in, until `at`.
+pub struct Past { pub at: i64, pub place: i64, pub game: String, pub seconds: u64 }
+pub fn lasted(account: &str) -> Vec<Past> {
+    let read = |entry: &Value| Some(Past { at: entry["at"].whole()?, place: entry["place"].whole().unwrap_or(0), game: entry["game"].words(), seconds: entry["seconds"].as_u64().filter(|seconds| *seconds > 0)? });
+    with(|list| list.iter().filter(|entry| entry["id"] == account).filter_map(read).collect())
+}
+
 /// The newest one first.
 pub fn view() -> Value { with(|list| list.iter().rev().cloned().collect()) }
 
