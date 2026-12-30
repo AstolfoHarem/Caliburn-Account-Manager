@@ -250,8 +250,6 @@ Close	Fechar
 Minimize	Minimizar
 Small window	Janela pequena
 Settings	Configurações
-Sakura theme	Tema Sakura
-Midnight theme	Tema Meia-noite
 All groups	Todos os grupos
 Manage groups	Gerenciar grupos
 Manage tags	Gerenciar tags
@@ -868,8 +866,6 @@ Relaunch	Reabrir
 Watcher	Vigia
 Discord	Discord
 Theme	Tema
-Midnight	Meia-noite
-Sakura	Sakura
 Password	Senha
 Group	Grupo
 Groups	Grupos
@@ -1183,3 +1179,13 @@ Nothing is selected	Nada selecionado
 Auto	Auto
 Roblox window size	Tamanho da janela do Roblox
 Width and height	Largura e altura
+Mode	Modo
+Light	Claro
+Dark	Escuro
+New theme	Novo tema
+Open theme folder	Abrir pasta de temas
+Pictures not shown	Imagens não exibidas
+This name can't be used	Este nome não pode ser usado
+This theme already exists	Este tema já existe
+This theme is gone	Este tema não existe mais
+Create	Criar

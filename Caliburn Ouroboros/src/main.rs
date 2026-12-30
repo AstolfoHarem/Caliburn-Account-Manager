@@ -5,7 +5,7 @@ mod core;
 mod cover;
 mod ui;
 
-use crate::core::{Fail, Out, log, paths, pictures, program, settings, setup, shell, updater};
+use crate::core::{Fail, Out, log, packs, paths, pictures, program, settings, setup, shell, updater};
 use std::sync::Arc;
 use ui::run::Start;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -62,11 +62,12 @@ fn start(words: &[String], change: impl FnOnce(&mut Start)) -> Out {
     program::begin(None)?;
 
     ui::MEMORY.set(paths::inside("Interface.json")).ok();
-    ui::PICTURES.set(|url| pictures::load(url).ok()).ok();
+    ui::PICTURES.set(|url| match url.strip_prefix("theme:") { Some(stamp) => packs::sample(stamp), None => pictures::load(url).ok() }).ok();
     let mut start = Start {
         backend: Arc::new(crate::core::call),
         news: Box::new(|news| crate::core::connect(move |event, data| news.send(event, data))),
         scale: settings::number("General", "WindowScale", 0.5, 3.0) as f32,
+        pack: packs::chosen(),
         show: program::show_message(),
         away: None,
         shots: vec![],
@@ -107,7 +108,7 @@ mod checks {
         let options = eframe::NativeOptions { viewport: egui::ViewportBuilder::default().with_transparent(true).with_decorations(false).with_inner_size([900.0, 600.0]).with_position([-3000.0, 100.0]).with_taskbar(false).with_active(false), ..Default::default() };
         let shown = eframe::run_native("gallery", options, Box::new(|cc| {
             ui::paint::install(&cc.egui_ctx);
-            for (name, bytes) in ui::paint::ART { if let Some(i) = ui::paint::decode(bytes, 1400) { let t = ui::paint::upload(&cc.egui_ctx, name, i); ui::paint::look(|l| l.art.insert(name, t)); } }
+            for (name, bytes) in packs::ART { if let Some(i) = ui::paint::decode(bytes, 1400) { let texture = ui::paint::upload(&cc.egui_ctx, name, i); ui::paint::look(|l| l.art.insert(name, Some(ui::paint::Art { texture, place: [None; 3], inside: true, source: String::new() }))); } }
             Ok(Box::new(ui::gallery::Gallery { out, frames: 0 }))
         }));
         if let Err(error) = shown { eprintln!("{error}") }
@@ -128,7 +129,10 @@ mod checks {
 
     /// The window with made-up data, outside the screen. `--demo [plan]…`
     fn demo(args: &[String]) {
-        let mut start = Start { backend: ui::demo::backend(), news: Box::new(ui::demo::connect), scale: 1.0, show: 0, away: None, shots: vec![], steps: vec![], ready: Box::new(|_| {}) };
+        // CALIBURN_THEMES = a folder with a folder Themes in it
+        if let Ok(folder) = std::env::var("CALIBURN_THEMES") { paths::choose(Some(&folder)).ok(); }
+        ui::PICTURES.set(|url| packs::sample(url.strip_prefix("theme:")?)).ok();
+        let mut start = Start { backend: ui::demo::backend(), news: Box::new(ui::demo::connect), scale: 1.0, pack: ui::demo::pack(), show: 0, away: None, shots: vec![], steps: vec![], ready: Box::new(|_| {}) };
         plan(args, &mut start);
         if let Err(error) = ui::run::run(start) { eprintln!("{error}") }
     }
@@ -143,7 +147,7 @@ mod checks {
         let places = crate::core::setup::Places { key: format!(r"Software\CaliburnCheck\{}", base.file_name().unwrap_or_default().to_string_lossy()), menu: base.join("Menu"), desktop: base.join("Desktop") };
         let folder = base.join("Caliburn Account Manager");
         shell::start_with(|program| { println!("started: {} {}", program.file, program.arguments); Ok(()) });
-        let mut plans = Start { backend: ui::demo::backend(), news: Box::new(ui::demo::connect), scale: 1.0, show: 0, away: None, shots: vec![], steps: vec![], ready: Box::new(|_| {}) };
+        let mut plans = Start { backend: ui::demo::backend(), news: Box::new(ui::demo::connect), scale: 1.0, pack: ui::demo::pack(), show: 0, away: None, shots: vec![], steps: vec![], ready: Box::new(|_| {}) };
         plan(&rest[1..], &mut plans);
         let job = package.map_or_else(|| Job::Remove(folder.clone(), rest.get(1).is_some_and(|word| word == "back")), Job::Install);
         if let Err(error) = ui::setup::run(Open { job, places, folder: Some(folder), away: plans.away, shots: plans.shots, steps: plans.steps, sounds: false }) { eprintln!("{error}") }

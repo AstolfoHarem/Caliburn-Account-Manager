@@ -20,6 +20,7 @@ Everything is under Account control or Settings, or in the tools of an account.
 - Friends with their requests, and the items of several accounts next to each other.
 - A backup file with a password.
 - A cleanup for what Roblox leaves on the disk.
+- Themes: folders with pictures and a `theme.ini`, each with a light and a dark side.
 - A list of proxies for the login browser that finds and tests free ones.
 - Seven languages.
 - Signed updates.
@@ -44,6 +45,7 @@ cargo run -- --pack target\release\caliburn-ouroboros.exe files.zip Setup.exe
 - `src/core`: accounts, files, Roblox, launching, Multi Roblox
 - `src/browsers`: the browsers for logging in
 - `src/ui`: windows, animations, sounds
+- `themes/Astolfo`: the theme that is part of the program. `src/core/packs.rs` reads themes, `src/ui/tones.rs` works out their colors
 - `assets/lang`: the languages. One text per line: English, a tab, the translation. `src/ui/lang.rs` explains the placeholders, and `cargo test ui::lang` checks the files
 
 An update is only installed with a file `<name of the zip>.sig` next to the zip in the release. It is made with a private key that is not in this repository. If you publish your own version, put your own public key into `src/core/signature.rs`.

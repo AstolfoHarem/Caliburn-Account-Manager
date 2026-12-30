@@ -250,8 +250,6 @@ Close	Закрыть
 Minimize	Свернуть
 Small window	Мини-окно
 Settings	Настройки
-Sakura theme	Тема «Сакура»
-Midnight theme	Тема «Полночь»
 All groups	Все группы
 Manage groups	Управление группами
 Manage tags	Управление тегами
@@ -868,8 +866,6 @@ Relaunch	Перезапуск
 Watcher	Наблюдатель
 Discord	Discord
 Theme	Тема
-Midnight	Полночь
-Sakura	Сакура
 Password	Пароль
 Group	Группа
 Groups	Группы
@@ -1183,3 +1179,13 @@ Nothing is selected	Ничего не выбрано
 Auto	Авто
 Roblox window size	Размер окна Roblox
 Width and height	Ширина и высота
+Mode	Режим
+Light	Светлая
+Dark	Тёмная
+New theme	Новая тема
+Open theme folder	Открыть папку тем
+Pictures not shown	Изображения не показаны
+This name can't be used	Это имя нельзя использовать
+This theme already exists	Такая тема уже есть
+This theme is gone	Этой темы больше нет
+Create	Создать

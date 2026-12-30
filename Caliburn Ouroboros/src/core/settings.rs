@@ -62,7 +62,8 @@ const DEFAULTS: &[(&str, &[(&str, &str)])] = &[
         ("HideCapture", "false"), // not on screenshots and streams
     ]),
     ("Interface", &[
-        ("Theme", "sakura"),
+        ("Theme", "sakura"), // light, or "midnight" for dark, or "custom" for own colors
+        ("Pack", "Astolfo"), // the folder in Themes
         ("Sounds", "50"),
         ("Animations", "true"),
         ("LoadingScreen", "true"),

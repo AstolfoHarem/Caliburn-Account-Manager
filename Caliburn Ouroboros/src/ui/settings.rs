@@ -370,13 +370,8 @@ impl App {
 
     fn look_tab(&mut self, col: &mut Col) {
         panel(self, col, "l1", |app, col| {
-            let r = row(col, "Theme", "");
-            let items = [("Sakura", "sun"), ("Midnight", "moon"), ("Own colors", "palette")];
-            const NAMES: [&str; 3] = ["sakura", "midnight", "custom"];
-            let now = NAMES.iter().position(|n| *n == app.setting("Interface", "Theme")).unwrap_or(0);
-            let w = seg_width(col.ui, &items);
-            if let Some(i) = seg(col.ui, at(r.right() - w, r.center().y - 17.0, w, 34.0), Id::new("theme tabs"), &items, now, Tabs::Small) { app.set_theme(NAMES[i]) }
-            if now == 2 && app.button_row(col, "Colors", "", vec![Btn::new("Edit", "palette")]).is_some() { app.edit_theme() }
+            app.theme_rows(col);
+            if app.setting("Interface", "Theme") == "custom" && app.button_row(col, "Colors", "", vec![Btn::new("Edit", "palette")]).is_some() { app.edit_theme() }
         });
         panel(self, col, "l2", |app, col| {
             app.slider_row(col, "General", "WindowScale", "Window size", 0.6, 2.0, 0.05, |v| format!("{}%", (v * 100.0).round()), false);
@@ -430,7 +425,7 @@ impl App {
         let mid = col.x + col.w / 2.0;
         let bob = motion::drift(col.ui.ctx(), 3.2, 0.0, 0.04);
         let p = col.ui.painter().clone();
-        if let Some((t, _)) = art("Chibi-Clear") { turned(&p, pos2(mid, col.y + 64.0 - 7.0 * bob), Vec2::splat(104.0), t, WHOLE, (3.0 * bob).to_radians(), Color32::WHITE) }
+        if let Some((t, _)) = art("Chibi") { turned(&p, pos2(mid, col.y + 64.0 - 7.0 * bob), Vec2::splat(104.0), t, WHOLE, (3.0 * bob).to_radians(), Color32::WHITE) }
         col.y += 124.0;
         let g = title(&p, "Caliburn", exo(27.0, 900), 0.0, 400.0, 1);
         let q = pos2(mid - g.size().x / 2.0, col.y - 4.0);

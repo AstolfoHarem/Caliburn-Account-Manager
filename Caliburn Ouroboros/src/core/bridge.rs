@@ -3,7 +3,7 @@ use super::account::{Account, SAVED_JOB, SAVED_PLACE};
 use super::accounts::{self, Login, State};
 use super::destination::{Destination, place_in};
 use super::tools::{Json, Stop, lock, together};
-use super::{Fail, Out, account_control, afk, avatars, backup, cleanup, client_settings, discord, engine, friends, game_store, history, in_use, inventory, launcher, live, local, log, multi_roblox, paths, places, players, presence, private_servers, problem, program, servers, settings, setup, shell, stage, theme, ui, updater, watcher};
+use super::{Fail, Out, account_control, afk, avatars, backup, cleanup, client_settings, discord, engine, friends, game_store, history, in_use, inventory, launcher, live, local, log, multi_roblox, packs, paths, places, players, presence, private_servers, problem, program, servers, settings, setup, shell, stage, theme, ui, updater, watcher};
 use crate::browsers::{self, Job, scraper};
 use base64::Engine;
 use serde_json::{Value, json};
@@ -47,7 +47,7 @@ fn done(result: Out) -> Out<Value> { result.map(|_| Value::Null) }
 
 fn answer(op: &str, a: &Arguments) -> Out<Value> {
     match op.split('.').next().unwrap_or_default() {
-        "answer" | "start" | "backup" | "settings" | "theme" | "update" | "uninstall" | "link" | "log" | "copy" | "faces" | "clipboard" | "cleanup" => app(op, a),
+        "answer" | "start" | "backup" | "settings" | "theme" | "themes" | "update" | "uninstall" | "link" | "log" | "copy" | "faces" | "clipboard" | "cleanup" => app(op, a),
         "accounts" => account_list(op, a),
         "browsers" | "login" | "browse" | "proxies" => logins(op, a),
         "launch" | "players" | "multi" | "version" | "control" | "watcher" => launching(op, a),
@@ -76,6 +76,7 @@ fn app(op: &str, a: &Arguments) -> Out<Value> {
                 "data": paths::data().to_string_lossy(),
                 "settings": settings::all(),
                 "theme": theme::load(None)?,
+                "pack": packs::view(&packs::chosen()),
                 "places": places::view(),
                 "games": game_store::view(),
                 "gamesBroken": game_store::was_unreadable(),
@@ -85,7 +86,10 @@ fn app(op: &str, a: &Arguments) -> Out<Value> {
         }
 
         "start.accounts" => { accounts::load(); return Ok(door()) }
-        "start.ready" => if matches!(accounts::status(), State::Ready | State::New) { engine::start() },
+        "start.ready" => {
+            std::thread::spawn(|| if let Err(error) = packs::prepare() { log::warn(&format!("Themes: {error}")) });
+            if matches!(accounts::status(), State::Ready | State::New) { engine::start() }
+        }
 
         "settings.set" => {
             let (section, name) = (a.text("section"), a.text("name"));
@@ -117,6 +121,11 @@ fn app(op: &str, a: &Arguments) -> Out<Value> {
             theme::save(&values)?;
             return Ok(values);
         }
+
+        "themes.list" => return Ok(packs::all()),
+        "themes.look" => return packs::one(&a.raw("name")),
+        "themes.create" => { let name = packs::create(&a.raw("name"))?; shell::open(&packs::folder(&name).to_string_lossy())?; return Ok(name.into()) }
+        "themes.folder" => { packs::prepare()?; shell::open(&paths::themes().to_string_lossy())? }
 
         "update.check" => return Ok(updater::check()?.unwrap_or_default()),
         "update.install" => updater::install()?,

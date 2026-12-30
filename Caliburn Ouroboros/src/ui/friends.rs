@@ -159,12 +159,12 @@ impl App {
         let p = ui.painter().clone();
         if ui.rect_contains_pointer(r) { p.rect_filled(r, 0.0, rgba(0xff95b914)); }
         if i > 0 { p.hline(r.x_range(), r.top(), (1.0, rgba(0xffb4d01c))); }
-        let face = self.icon("friends.faces", &f.id).or_else(|| art("Chibi"));
+        let face = self.icon("friends.faces", &f.id).or_else(|| art("Face"));
         let round = at(r.left() + 14.0, r.center().y - 18.0, 36.0, 36.0);
         avatar(&p, round, face);
         if !request && f.kind > 0 {
             p.circle_filled(pos2(round.right() - 4.0, round.bottom() - 4.0), 5.5, rgb(0x1b1220));
-            p.circle_filled(pos2(round.right() - 4.0, round.bottom() - 4.0), 3.8, match f.kind { 2 => rgb(0x02b757), 3 => rgb(0x7a4cf0), _ => rgb(0x00a2ff) });
+            p.circle_filled(pos2(round.right() - 4.0, round.bottom() - 4.0), 3.8, match f.kind { 2 => raw(0x02b757), 3 => raw(0x7a4cf0), _ => raw(0x00a2ff) });
         }
 
         let busy = self.friends.busy.contains(&f.id);

@@ -1,22 +1,24 @@
 //! Drawing: colours, gradients, icons, slanted titles, pictures.
 pub use super::lang::{own, tr};
+pub use super::tones::{rgb, rgba};
 use egui::{Color32, Context, FontFamily, FontId, Galley, Id, Mesh, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, TextureHandle, TextureId, TextureOptions, Vec2, epaint::Vertex, pos2, vec2};
 use std::{cell::RefCell, collections::HashMap, sync::Arc};
 
-pub const fn rgb(c: u32) -> Color32 { Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8) }
-/// A colour the way CSS writes it: 0xRRGGBBAA.
-pub const fn rgba(c: u32) -> Color32 {
+/// A color that is the same in every theme.
+pub const fn raw(c: u32) -> Color32 { Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8) }
+/// The same the way CSS writes it: 0xRRGGBBAA.
+pub const fn rawa(c: u32) -> Color32 {
     let a = c & 255;
     Color32::from_rgba_premultiplied(((c >> 24) * a / 255) as u8, (((c >> 16) & 255) * a / 255) as u8, (((c >> 8) & 255) * a / 255) as u8, a as u8)
 }
 pub fn mix(a: Color32, b: Color32, t: f32) -> Color32 { a.lerp_to_gamma(b, t.clamp(0.0, 1.0)) }
 pub fn fade(c: Color32, t: f32) -> Color32 { c.gamma_multiply(t.clamp(0.0, 1.0)) }
-pub fn parse_color(text: &str) -> Color32 { u32::from_str_radix(text.trim().trim_start_matches('#'), 16).map(rgb).unwrap_or(Color32::BLACK) }
+pub fn parse_color(text: &str) -> Color32 { u32::from_str_radix(text.trim().trim_start_matches('#'), 16).map(raw).unwrap_or(Color32::BLACK) }
 
 macro_rules! palette {
     ($($name:ident = $day:expr;)*) => {
         #[derive(Clone, Copy, PartialEq)]
-        pub struct Pal { $(pub $name: Color32,)* /// 0 = Sakura header, 1 = Midnight header
+        pub struct Pal { $(pub $name: Color32,)* /// 0 = light header, 1 = dark header
             pub night: f32, /// 1 with own colours
             pub own: f32, pub square: bool, pub raised: u8, pub label_box: bool, pub heads: bool }
         impl Pal {
@@ -28,7 +30,7 @@ macro_rules! palette {
 palette! {
     pink = rgb(0xff95b9); rose = rgb(0xffb4cd); dim = rgb(0xcebecd); edge = rgba(0xffb7d431); wash = rgba(0xff9ec014);
     light = rgb(0xfff7fb); ink = rgb(0x1b111c); text = rgb(0xfff8fb); field = rgb(0x110c15); field_text = rgb(0xffffff);
-    good = rgb(0x8fe3b4); warn = rgb(0xffcf87); bad = rgb(0xff958f);
+    good = raw(0x8fe3b4); warn = raw(0xffcf87); bad = raw(0xff958f); over = rgb(0x1e111b);
     shell = rgb(0x120c14); work_a = rgb(0x1d131e); work_b = rgba(0x140d17b8); work_c = rgba(0x0e08117a); work_d = rgba(0x110b12af);
     btn_a = rgb(0x2b202c); btn_b = rgb(0x1c151f); btn_text = rgb(0xfff8fb); btn_icon = rgb(0xff95b9); box_a = rgb(0x251925); box_b = rgb(0x140e18);
     card_a = rgba(0x261b27ed); card_b = rgba(0x1a121cca); side_a = rgba(0x2b1e2af7); side_b = rgba(0x180f1bd9); side_c = rgba(0x190e19a6);
@@ -42,18 +44,18 @@ impl Pal {
         Pal { pink: rgb(0xff80b3), light: rgb(0x110b14), ink: rgb(0xfff5fa), btn_icon: rgb(0xff80b3), band_end: rgb(0x351428), lib_band_end: rgb(0x501735), logo_a: rgb(0x661234), logo_b: rgb(0xe74385), title_drop: rgb(0xdf4e91), tag: rgb(0xffb4cd), summary_icon: rgb(0xff80b3), night: 1.0, ..Pal::day() }
     }
     /// Colours the user picked. `get` returns the text saved for a name.
-    pub fn custom(get: impl Fn(&str) -> String) -> Pal {
+    pub fn custom(get: impl Fn(&str) -> String, light: Pal, dark: Pal) -> Pal {
         let c = |name: &str| parse_color(&get(name));
         let yes = |name: &str| get(name).eq_ignore_ascii_case("true");
-        let base = if yes("DarkTopBar") { Pal::midnight() } else { Pal::day() };
+        let base = if yes("DarkTopBar") { dark } else { light };
         let (form, list, button, accent, field) = (c("FormsBG"), c("AccountsBG"), c("ButtonsBG"), c("ButtonsBC"), c("TextBoxesBG"));
         let pale = mix(Color32::WHITE, accent, 0.55);
         Pal {
             pink: accent, rose: mix(accent, Color32::WHITE, 0.25), dim: c("LabelsFC"), edge: fade(c("TextBoxesBC"), 0.8), text: c("FormsFG"), field, field_text: c("TextBoxesFG"),
             shell: form, work_a: fade(form, 0.92), work_b: fade(form, 0.85), work_c: fade(form, 0.78), work_d: fade(form, 0.72),
-            btn_a: button, btn_b: button, box_a: button, box_b: button, btn_text: c("ButtonsFG"), btn_icon: if yes("LightImages") { accent } else { rgb(0x1b111c) },
+            btn_a: button, btn_b: button, box_a: button, box_b: button, btn_text: c("ButtonsFG"), btn_icon: if yes("LightImages") { accent } else { raw(0x1b111c) },
             card_a: list, card_b: list, side_a: list, side_b: list, side_c: list, panel_a: list, panel_b: list, pop_a: list, pop_b: list, menu_a: list, menu_b: list, lib_a: list, lib_b: list, tile_a: list, tile_b: list,
-            pink_a: pale, pink_b: mix(pale, accent, 0.6), pink_c: accent, label: c("AccountsFG"), label_back: c("LabelsBC"),
+            pink_a: pale, pink_b: mix(pale, accent, 0.6), pink_c: accent, over: super::tones::words_on(mix(pale, accent, 0.6), raw(0x1e111b)), label: c("AccountsFG"), label_back: c("LabelsBC"),
             own: 1.0, square: get("ButtonStyle") == "System", raised: match get("ButtonStyle").as_str() { "Popup" => 1, "Standard" => 2, _ => 0 }, label_box: !yes("LabelsTransparent"), heads: yes("ShowHeaders"), ..base
         }
     }
@@ -69,8 +71,14 @@ pub struct Look {
     dots: TextureId,
     round: TextureId,
     keep: Vec<TextureHandle>,
-    pub art: HashMap<&'static str, TextureHandle>,
+    /// Nothing for a picture that a theme does not have
+    pub art: HashMap<&'static str, Option<Art>>,
+    /// The ones from before, while a new theme fades in
+    pub old: HashMap<&'static str, Option<Art>>,
+    pub swap: f32,
 }
+/// A picture of a theme. `place` = how wide a background is and which part of it is seen. `inside` = from the program, not from a file.
+pub struct Art { pub texture: TextureHandle, pub place: [Option<f32>; 3], pub inside: bool, /** Pictures with the same source share a texture. */ pub source: String }
 thread_local!(static LOOK: RefCell<Option<Look>> = const { RefCell::new(None) });
 const ATLAS: usize = 1024;
 
@@ -128,6 +136,20 @@ fn windows_font(name: &str) -> Option<&'static [u8]> {
     }
 }
 
+/// Everything draws itself. Only scroll bars and marked text take their colours from here.
+pub fn bars(ctx: &Context) {
+    ctx.all_styles_mut(|s| {
+        let bar = &mut s.spacing.scroll;
+        (bar.floating, bar.foreground_color, bar.bar_width, bar.floating_width, bar.floating_allocated_width, bar.bar_outer_margin, bar.handle_min_length) = (true, false, 8.0, 5.0, 0.0, 3.0, 28.0);
+        (bar.dormant_handle_opacity, bar.active_handle_opacity, bar.interact_handle_opacity) = (0.75, 0.85, 1.0);
+        (bar.dormant_background_opacity, bar.active_background_opacity, bar.interact_background_opacity) = (0.0, 0.0, 0.0);
+        bar.fade.strength = 0.0;
+        for (state, color) in [(&mut s.visuals.widgets.inactive, 0x99546d), (&mut s.visuals.widgets.hovered, 0xc9708f), (&mut s.visuals.widgets.active, 0xff8db4)] { state.bg_fill = rgb(color); state.corner_radius = egui::CornerRadius::same(4) }
+        s.visuals.selection.bg_fill = rgba(0xff6fa078);
+        s.visuals.text_cursor.stroke = egui::Stroke::new(1.5, rgb(0xff9dc0));
+    });
+}
+
 pub fn install(ctx: &Context) {
     // One family per weight, all from the same two files.
     let mut fonts = egui::FontDefinitions::empty();
@@ -155,18 +177,7 @@ pub fn install(ctx: &Context) {
     fonts.families.insert(FontFamily::Proportional, vec!["o500".into(), "fallback".into(), "symbols".into()]);
     FONTS.with_borrow_mut(|f| f.0 = fonts.clone());
     ctx.set_fonts(fonts);
-    // Everything draws itself. Only scroll bars and marked text take their colours from here.
-    ctx.all_styles_mut(|s| {
-        let bar = &mut s.spacing.scroll;
-        (bar.floating, bar.foreground_color, bar.bar_width, bar.floating_width, bar.floating_allocated_width, bar.bar_outer_margin, bar.handle_min_length) = (true, false, 8.0, 5.0, 0.0, 3.0, 28.0);
-        (bar.dormant_handle_opacity, bar.active_handle_opacity, bar.interact_handle_opacity) = (0.75, 0.85, 1.0);
-        (bar.dormant_background_opacity, bar.active_background_opacity, bar.interact_background_opacity) = (0.0, 0.0, 0.0);
-        bar.fade.strength = 0.0;
-        for (state, color) in [(&mut s.visuals.widgets.inactive, 0x99546d), (&mut s.visuals.widgets.hovered, 0xc9708f), (&mut s.visuals.widgets.active, 0xff8db4)] { state.bg_fill = rgb(color); state.corner_radius = egui::CornerRadius::same(4) }
-        s.visuals.selection.bg_fill = rgba(0xff6fa078);
-        s.visuals.text_cursor.stroke = egui::Stroke::new(1.5, rgb(0xff9dc0));
-    });
-
+    bars(ctx);
     let smooth = TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..TextureOptions::LINEAR };
     let tile = |n: usize, f: &dyn Fn(f32) -> f32| {
         let pixels = (0..n * n).map(|i| { let (x, y) = ((i % n) as f32 + 0.5 - n as f32 / 2.0, (i / n) as f32 + 0.5 - n as f32 / 2.0); Color32::from_white_alpha((f((x * x + y * y).sqrt() / n as f32 * 2.0).clamp(0.0, 1.0) * 255.0) as u8) }).collect();
@@ -176,14 +187,8 @@ pub fn install(ctx: &Context) {
     let dots = ctx.load_texture("dots", tile(32, &|d| (0.52 - d) / 0.12), TextureOptions { wrap_mode: egui::TextureWrapMode::Repeat, ..smooth });
     let round = ctx.load_texture("round", tile(128, &|d| 1.0 - d), TextureOptions::LINEAR);
     let atlas = ctx.load_texture("icons", egui::ColorImage::filled([ATLAS, ATLAS], Color32::TRANSPARENT), TextureOptions::LINEAR);
-    LOOK.with(|l| *l.borrow_mut() = Some(Look { pal: Pal::day(), atlas, cells: HashMap::new(), shelf: [1, 1, 0], dots: dots.id(), round: round.id(), keep: vec![dots, round], art: HashMap::new() }));
+    LOOK.with(|l| *l.borrow_mut() = Some(Look { pal: Pal::day(), atlas, cells: HashMap::new(), shelf: [1, 1, 0], dots: dots.id(), round: round.id(), keep: vec![dots, round], art: HashMap::new(), old: HashMap::new(), swap: 1.0 }));
 }
-
-pub const ART: [(&str, &[u8]); 9] = [
-    ("Spark", include_bytes!("../../assets/Spark.png")), ("Sakura-Base", include_bytes!("../../assets/Sakura-Base.png")), ("Midnight-Base", include_bytes!("../../assets/Midnight-Base.png")),
-    ("Chibi", include_bytes!("../../assets/Chibi.png")), ("Chibi-Clear", include_bytes!("../../assets/Chibi-Clear.png")), ("Sakura-Banner", include_bytes!("../../assets/Sakura-Banner.png")),
-    ("Midnight-Banner", include_bytes!("../../assets/Midnight-Banner.png")), ("Ribbons", include_bytes!("../../assets/Ribbons.png")), ("Midnight", include_bytes!("../../assets/Midnight.png")),
-];
 
 /// Turns picture bytes into pixels. `largest` keeps big pictures from filling the memory.
 pub fn decode(bytes: &[u8], largest: u32) -> Option<egui::ColorImage> {
@@ -195,7 +200,13 @@ pub fn decode(bytes: &[u8], largest: u32) -> Option<egui::ColorImage> {
 pub fn upload(ctx: &Context, name: &str, picture: egui::ColorImage) -> TextureHandle {
     ctx.load_texture(name, picture, TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..TextureOptions::LINEAR })
 }
-pub fn art(name: &str) -> Option<(TextureId, Vec2)> { look(|l| l.art.get(name).map(|t| (t.id(), t.size_vec2()))) }
+/// A picture of the theme.
+pub fn art(name: &str) -> Option<(TextureId, Vec2)> { look(|l| l.art.get(name)?.as_ref().map(|a| (a.texture.id(), a.texture.size_vec2()))) }
+/// The same with how strong it is drawn: the one from before leaves while the new one comes.
+pub fn arts(name: &str) -> Vec<(TextureId, Vec2, f32, [Option<f32>; 3])> {
+    look(|l| [(&l.old, 1.0 - l.swap), (&l.art, l.swap)].into_iter().filter(|x| x.1 > 0.0).filter_map(|(all, t)| all.get(name)?.as_ref().map(|a| (a.texture.id(), a.texture.size_vec2(), t, a.place))).collect())
+}
+pub fn pixels(picture: &image::RgbaImage) -> egui::ColorImage { egui::ColorImage::from_rgba_unmultiplied([picture.width() as usize, picture.height() as usize], picture.as_raw()) }
 
 // Text
 

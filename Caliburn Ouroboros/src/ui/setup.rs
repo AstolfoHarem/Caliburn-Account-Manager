@@ -1,6 +1,6 @@
 //! The window that installs the app, and the one that removes it.
 use super::{accounts::logo, kit::*, layers::{Col, banner, stripe}, loading::bar, motion, paint::{self, *}, sound, window::Window};
-use crate::core::{Fail, Out, program::TITLE, setup::{self, Package, Places, Wish}, shell};
+use crate::core::{Fail, Out, packs, program::TITLE, setup::{self, Package, Places, Wish}, shell};
 use egui::{Color32, Id, Key, Rect, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
 use std::{path::PathBuf, sync::mpsc};
 use windows::Win32::Foundation::HWND;
@@ -35,7 +35,7 @@ pub fn run(start: Start) -> eframe::Result {
     let ([x, y, w, h], dpi) = Window::start(1.0);
     let middle = [(x + w / 2) as f32 / dpi - SIZE.x / 2.0, (y + h / 2) as f32 / dpi - SIZE.y / 2.0];
     let place = start.away.map_or(middle, |(x, y)| [x as f32 / dpi, y as f32 / dpi]);
-    let icon = image::load_from_memory(include_bytes!("../../assets/Icon.png")).map(|i| i.into_rgba8()).ok().map(|i| egui::IconData { width: i.width(), height: i.height(), rgba: i.into_raw() }).unwrap_or_default();
+    let icon = super::themes::icon(packs::FIRST);
     let title = title_of(&start.job);
     let mut viewport = egui::ViewportBuilder::default().with_title(&title).with_transparent(true).with_decorations(false).with_has_shadow(false).with_resizable(false).with_maximize_button(false).with_drag_and_drop(false).with_icon(icon).with_inner_size(SIZE).with_position(place);
     if start.away.is_some() { viewport = viewport.with_taskbar(false).with_active(false) }
@@ -52,7 +52,7 @@ pub fn run(start: Start) -> eframe::Result {
         shell::set_owner(handle.0 as isize);
         sound::volume(if start.sounds { 50.0 } else { 0.0 });
         let (tx, rx) = mpsc::channel();
-        for (name, bytes) in paint::ART.into_iter().filter(|a| ["Spark", "Sakura-Banner", "Chibi-Clear", "Ribbons"].contains(&a.0)) {
+        for (name, bytes) in packs::ART.into_iter().filter(|a| ["Spark", "Banner-Light", "Chibi", "Background-Light"].contains(&a.0)) {
             let (tx, ctx) = (tx.clone(), cc.egui_ctx.clone());
             std::thread::spawn(move || { if let Some(p) = paint::decode(bytes, 1400) { tx.send(News::Art(name, p)).ok(); ctx.request_repaint() } });
         }
@@ -134,7 +134,7 @@ impl Setup {
     fn receive(&mut self) {
         while let Ok(news) = self.rx.try_recv() {
             match news {
-                News::Art(name, picture) => { let t = paint::upload(&self.ctx, name, picture); paint::look(|l| l.art.insert(name, t)); }
+                News::Art(name, picture) => { let texture = paint::upload(&self.ctx, name, picture); paint::look(|l| l.art.insert(name, Some(Art { texture, place: [None; 3], inside: true, source: String::new() }))); }
                 News::Step(share) => self.goal = self.goal.max(share),
                 News::Picked(folder) => { self.picking = false; if !folder.as_os_str().is_empty() { self.folder = setup::own_folder(&folder).to_string_lossy().into_owned(); self.error.clear() } }
                 News::Ready(result) => self.result = Some(result),
@@ -156,7 +156,7 @@ impl Setup {
         let p = ui.painter().clone();
         shadow(&p, r, 22.0, 6.0, 14.0, rgba(0x05040790));
         p.rect_filled(r, 22.0, c.shell);
-        if let Some((t, size)) = art("Ribbons") { cover(&p, r, 22.0, t, size, Color32::from_white_alpha(150)) }
+        if let Some((t, size)) = art("Background-Light") { cover(&p, r, 22.0, t, size, Color32::from_white_alpha(150)) }
         gradient(&p, r, 22.0, 170.0, &[(0.0, fade(c.lib_a, 0.92)), (1.0, fade(c.lib_a, 0.72))]);
 
         let band = Rect::from_min_size(r.min, vec2(r.width(), 122.0));
@@ -208,8 +208,8 @@ impl Setup {
     fn draw_error(&self, ui: &Ui, body: Rect) {
         if self.error.is_empty() { return }
         let r = at(body.left(), body.bottom() - 30.0, body.width(), 20.0);
-        mark(ui.painter(), pos2(r.left() + 8.0, r.center().y), "alert", 16.0, rgb(0xff91ad));
-        text_in(ui.painter(), Rect::from_min_max(pos2(r.left() + 23.0, r.top()), r.max), &self.error, outfit(13.5, 540), rgb(0xff91ad));
+        mark(ui.painter(), pos2(r.left() + 8.0, r.center().y), "alert", 16.0, raw(0xff91ad));
+        text_in(ui.painter(), Rect::from_min_max(pos2(r.left() + 23.0, r.top()), r.max), &self.error, outfit(13.5, 540), raw(0xff91ad));
     }
 
     fn draw_license(&mut self, ui: &mut Ui, body: Rect) {
@@ -266,8 +266,8 @@ impl Setup {
         let p = ui.painter().clone();
         text_in(&p, at(body.left(), body.top() + 42.0, body.width(), 20.0), &self.folder, outfit(13.5, 500), c.dim);
         let on = self.everything;
-        if self.switch(ui, at(body.left(), body.top() + 80.0, body.width(), 40.0), "Delete accounts and settings too", "trash", on, if on { rgb(0xff91ad) } else { c.pink }) { self.everything = !on }
-        let (text, color) = if self.everything { ("Saved accounts, settings and game storage are deleted. This cannot be undone.", rgb(0xff91ad)) } else { ("Your accounts and settings stay in this folder.", c.dim) };
+        if self.switch(ui, at(body.left(), body.top() + 80.0, body.width(), 40.0), "Delete accounts and settings too", "trash", on, if on { raw(0xff91ad) } else { c.pink }) { self.everything = !on }
+        let (text, color) = if self.everything { ("Saved accounts, settings and game storage are deleted. This cannot be undone.", raw(0xff91ad)) } else { ("Your accounts and settings stay in this folder.", c.dim) };
         text_in(&p, at(body.left() + 2.0, body.top() + 130.0, body.width(), 20.0), text, outfit(13.5, 500), color);
         self.draw_error(ui, body)
     }
@@ -299,7 +299,7 @@ impl Setup {
 
     /// Stands on `feet`.
     fn chibi(&self, ui: &Ui, feet: egui::Pos2, tall: f32, wide: f32, high: f32) {
-        let Some((t, size)) = art("Chibi-Clear") else { return };
+        let Some((t, size)) = art("Chibi") else { return };
         let (w, h) = (tall * size.x / size.y * wide, tall * high);
         turned(ui.painter(), pos2(feet.x, feet.y - h / 2.0), vec2(w, h), t, WHOLE, 0.0, Color32::WHITE)
     }

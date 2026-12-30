@@ -250,8 +250,6 @@ Close	Tutup
 Minimize	Minimalkan
 Small window	Jendela kecil
 Settings	Pengaturan
-Sakura theme	Tema Sakura
-Midnight theme	Tema Midnight
 All groups	Semua grup
 Manage groups	Kelola grup
 Manage tags	Kelola tag
@@ -868,8 +866,6 @@ Relaunch	Buka ulang
 Watcher	Pengawas
 Discord	Discord
 Theme	Tema
-Midnight	Midnight
-Sakura	Sakura
 Password	Password
 Group	Grup
 Groups	Grup
@@ -1183,3 +1179,13 @@ Nothing is selected	Tidak ada yang dipilih
 Auto	Otomatis
 Roblox window size	Ukuran jendela Roblox
 Width and height	Lebar dan tinggi
+Mode	Mode
+Light	Terang
+Dark	Gelap
+New theme	Tema baru
+Open theme folder	Buka folder tema
+Pictures not shown	Gambar tidak ditampilkan
+This name can't be used	Nama ini tidak bisa dipakai
+This theme already exists	Tema ini sudah ada
+This theme is gone	Tema ini sudah tidak ada
+Create	Buat

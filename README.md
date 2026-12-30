@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="Caliburn%20Ouroboros/assets/Icon.png" width="120" alt="">
+<img src="Caliburn%20Ouroboros/themes/Astolfo/Icon.png" width="120" alt="">
 
 # Caliburn Account Manager
 
@@ -32,6 +32,7 @@
 | **[Screenshots and status](#screenshots-and-status-on-discord)** | Sends pictures of every window and what it is doing to your Discord channel |
 | **[Game info](#game-info-for-each-account)** | Game, time played, CPU and memory of each account, a history, and notes for each game |
 | **[Servers](#servers-and-games)** | Private servers with names and a status, server list with regions, game search |
+| **[Themes](#themes)** | Changes the colors and every picture of the app, also with your own |
 | **[Roblox cleanup](#roblox-cleanup)** | Deletes the cache, old versions and logs that Roblox leaves on the disk |
 
 ## Download
@@ -112,9 +113,21 @@ Anti-AFK, Auto Rejoin, performance and Discord are off until you turn them on. M
 
 Settings > General > Roblox cleanup shows how much space each part takes, and you pick what goes: the cache, old versions and installer files, logs and crash reports, and what login browsers left behind. Your accounts, the Roblox login, its settings and the current version stay. The cache can only go while Roblox is closed, and Roblox loads it again when you play.
 
+### Themes
+
+Settings > Look has a list of themes, each with a light and a dark side. **Astolfo** is the first one. A theme changes the colors, the background, the banner, the loading screen, the small figure, the picture of accounts without one, and the icon in the taskbar.
+
+To make your own:
+
+1. Press **+** next to the list and give it a name. Its folder opens.
+2. Put in `Background.png` and `Chibi.png`. That is enough. The colors come from the pictures.
+3. Go back to the app. The theme changes by itself, also when you change a file later.
+
+`theme.ini` in the folder lists the names and sizes of all pictures, also for only the light or the dark side, and the colors you can set yourself. A theme is only this folder, so you can send it to others. They put it into their folder `Themes`.
+
 ### The app itself
 
-- Light and dark theme, animations, sounds, and a small window.
+- Light, dark or your own colors, animations, sounds, and a small window.
 - `Ctrl+K` finds every account, action, page and setting.
 - English, Español, Português (Brasil), Français, Deutsch, Русский and Bahasa Indonesia.
 - Updates are signed. The app refuses one that is not.

@@ -167,7 +167,7 @@ impl App {
     /// The faint picture behind lists.
     pub fn art_back(&mut self, p: &egui::Painter, r: Rect, radius: f32, strength: f32) {
         let c = pal();
-        if let Some((t, size)) = art(if c.night > 0.5 { "Midnight" } else { "Ribbons" }) { cover(p, r, radius, t, size, Color32::from_white_alpha((strength * 255.0) as u8)) }
+        for (t, size, part, _) in arts(if c.night > 0.5 { "Background-Dark" } else { "Background-Light" }) { cover(p, r, radius, t, size, Color32::from_white_alpha((strength * part * 255.0) as u8)) }
     }
     /// The picture in a header, faded at both sides. `right` = its distance from the right side, `y` = 0 top, 1 bottom.
     #[allow(clippy::too_many_arguments)]
@@ -176,15 +176,16 @@ impl App {
 #[allow(clippy::too_many_arguments)]
 pub fn banner(p: &egui::Painter, box_: Rect, fill: Rect, height: f32, right: f32, y: f32, left_fade: [f32; 2], right_fade: [f32; 2], radius: f32) {
     let c = pal();
-    for (name, alpha) in [("Sakura-Banner", 1.0 - c.night), ("Midnight-Banner", c.night)] {
+    for (name, alpha) in [("Banner-Light", 1.0 - c.night), ("Banner-Dark", c.night)] {
         if alpha <= 0.0 { continue }
-        let Some((t, size)) = art(name) else { continue };
-        let h = box_.height() * height;
-        let w = h * size.x / size.y;
-        let place = at(box_.right() - right - w, box_.top() + (box_.height() - h) * y, w, h);
-        let wide = box_.width();
-        let white = Color32::from_white_alpha((alpha * 255.0) as u8);
-        picture_mask(p, fill, radius, t, place, 90.0, &[(left_fade[0], NONE), (left_fade[1], white), (1.0 - right_fade[0] / wide, white), (1.0 - right_fade[1] / wide, NONE)]);
+        for (t, size, part, _) in arts(name) {
+            let h = box_.height() * height;
+            let w = h * size.x / size.y;
+            let place = at(box_.right() - right - w, box_.top() + (box_.height() - h) * y, w, h);
+            let wide = box_.width();
+            let white = Color32::from_white_alpha((alpha * part * 255.0) as u8);
+            picture_mask(p, fill, radius, t, place, 90.0, &[(left_fade[0], NONE), (left_fade[1], white), (1.0 - right_fade[0] / wide, white), (1.0 - right_fade[1] / wide, NONE)]);
+        }
     }
 }
 
@@ -309,10 +310,10 @@ pub fn warn_box(col: &mut Col, icon: &'static str, text: &str) {
     let h = block_height(col.ui.painter(), col.w - 52.0, text, outfit(13.0, 500));
     let r = col.next(h + 20.0);
     let p = col.ui.painter();
-    p.rect_filled(r, 11.0, rgba(0xa7772e24));
-    border(p, r, 11.0, 1.0, rgba(0xffcf8759));
+    p.rect_filled(r, 11.0, rawa(0xa7772e24));
+    border(p, r, 11.0, 1.0, rawa(0xffcf8759));
     mark(p, pos2(r.left() + 21.0, r.center().y), icon, 18.0, c.warn);
-    text_block(p, pos2(r.left() + 40.0, r.top() + 10.0), r.width() - 52.0, text, outfit(13.0, 500), rgb(0xffe2b4));
+    text_block(p, pos2(r.left() + 40.0, r.top() + 10.0), r.width() - 52.0, text, outfit(13.0, 500), raw(0xffe2b4));
 }
 
 #[derive(Clone)]
@@ -436,11 +437,11 @@ impl App {
             let top = p.with_clip_rect(band.intersect(p.clip_rect()));
             let tall = Rect::from_min_size(band.min, vec2(band.width(), band.height() + 40.0));
             gradient(&top, tall, 20.0, 105.0, &[(0.0, c.light), (0.51, c.light), (1.0, c.band_end)]);
-            for (name, alpha) in [("Sakura-Banner", 1.0 - c.night), ("Midnight-Banner", c.night)] {
-                if alpha > 0.0 && let Some((t, size)) = art(name) {
+            for (name, alpha) in [("Banner-Light", 1.0 - c.night), ("Banner-Dark", c.night)] {
+                for (t, size, part, _) in arts(name).into_iter().filter(|_| alpha > 0.0) {
                     let w = band.width().min(560.0) + 4.0;
                     let h = w * size.y / size.x;
-                    let white = Color32::from_white_alpha((alpha * 255.0) as u8);
+                    let white = Color32::from_white_alpha((alpha * part * 255.0) as u8);
                     let left = 1.0 - w / band.width();
                     picture_mask(&top, tall, 20.0, t, at(band.right() - w + 4.0, band.center().y - h / 2.0 + 2.0, w, h), 90.0, &[(left, NONE), (left + 0.35, white), (1.0, white)]);
                 }
@@ -471,7 +472,7 @@ impl App {
                 let from = col.y;
                 let parts = std::mem::take(&mut d.parts);
                 d.parts = parts.into_iter().map(|mut part| { part(self, col, &mut d.form); part }).collect();
-                if !d.error.is_empty() { col.text(&d.error, 14.0, 500, rgb(0xff91ad)) }
+                if !d.error.is_empty() { col.text(&d.error, 14.0, 500, raw(0xff91ad)) }
                 used = col.y - col.gap - from + 34.0;
             });
             if (used - d.height).abs() > 0.5 { d.height = used; self.ctx.request_repaint() }
@@ -483,7 +484,7 @@ impl App {
             let mut x = tools.left() + 15.0;
             for (i, e) in d.extras.iter().enumerate() {
                 let id = Id::new(("extra", serial, i));
-                let clicked = if e.look >= 3 { let mut b = Ic::new(e.icon, e.text.as_str()); if e.look == 4 { b = b.color(rgb(0xff91ad)) } let hit = b.show(ui, at(x, tools.top() + 15.0, 30.0, 30.0), id); x += 36.0; hit } else {
+                let clicked = if e.look >= 3 { let mut b = Ic::new(e.icon, e.text.as_str()); if e.look == 4 { b = b.color(raw(0xff91ad)) } let hit = b.show(ui, at(x, tools.top() + 15.0, 30.0, 30.0), id); x += 36.0; hit } else {
                     let b = Btn::new(e.text.as_str(), e.icon);
                     let b = match e.look { 1 => b.pink(), 2 => b.danger(), _ => b };
                     let w = b.width(ui);
@@ -607,7 +608,7 @@ impl App {
                     gradient(&p, r, 17.0, 108.0, &[(0.0, rgb(0x623048)), (0.3, rgb(0x251622)), (1.0, rgb(0x150c18))]);
                     let color = match t.kind { "ok" => c.good, "warn" => c.warn, "bad" => c.bad, _ => c.pink };
                     if t.time > 0.0 { let low = p.with_clip_rect(Rect::from_min_max(pos2(r.left(), r.bottom() - 3.0), pos2(r.left() + r.width() * t.left / t.time, r.bottom())).intersect(p.clip_rect())); low.rect_filled(r, 17.0, c.pink); }
-                    border(&p, r, 17.0, 1.0, if t.kind == "bad" { rgba(0xff958fa8) } else { rgba(0xff9bbc99) });
+                    border(&p, r, 17.0, 1.0, if t.kind == "bad" { rawa(0xff958fa8) } else { rgba(0xff9bbc99) });
                     let bob = motion::drift(ui.ctx(), 1.8, 0.0, 0.04);
                     if let Some((tex, _)) = art("Chibi") { turned(&p, pos2(r.left() + 31.0, r.center().y - 5.0 * bob), Vec2::splat(44.0), tex, WHOLE, (3.0 * bob).to_radians(), Color32::WHITE) }
                     let mark_at = pos2(r.left() + 48.0, r.bottom() - 18.0);

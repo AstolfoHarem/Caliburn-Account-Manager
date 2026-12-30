@@ -220,7 +220,7 @@ impl App {
                 if col.ui.rect_contains_pointer(r) { p.rect_filled(r, 0.0, rgba(0xff95b914)); }
                 p.hline(r.x_range(), r.top(), (1.0, rgba(0xffb4d01c)));
                 let account = self.account(&e.id);
-                let face = account.as_ref().and_then(|a| self.face(a)).or_else(|| art("Chibi"));
+                let face = account.as_ref().and_then(|a| self.face(a)).or_else(|| art("Face"));
                 avatar(&p, at(r.left() + 12.0, r.center().y - 15.0, 30.0, 30.0), face);
                 let name = account.map_or_else(|| if hide { "Account".into() } else { e.name.clone() }, |a| self.name(&a));
                 let (what, icon, color) = e.shown();

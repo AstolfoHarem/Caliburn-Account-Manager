@@ -28,6 +28,8 @@ pub mod setup;
 pub mod sound;
 pub mod storage;
 pub mod tags;
+pub mod themes;
+pub mod tones;
 pub mod window;
 
 /// Where the open account, closed groups and chosen games are kept. Not set in demos.

@@ -9,6 +9,7 @@ impl Section {
     pub fn get(&self, name: &str) -> Option<&str> { self.values.iter().find(|value| value.0 == name).map(|value| value.1.as_str()) }
     pub fn exists(&self, name: &str) -> bool { self.get(name).is_some() }
     pub fn clear(&mut self) { self.values.clear() }
+    pub fn pairs(&self) -> &[(String, String)] { &self.values }
 
     /// An empty value removes the name.
     pub fn set(&mut self, name: &str, value: &str) {

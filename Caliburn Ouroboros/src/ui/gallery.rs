@@ -31,7 +31,7 @@ impl eframe::App for Gallery {
         blend(&p, r, 16.0, 119.0, c.card_a, c.card_b); border(&p, r, 16.0, 1.0, c.edge);
         dot(&p, pos2(60.0, 445.0), c.good, true, 0.5);
         dashed(&p, Rect::from_min_size(pos2(250.0, 400.0), vec2(120.0, 90.0)), 12.0, c.pink);
-        for (i, name) in ["Chibi-Clear", "Sakura-Banner", "Spark"].into_iter().enumerate() { if let Some((t, size)) = art(name) { let h = 200.0; picture(&p, Rect::from_min_size(pos2(400.0 + i as f32 * 170.0, 300.0), vec2(160.0, (160.0 * size.y / size.x).min(h))), 14.0, t, Color32::WHITE) } }
+        for (i, name) in ["Chibi", "Banner-Light", "Spark"].into_iter().enumerate() { if let Some((t, size)) = art(name) { let h = 200.0; picture(&p, Rect::from_min_size(pos2(400.0 + i as f32 * 170.0, 300.0), vec2(160.0, (160.0 * size.y / size.x).min(h))), 14.0, t, Color32::WHITE) } }
         Mark::new("gear", 26.0, c.pink).turn(20.0).draw(&p, pos2(330.0, 230.0));
         Mark::new("star", 26.0, c.pink).fill(true).draw(&p, pos2(370.0, 230.0));
         if self.frames == 4 { shoot(ui.ctx(), self.out.clone(), true) }

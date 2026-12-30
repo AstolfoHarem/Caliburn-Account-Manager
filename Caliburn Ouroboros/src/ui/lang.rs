@@ -218,6 +218,13 @@ mod tests {
         }
     }
     #[test]
+    fn themes_are_translated() {
+        for language in &LANGUAGES[1..] {
+            let table = Table::new(language.0);
+            for text in ["Theme", "Mode", "Light", "Dark", "Own colors", "New theme", "Open folder", "Open theme folder", "Create", "Name", "Pictures not shown", "Enter a name", "This name can't be used", "This theme already exists", "This theme is gone"] { assert!(table.find(text).is_some(), "{}: {text}", language.0) }
+        }
+    }
+    #[test]
     fn window_size_is_translated() {
         for language in &LANGUAGES[1..] {
             let table = Table::new(language.0);

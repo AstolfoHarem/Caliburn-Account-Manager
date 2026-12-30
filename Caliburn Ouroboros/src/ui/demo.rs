@@ -1,5 +1,6 @@
 //! Made-up data for looking at the window without accounts. Not part of the finished program.
 use super::{app::{Backend, new_id, flag, list, millis, text}, run::News};
+use crate::core::packs;
 use serde_json::{Value, json};
 use std::{sync::{Arc, Mutex, OnceLock}, thread::sleep, time::Duration};
 
@@ -19,7 +20,7 @@ fn accounts() -> Vec<Value> {
 }
 fn settings() -> Value {
     let mut v: Value = serde_json::from_str(r#"{"General":{"History":"true","CheckForUpdates":"true","AccountJoinDelay":"8","AsyncJoin":"false","EnableMultiRbx":"true","HideRbxAlert":"false","CloseTrayRoblox":"true","DisableAgingAlert":"false","DisableImages":"false","WindowNames":"true","HideUsernames":"false","SavePasswords":"true","ServerRegionFormat":"<city>, <countryCode>","MaxRecentGames":"8","ShufflePicked":"true","ShuffleChoosesLowestServer":"false","ShufflePageCount":"5","IPApiLink":"http://ip-api.com/json/<ip>","WindowScale":"1.0","ScaleFonts":"true","AutoCookieRefresh":"true","AutoCloseLastProcess":"true","ShowPresence":"true","PresenceUpdateRate":"5","CheckSessions":"true","ConfirmBatch":"true","UnlockFPS":"false","MaxFPSValue":"120","CustomClientSettings":"","SavedPlaceId":"5130598377","SavedJobId":"","SavedFollowUser":"","IsTeleport":"false","UseOldJoin":"false","Browser":"builtin","Stealth":"true","UseProxies":"false","ProxyTimeout":"3000","ProxyTestLimit":"10","NopechaKey":"","NopechaAutoSolve":"false","ShowGroups":"true","Sort":"manual"},
-        "Interface":{"Theme":"sakura","Sounds":"0","Animations":"true","LoadingScreen":"true","AlwaysOnTop":"false","Language":"","ServerView":"grid"},"Developer":{"DevMode":"false"},
+        "Interface":{"Theme":"sakura","Pack":"Astolfo","Sounds":"0","Animations":"true","LoadingScreen":"true","AlwaysOnTop":"false","Language":"","ServerView":"grid"},"Developer":{"DevMode":"false"},
         "AccountControl":{"StartOnLaunch":"false","AutoMinimize":"false","MinimizePicked":"true","Opacity":"100","AutoCloseExcess":"false","MaximumInstances":"0","AutoRelaunch":"false","RelaunchWait":"30","RelaunchDelay":"60","RelaunchPlaceId":"","RelaunchJobId":"","SyncSource":"1000","SyncTargets":"1001,1002","RelaunchTargets":"1000,1004","PersistenceFollow":"false","AutoGrid":"false","WindowSize":"Auto","WindowWidth":"800","WindowHeight":"600"},
         "AntiAfk":{"Enabled":"true","Way":"press","Key":"zoom","Minutes":"17","NotFullScreen":"false","Reset":"false"},"Rejoin":{"Enabled":"true","SameServer":"true","Wait":"5","Tries":"5"},"Performance":{"MuteBackground":"true","SavePower":"false"},
         "Discord":{"Webhook":"","Joined":"true","Lost":"true","Rejoined":"true","Failed":"true","Opened":"false","Closed":"false","Report":"false","Pictures":"false","Minutes":"30"},
@@ -28,11 +29,18 @@ fn settings() -> Value {
     for (name, value) in std::env::var("CALIBURN_DEMO").unwrap_or_default().split_whitespace().filter_map(|x| x.split_once('=')) { if let Some((a, b)) = name.split_once('.') { v[a][b] = json!(value) } }
     v
 }
+/// The theme of the demo. `Interface.Pack=Name` picks another one from the folder in CALIBURN_THEMES.
+static PACK: Mutex<String> = Mutex::new(String::new());
+pub fn pack() -> String {
+    let mut now = PACK.lock().unwrap();
+    if now.is_empty() { *now = text(&settings()["Interface"], "Pack") }
+    now.clone()
+}
 fn theme() -> Value { json!({"AccountsBG": "#1E141F", "AccountsFG": "#FFF8FB", "ButtonsBG": "#2B202C", "ButtonsFG": "#FFF8FB", "ButtonsBC": "#FF95B9", "ButtonStyle": "Flat", "FormsBG": "#120C14", "FormsFG": "#FFF8FB", "DarkTopBar": "False", "ShowHeaders": "True", "TextBoxesBG": "#110C15", "TextBoxesFG": "#FFFFFF", "TextBoxesBC": "#4A3341", "LabelsBC": "#211721", "LabelsFC": "#CEBECD", "LabelsTransparent": "True", "LightImages": "True"}) }
 fn proxy(i: usize) -> Value { json!({"id": format!("p{i}"), "type": (["HTTP", "SOCKS4", "SOCKS5"][i % 3]), "address": format!("203.0.{}.{}:{}", i % 113, 1 + i * 7 % 250, [8080, 4145, 1080][i % 3]), "login": false, "country": (["DE", "US", "FR", "ID", "BR", "US"][i % 6])}) }
 fn slot(name: &str, note: &str, photos: &[&str]) -> Value { json!({"id": new_id(), "name": name, "note": note, "photos": photos}) }
 fn games() -> Value {
-    json!({"1000": [{"id": "g1", "name": "A Universal Time", "place": "5130598377", "note": "Event stands stay here. Extra arrows go to SakuraVault.", "slots": [slot("Main loadout", "Equipped for raids. Keep the spare blade here.", &["assets/Chibi.png", "assets/Spark.png"]), slot("Event storage", "18 crystals saved for the next event.", &["assets/Spark.png"]), slot("Trade offers", "Fox mask is for Rider.", &[]), slot("Consumables", "6 potions left.", &[])]}, {"id": "g2", "name": "Blox Fruits", "place": "2753915549", "note": "", "slots": [slot("Fruit storage", "Light, ice and flame", &[])]}],
+    json!({"1000": [{"id": "g1", "name": "A Universal Time", "place": "5130598377", "note": "Event stands stay here. Extra arrows go to SakuraVault.", "slots": [slot("Main loadout", "Equipped for raids. Keep the spare blade here.", &["assets/Face.png", "assets/Spark.png"]), slot("Event storage", "18 crystals saved for the next event.", &["assets/Spark.png"]), slot("Trade offers", "Fox mask is for Rider.", &[]), slot("Consumables", "6 potions left.", &[])]}, {"id": "g2", "name": "Blox Fruits", "place": "2753915549", "note": "", "slots": [slot("Fruit storage", "Light, ice and flame", &[])]}],
            "1002": [{"id": "g3", "name": "A Universal Time", "place": "5130598377", "note": "", "slots": [slot("Crafting", "12 crystals for the next upgrade.", &[])]}]})
 }
 fn places() -> Value {
@@ -56,7 +64,7 @@ fn answer(state: &Mutex<Demo>, op: &str, a: &Value) -> Result<Value, String> {
     let places = || push("places", state.lock().unwrap().places.clone());
     if op == "start.accounts" && std::env::var("CALIBURN_DEMO").is_ok_and(|v| v.contains("fail")) { return Err("The account file could not be read".into()) }
     Ok(match op {
-        "start.settings" => json!({"version": env!("CARGO_PKG_VERSION"), "settings": settings(), "theme": theme(), "places": state.lock().unwrap().places, "games": games(), "startup": false, "multi": {"active": true, "blocker": ""}}),
+        "start.settings" => json!({"version": env!("CARGO_PKG_VERSION"), "settings": settings(), "theme": theme(), "pack": packs::view(&pack()), "places": state.lock().unwrap().places, "games": games(), "startup": false, "multi": {"active": true, "blocker": ""}}),
         "start.accounts" => json!({"state": "ready", "password": false, "groups": state.lock().unwrap().groups.clone(), "tags": state.lock().unwrap().tags.clone(), "accounts": state.lock().unwrap().accounts}),
         "browsers" => json!({"current": "builtin", "list": [{"id": "builtin", "name": "Built-in", "note": "Nothing to download", "ready": true}, {"id": "firefox:firefox", "name": "Mozilla Firefox", "note": "Installed", "ready": true}, {"id": "installed:msedge", "name": "Microsoft Edge", "note": "Installed", "ready": true, "extras": true}, {"id": "installed:launcher", "name": "Opera GX", "note": "Installed", "ready": true, "extras": true}, {"id": "chromium", "name": "Chromium", "note": "Downloads about 150 MB", "extras": true}, {"id": "cefsharp", "name": "CefSharp", "note": "Downloads about 170 MB", "ready": true}]}),
         "browsers.pick" | "browsers.reinstall" => { let id = text(a, "id"); if id == "chromium" || id == "cefsharp" { for i in 0..=10 { push("browser", json!({"id": id, "name": id, "share": i as f64 / 10.0})); wait(200) } push("browser", json!({"id": id, "name": id, "share": 1, "done": true})) } Value::Null }
@@ -168,7 +176,7 @@ fn answer(state: &Mutex<Demo>, op: &str, a: &Value) -> Result<Value, String> {
         "friends.requests" => { wait(300); json!((1..5).map(|i| json!({"id": (950 + i).to_string(), "name": format!("NewPlayer{i}"), "display": format!("Player {i}"), "sent": millis() - i as f64 * 9e7})).collect::<Vec<_>>()) }
         "friends.accept" => { wait(500); json!({"done": a["users"], "problem": null}) }
         "friends.decline" | "friends.remove" => { wait(400); Value::Null }
-        "friends.faces" => Value::Object(list(&a["users"]).iter().map(|id| (id.as_str().unwrap_or("").to_owned(), json!("assets/Chibi.png"))).collect()),
+        "friends.faces" => Value::Object(list(&a["users"]).iter().map(|id| (id.as_str().unwrap_or("").to_owned(), json!("assets/Face.png"))).collect()),
         "inventory.pictures" => json!({}),
         "inventory" => { wait(700);
             let names = ["Astolfo Bow", "Black Wings", "Classic Fedora", "Cat Ears", "Dragon Scarf", "Dominus of the Stars", "Frost Crown", "Golden Headphones", "Moon Halo", "Pink Ribbon", "Rose Cape", "Sparkle Time Fedora", "Star Glasses", "Winter Hat"];
@@ -181,7 +189,7 @@ fn answer(state: &Mutex<Demo>, op: &str, a: &Value) -> Result<Value, String> {
         "me.enterCode" => json!({"device": "Windows, Chrome", "location": "Berlin, Germany"}),
         "clipboard.code" => json!(""),
         "browsers.manual" => json!({"inside": "chrome-win", "folder": "C:\\Caliburn\\Browsers\\Chromium"}),
-        "store.photo" => json!("assets/Chibi.png"),
+        "store.photo" => json!("assets/Face.png"),
         "control.sources" => json!([{"id": "1000"}]),
         "control.join" => json!({"started": 2, "failed": []}),
         "accounts.copy" => json!(ids.len()),
@@ -189,6 +197,10 @@ fn answer(state: &Mutex<Demo>, op: &str, a: &Value) -> Result<Value, String> {
         "version" => json!("version-0123456789abcdef"),
         "login" => { wait(800); json!("NewAccount") }
         "theme.reset" => theme(),
+        "settings.set" => { if text(a, "name") == "Pack" { *PACK.lock().unwrap() = text(a, "value") } Value::Null }
+        "themes.list" => { let mut all = packs::all(); all["pack"] = packs::view(&pack()); all }
+        "themes.look" => packs::one(&text(a, "name")).map_err(|e| e.to_string())?,
+        "themes.create" => json!(packs::create(&text(a, "name")).map_err(|e| e.to_string())?),
         "accounts.fields" => json!([{"name": "Favorite", "value": "true"}]),
         _ => Value::Null,
     })

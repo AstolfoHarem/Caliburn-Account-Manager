@@ -10,6 +10,8 @@ pub struct Start {
     pub news: Box<dyn FnOnce(News)>,
     /// The saved window size, before the settings are read by the page
     pub scale: f32,
+    /// The name of the theme, for the first pictures
+    pub pack: String,
     /// The message a second copy sends to show this one
     pub show: u32,
     /// Tests stay outside the screen.
@@ -39,7 +41,13 @@ unsafe extern "system" fn hook(window: HWND, message: u32, w: WPARAM, l: LPARAM,
 pub fn run(start: Start) -> eframe::Result {
     let ([x, y, w, h], dpi) = Window::start(start.scale);
     let place = start.away.map_or([x as f32 / dpi, y as f32 / dpi], |(x, y)| [x as f32 / dpi, y as f32 / dpi]);
-    let icon = image::load_from_memory(include_bytes!("../../assets/Icon.png")).map(|i| i.into_rgba8()).ok().map(|i| egui::IconData { width: i.width(), height: i.height(), rgba: i.into_raw() }).unwrap_or_default();
+    use crate::core::packs;
+    packs::remember();
+    // A theme can have only one big picture. The window does not wait long for it.
+    let (icon_tx, icon_rx) = mpsc::channel();
+    let pack = start.pack.clone();
+    std::thread::spawn(move || icon_tx.send(super::themes::icon(&pack)));
+    let (icon, late) = match icon_rx.recv_timeout(std::time::Duration::from_millis(60)) { Ok(icon) => (icon, None), Err(_) => (super::themes::icon(packs::FIRST), Some(icon_rx)) };
     let mut viewport = egui::ViewportBuilder::default().with_title("Caliburn Account Manager").with_transparent(true).with_decorations(false).with_has_shadow(false).with_drag_and_drop(false).with_icon(icon).with_inner_size([w as f32 / dpi, h as f32 / dpi]).with_position(place);
     if start.away.is_some() { viewport = viewport.with_taskbar(false).with_active(false) }
     // The driver's own wait for the screen keeps a processor core busy. `screen::pace` waits instead.
@@ -60,7 +68,9 @@ pub fn run(start: Start) -> eframe::Result {
         window.away = start.away;
         if let Some(gl) = &cc.gl { use eframe::glow::HasContext; crate::core::log::info(&format!("Draws with {}, screens: {}", unsafe { gl.get_parameter_string(eframe::glow::RENDERER) }, window.about())) }
         super::closed::watch(&cc.egui_ctx);
+        if let Some(late) = late { let ctx = cc.egui_ctx.clone(); std::thread::spawn(move || if let Ok(icon) = late.recv() { ctx.send_viewport_cmd(egui::ViewportCommand::Icon(Some(std::sync::Arc::new(icon)))) }); }
         let mut app = App::new(cc.egui_ctx.clone(), window, start.backend, tx, rx);
+        app.pack = serde_json::json!({"name": start.pack});
         app.shots = start.shots;
         app.steps = start.steps;
         drop::listen(handle, app.dropped.clone(), cc.egui_ctx.clone());

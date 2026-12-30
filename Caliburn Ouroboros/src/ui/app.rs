@@ -1,5 +1,5 @@
 //! What the window knows, and how it talks to the rest of the program.
-use super::{control::ControlView, lang, layers::{Dialog, Layer, Toast}, loading::Loading, menu::OpenMenu, motion, paint::{self, Pal}, servers::{AvatarView, ServerView}, settings::SettingsView, sound, storage::Store, window::{Mode, Window}};
+use super::{control::ControlView, lang, layers::{Dialog, Layer, Toast}, loading::Loading, menu::OpenMenu, motion, paint::{self, Pal}, servers::{AvatarView, ServerView}, settings::SettingsView, sound, storage::Store, tones::{self, Tones}, window::{Mode, Window}};
 use egui::{Context, Id, Rect, TextureHandle, TextureId, Vec2, vec2};
 use serde_json::{Value, json};
 use std::{collections::{HashMap, HashSet}, rc::Rc, sync::{Arc, Mutex, mpsc}, time::{SystemTime, UNIX_EPOCH}};
@@ -18,7 +18,7 @@ type Answer = Box<dyn FnOnce(&mut App, Result<Value, String>)>;
 /// Answers requests. The second part sends news to the window.
 pub type Backend = Arc<dyn Fn(&str, &Value) -> Result<Value, String> + Send + Sync>;
 
-pub enum Msg { Reply(u64, Result<Value, String>), Event(String, Value), Picture(String, Vec<(egui::ColorImage, f32)>), Art(&'static str, egui::ColorImage) }
+pub enum Msg { Reply(u64, Result<Value, String>), Event(String, Value), Picture(String, Vec<(egui::ColorImage, f32)>), Art(&'static str, super::themes::Loaded), Pack(Value, super::themes::Pictures, egui::IconData) }
 
 pub fn text(v: &Value, key: &str) -> String { match &v[key] { Value::String(s) => s.clone(), Value::Number(n) => n.to_string(), Value::Bool(b) => b.to_string(), _ => String::new() } }
 pub fn flag(v: &Value, key: &str) -> bool { v[key].as_bool().unwrap_or(false) }
@@ -129,7 +129,8 @@ pub struct App {
 
     // What it shows
     pub accounts: Vec<Rc<Account>>, /// The groups that were made, also those without accounts
-    pub groups: Vec<String>, pub tags: Vec<super::tags::Tag>, pub history: super::tags::HistoryView, pub faces: HashMap<String, String>, pub settings: Value, pub theme: Value,
+    pub groups: Vec<String>, pub tags: Vec<super::tags::Tag>, pub history: super::tags::HistoryView, pub faces: HashMap<String, String>, pub settings: Value, pub theme: Value, /// The theme that is shown, and all in the folder with their stamps
+    pub pack: Value, pub packs: Vec<(String, String)>, pub pack_stamp: String,
     pub recent: Vec<Rc<Place>>, pub favorites: Vec<Rc<Place>>, pub checking: HashSet<String>, pub games: HashMap<String, Vec<Game>>,
     pub active: String, pub group: String, pub stars: bool, pub checked: HashSet<String>, pub last_checked: String, pub closed: HashSet<String>, pub chosen_games: HashMap<String, String>,
     pub tab: usize, pub join_by: usize, pub place: String, pub target: String, pub queue: Option<Queue>, pub version: String, pub blocker: String, pub locked: bool, pub problem: String,
@@ -143,7 +144,7 @@ pub struct App {
     pub shell: Rect, pub open: bool, pub pill: bool, pub leaving: bool, pub exiting: bool,
     pub menu: Option<OpenMenu>, pub layers: Vec<Layer>, pub dialog: Option<Dialog>, pub toasts: Vec<Toast>, pub toast_count: u64,
     pub loading: Option<Loading>, pub servers: ServerView, pub avatars: AvatarView, pub friends: super::friends::FriendView, pub items: super::items::ItemView, pub proxies: super::proxies::ProxyView, pub find: super::find::FindView, pub icons: Icons, pub control: ControlView, pub set: SettingsView, pub store: Store,
-    pub look_from: Pal, pub look_to: Pal, pub look_key: String, pub inputs: HashMap<Id, String>,
+    pub look_from: (Pal, Tones), pub look_to: (Pal, Tones), pub look_key: String, pub inputs: HashMap<Id, String>,
     remember_at: f64, had_focus: bool, saved_bounds: Option<[i32; 4]>, /** The screens changed, until when it adapts */ screens: f64, pub dropped: Arc<Mutex<Vec<super::drop::Dropped>>>, pub shots: Vec<(f64, String)>, pub steps: Vec<(f64, String)>, pub swap_way: f32, pub keep_count: u64,
 }
 
@@ -191,14 +192,14 @@ impl App {
         }
         App {
             ctx, window, backend, tx, rx, waiting: HashMap::new(), last_call: 0, timers: vec![], pictures, pics: HashMap::new(),
-            accounts: vec![], groups: vec![], tags: vec![], history: Default::default(), faces: HashMap::new(), settings: json!({}), theme: json!({}), recent: vec![], favorites: vec![], checking: HashSet::new(), games: HashMap::new(),
+            accounts: vec![], groups: vec![], tags: vec![], history: Default::default(), faces: HashMap::new(), settings: json!({}), theme: json!({}), pack: json!({}), packs: vec![], pack_stamp: String::new(), recent: vec![], favorites: vec![], checking: HashSet::new(), games: HashMap::new(),
             active: String::new(), group: String::new(), stars: false, checked: HashSet::new(), last_checked: String::new(), closed: HashSet::new(), chosen_games: HashMap::new(),
             tab: 0, join_by: 0, place: String::new(), target: String::new(), queue: None, version: String::new(), blocker: String::new(), locked: false, problem: String::new(),
             search: String::new(), undos: 0, facts: HashMap::new(), news: 1, drag: None, fresh: String::new(), rows_top: false, show_row: String::new(),
             drawn: (0.0, std::time::Instant::now()),
             shell: Rect::NOTHING, open: false, pill: false, leaving: false, exiting: false, menu: None, layers: vec![], dialog: None, toasts: vec![], toast_count: 0,
             loading: None, servers: Default::default(), avatars: Default::default(), friends: Default::default(), items: Default::default(), proxies: Default::default(), find: Default::default(), icons: Default::default(), control: Default::default(), set: Default::default(), store: Default::default(),
-            look_from: Pal::day(), look_to: Pal::day(), look_key: String::new(), inputs: HashMap::new(), remember_at: 0.0, had_focus: false, saved_bounds: None, screens: 0.0, dropped: Default::default(), shots: vec![], steps: vec![], swap_way: 1.0, keep_count: 0,
+            look_from: (Pal::day(), tones::NONE), look_to: (Pal::day(), tones::NONE), look_key: String::new(), inputs: HashMap::new(), remember_at: 0.0, had_focus: false, saved_bounds: None, screens: 0.0, dropped: Default::default(), shots: vec![], steps: vec![], swap_way: 1.0, keep_count: 0,
         }
     }
 
@@ -229,7 +230,8 @@ impl App {
             match message {
                 Msg::Reply(id, result) => if let Some(answer) = self.waiting.remove(&id) { self.news += 1; answer(self, result) },
                 Msg::Event(name, data) => { self.news += 1; self.event(&name, data) }
-                Msg::Art(name, picture) => { let t = paint::upload(&self.ctx, name, picture); paint::look(|l| l.art.insert(name, t)); }
+                Msg::Art(name, picture) => self.art_in(name, picture),
+                Msg::Pack(pack, pictures, icon) => self.pack_loaded(pack, pictures, icon),
                 Msg::Picture(url, frames) => {
                     let tries = if let Some(Pic::Wait(tries)) = self.pics.get(&url) { *tries } else { 0 };
                     let pic = if frames.is_empty() { Pic::Gone(motion::now() + 15.0 * 4f64.powi(tries.min(5) as i32), tries + 1) } else { Pic::Ready { used: motion::now(), bytes: frames.iter().map(|(p, _)| p.width() * p.height() * 4).sum(), frames: frames.into_iter().map(|(p, t)| (paint::upload(&self.ctx, "picture", p), t)).collect() } };
@@ -374,27 +376,34 @@ impl App {
             None => { self.pics.insert(url.to_owned(), Pic::Wait(0)); self.pictures.send(url.to_owned()).ok(); None }
         }
     }
-    pub fn face(&mut self, a: &Account) -> Option<(TextureId, Vec2)> { let url = self.faces.get(&a.id).cloned().unwrap_or_default(); self.pic(&url).or_else(|| paint::art("Chibi")) }
+    pub fn face(&mut self, a: &Account) -> Option<(TextureId, Vec2)> { let url = self.faces.get(&a.id).cloned().unwrap_or_default(); self.pic(&url).or_else(|| paint::art("Face")) }
 
     // Look
 
-    pub fn wanted_look(&self) -> Pal {
-        match self.setting("Interface", "Theme") { "midnight" => Pal::midnight(), "custom" => Pal::custom(|name| text(&self.theme, name)), _ => Pal::day() }
+    pub fn wanted_look(&self) -> (Pal, Tones) {
+        match self.setting("Interface", "Theme") {
+            "midnight" => Pal::theme(&self.pack, true),
+            "custom" => (Pal::custom(|name| text(&self.theme, name), Pal::theme(&self.pack, false).0, Pal::theme(&self.pack, true).0), Pal::own_tones(&text(&self.theme, "ButtonsBC"))),
+            _ => Pal::theme(&self.pack, false),
+        }
     }
     fn apply_look(&mut self) {
-        let key = format!("{} {}", self.setting("Interface", "Theme"), if self.setting("Interface", "Theme") == "custom" { self.theme.to_string() } else { String::new() });
+        let key = format!("{}/{}\n{}", self.setting("Interface", "Theme"), self.pack["stamp"].as_str().unwrap_or(""), if self.setting("Interface", "Theme") == "custom" { self.theme.to_string() } else { String::new() });
         if key != self.look_key {
             let first = self.look_key.is_empty();
             // Colours that are being picked follow the mouse, a new theme fades in.
-            let same = self.look_key.split(' ').next() == key.split(' ').next();
+            let same = self.look_key.split('\n').next() == key.split('\n').next();
             self.look_key = key;
-            self.look_from = paint::pal();
+            self.look_from = (paint::pal(), self.look_to.1);
             self.look_to = self.wanted_look();
             if first || same { self.look_from = self.look_to } else { motion::start(Id::new("look")) }
         }
         let t = motion::part(Id::new("look"), 0.35);
-        let now = if t >= 1.0 { self.look_to } else { Pal::between(&self.look_from, &self.look_to, t * t * (3.0 - 2.0 * t)) };
+        let t = t * t * (3.0 - 2.0 * t);
+        let now = if t >= 1.0 { self.look_to.0 } else { Pal::between(&self.look_from.0, &self.look_to.0, t) };
         paint::look(|l| l.pal = now);
+        if tones::choose(self.look_from.1, self.look_to.1, t) { paint::bars(&self.ctx) }
+        self.swap_art();
         let scale = self.number("General", "WindowScale", 1.0).clamp(0.5, 3.0);
         if (self.ctx.zoom_factor() - scale).abs() > 0.001 { self.ctx.set_zoom_factor(scale) }
         paint::text_size(if self.setting("General", "ScaleFonts").eq_ignore_ascii_case("false") { 1.0 / scale } else { 1.0 });
@@ -491,6 +500,8 @@ impl App {
         if self.pics.len() > 60 || self.pics.values().map(|p| if let Pic::Ready { bytes, .. } = p { *bytes } else { 0 }).sum::<usize>() > 40 << 20 { self.pics.retain(|_, p| match p { Pic::Ready { used, .. } => now - *used < 120.0, _ => true }) }
         let focus = self.ctx.input(|i| i.viewport().focused.unwrap_or(true));
         if self.had_focus && !focus { self.close_menu(false) }
+        // Somebody may have worked on a theme in the meantime.
+        if !self.had_focus && focus && self.open && self.loading.is_none() { self.look_at_themes() }
         self.had_focus = focus;
         if !self.ctx.input(|i| i.pointer.any_down()) && motion::over(Id::new("bounds"), 1.0) && (self.open || self.pill) && self.saved_bounds != Some(self.window.bounds()) { motion::start(Id::new("bounds")); self.later(1.1, |app| app.remember_bounds()) }
     }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.2.0
+
+- Themes in Settings > Look: a theme changes the colors and every picture, from the background to the taskbar icon, with a light and a dark side. The look so far is the theme Astolfo
+- Your own themes: + makes a folder for one. Put in a background and a small figure, and the colors come from the pictures or from `theme.ini`
+- Own colors work with every theme
+- The dark loading screen no longer starts with the light picture
+
 ## 5.1.8
 
 - Efficiency mode in background waits until Roblox has its window, so it no longer slows down loading

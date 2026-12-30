@@ -250,8 +250,6 @@ Close	Schließen
 Minimize	Minimieren
 Small window	Kleines Fenster
 Settings	Einstellungen
-Sakura theme	Sakura-Design
-Midnight theme	Mitternacht-Design
 All groups	Alle Gruppen
 Manage groups	Gruppen verwalten
 Manage tags	Tags verwalten
@@ -868,8 +866,6 @@ Relaunch	Neustart
 Watcher	Überwachung
 Discord	Discord
 Theme	Design
-Midnight	Mitternacht
-Sakura	Sakura
 Password	Passwort
 Group	Gruppe
 Groups	Gruppen
@@ -1183,3 +1179,13 @@ Nothing is selected	Nichts ausgewählt
 Auto	Auto
 Roblox window size	Roblox-Fenstergröße
 Width and height	Breite und Höhe
+Mode	Modus
+Light	Hell
+Dark	Dunkel
+New theme	Neues Design
+Open theme folder	Design-Ordner öffnen
+Pictures not shown	Bilder nicht angezeigt
+This name can't be used	Dieser Name geht nicht
+This theme already exists	Dieses Design gibt es schon
+This theme is gone	Dieses Design gibt es nicht mehr
+Create	Erstellen

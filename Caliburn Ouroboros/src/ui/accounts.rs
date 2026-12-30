@@ -259,9 +259,9 @@ impl App {
             moved(ui, r.center(), s, Vec2::ZERO, |ui| {
                 let p = ui.painter();
                 shadow(p, r, 15.0, 3.0, 9.0, rgba(0x41092233));
-                p.rect_filled(r, 15.0, rgb(0xffcf78));
-                mark(p, pos2(r.left() + 22.0, r.center().y), "alert", 14.0, rgb(0xa35200));
-                text_in(p, Rect::from_min_max(pos2(r.left() + 38.0, r.top()), r.max), "Multi Roblox is off", outfit(13.0, 670), rgb(0x4d2b00));
+                p.rect_filled(r, 15.0, raw(0xffcf78));
+                mark(p, pos2(r.left() + 22.0, r.center().y), "alert", 14.0, raw(0xa35200));
+                text_in(p, Rect::from_min_max(pos2(r.left() + 38.0, r.top()), r.max), "Multi Roblox is off", outfit(13.0, 670), raw(0x4d2b00));
             });
             if resp.clicked() { sound::play("press", 1.0); self.tell("multi.fix", json!({})) }
             x += w + 7.0;
@@ -292,7 +292,7 @@ impl App {
         // Buttons of the window
         let night = c.night > 0.5;
         let mut x = band.right() - 14.0 - 32.0;
-        for (icon, tip) in [("x", "Close"), ("minus", "Minimize"), ("shrink", "Small window"), ("gear", "Settings"), if night { ("sun", "Sakura theme") } else { ("moon", "Midnight theme") }, ("search", "Search (Ctrl K)")] {
+        for (icon, tip) in [("x", "Close"), ("minus", "Minimize"), ("shrink", "Small window"), ("gear", "Settings"), if night { ("sun", "Light") } else { ("moon", "Dark") }, ("search", "Search (Ctrl K)")] {
             let b = Ic::new(icon, tip).dark();
             let b = if matches!(icon, "x" | "sun" | "moon") { b.mute() } else { b };
             if b.show(ui, at(x, band.top() + 13.0, 32.0, 32.0), Id::new(("window", tip))) {
@@ -309,13 +309,15 @@ impl App {
         let small = page.width() <= 1050.0;
         let p = ui.painter().with_clip_rect(r.intersect(ui.clip_rect()));
         let tall = Rect::from_min_max(pos2(r.left(), r.top() - 40.0), r.max);
-        for (name, alpha) in [("Ribbons", 1.0 - c.night), ("Midnight", c.night)] {
+        for (name, alpha) in [("Background-Light", 1.0 - c.night), ("Background-Dark", c.night)] {
             if alpha <= 0.0 { continue }
-            if let Some((t, size)) = art(name) {
-                let w = r.width() * 1.65;
+            for (t, size, part, [zoom, x, y]) in arts(name) {
+                // Without a size it fills everything. Faces are mostly in the upper half.
+                let w = r.width() * zoom.filter(|zoom| *zoom >= 10.0).map_or_else(|| (r.height() / size.y * size.x / r.width()).max(1.0), |zoom| zoom / 100.0);
                 let h = w * size.y / size.x;
-                let white = Color32::from_white_alpha((alpha * 255.0) as u8);
-                picture_mask(&p, tall, radius, t, at(r.left() + (r.width() - w) * 0.57, r.bottom() - h, w, h), 0.0, &[(0.0, white), (1.0, white)])
+                let white = Color32::from_white_alpha((alpha * part * 255.0) as u8);
+                let (x, y) = (x.unwrap_or(50.0) / 100.0, y.unwrap_or(30.0) / 100.0);
+                picture_mask(&p, tall, radius, t, at(r.left() + (r.width() - w) * x, r.top() + (r.height() - h) * y, w, h), 0.0, &[(0.0, white), (1.0, white)])
             }
         }
         gradient(&p, tall, radius, 180.0, &[(0.0, c.work_a), (40.0 / tall.height(), c.work_a), (0.40, c.work_b), (0.80, c.work_c), (1.0, c.work_d)]);
@@ -579,7 +581,7 @@ impl App {
             return
         }
         let bob = motion::drift(ui.ctx(), 3.2, 0.0, 0.04);
-        if let Some((t, _)) = art("Chibi-Clear") { turned(&p, pos2(view.center().x, view.top() + 78.0 - 7.0 * bob), Vec2::splat(92.0), t, WHOLE, (3.0 * bob).to_radians(), Color32::WHITE) }
+        if let Some((t, _)) = art("Chibi") { turned(&p, pos2(view.center().x, view.top() + 78.0 - 7.0 * bob), Vec2::splat(92.0), t, WHOLE, (3.0 * bob).to_radians(), Color32::WHITE) }
         text_mid(&p, at(view.left(), view.top() + 140.0, view.width(), 20.0), "No accounts yet", outfit(14.0, 500), c.dim);
         let (a, b) = (Btn::new("Add account", "plus").pink(), Btn::new("Import from another manager", "drop"));
         let (wa, wb) = (a.width(ui), b.width(ui));
@@ -631,7 +633,7 @@ impl App {
                 let s = motion::spring_from(id.with("here"), 0.4, 1.0);
                 let at_ = pos2(g.face + 34.0 - 4.5, mid + 17.0 - 4.5);
                 p.circle_filled(at_, 5.5 * s, rgb(0x1c121d));
-                p.circle_filled(at_, 3.2 * s, match a.presence { 2 => rgb(0x02b757), 3 => rgb(0x7a4cf0), _ => rgb(0x00a2ff) });
+                p.circle_filled(at_, 3.2 * s, match a.presence { 2 => raw(0x02b757), 3 => raw(0x7a4cf0), _ => raw(0x00a2ff) });
                 let tip = if a.playing.is_empty() { ["", "Online", "In game", "In Studio"][a.presence.clamp(0, 3) as usize] } else { &a.playing };
                 tooltip(ui, Rect::from_center_size(at_, Vec2::splat(12.0)), tip)
             }
@@ -664,7 +666,7 @@ impl App {
                     let resp = ui.interact(b, id.with("stop"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
                     hot(&resp);
                     let s = press_scale(&resp, 1.14, 0.88);
-                    faded(ui, show, |ui| moved(ui, b.center(), s * grown, Vec2::ZERO, |ui| { ui.painter().rect_filled(b, 9.0, rgb(0xd8436f)); mark(ui.painter(), b.center(), "x", 14.0, Color32::WHITE) }));
+                    faded(ui, show, |ui| moved(ui, b.center(), s * grown, Vec2::ZERO, |ui| { ui.painter().rect_filled(b, 9.0, raw(0xd8436f)); mark(ui.painter(), b.center(), "x", 14.0, Color32::WHITE) }));
                     if resp.on_hover_text(tr("Close Roblox")).clicked() { sound::play("press", 1.0); self.players("close", vec![a.clone()]) }
                 }
             }
@@ -686,7 +688,7 @@ impl App {
         let c = pal();
         let p = ui.painter().clone();
         let text = status_text(a);
-        let color = match text { "Running" => rgb(0xffb2ce), "Expired" => rgb(0xff958f), "Starting" | "Queued" => c.warn, _ => rgb(0xbcacbf) };
+        let color = match text { "Running" => rgb(0xffb2ce), "Expired" => raw(0xff958f), "Starting" | "Queued" => c.warn, _ => rgb(0xbcacbf) };
         let q = pos2(at_.x + 3.5, at_.y);
         let x = match text {
             "Expired" => { Mark::new("alert", 15.0, color).thick(2.3).draw(&p, pos2(at_.x + 7.5, at_.y)); 22.0 }
@@ -760,12 +762,12 @@ impl App {
         let Some(d) = &self.drag else { return };
         let text = if d.ids.len() > 1 { plural(d.ids.len(), "account") } else { self.account(&d.id).map(|a| self.name(&a)).unwrap_or_default() };
         let p = self.ctx.layer_painter(egui::LayerId::new(Order::Tooltip, Id::new("ghost")));
-        let g = line(&p, &text, outfit(14.0, 670), DARK, 260.0);
+        let g = line(&p, &text, outfit(14.0, 670), pal().over, 260.0);
         let s = 0.86 + 0.14 * motion::bounce(motion::part(Id::new("ghost"), 0.35));
         let r = Rect::from_min_size(q + vec2(12.0, 6.0), (g.size() + vec2(28.0, 16.0)) * s);
         shadow(&p, r, 12.0, 8.0, 22.0, rgba(0x00000088));
-        gradient(&p, r, 12.0, 108.0, &[(0.0, rgb(0xffc2d5)), (1.0, rgb(0xff79a9))]);
-        p.galley(r.center() - g.size() / 2.0, g, DARK);
+        gradient(&p, r, 12.0, 108.0, &[(0.0, pal().pink_a), (1.0, pal().pink_c)]);
+        p.galley(r.center() - g.size() / 2.0, g, pal().over);
         self.ctx.set_cursor_icon(CursorIcon::Grabbing)
     }
 
@@ -791,7 +793,7 @@ impl App {
             border(&p, r, 25.5, 2.0, c.pink);
             let face = at(r.left() + 6.0, r.center().y - 21.5, 43.0, 43.0);
             p.circle_filled(face.center(), 21.5, c.pink);
-            if let Some((t, size)) = art("Chibi") { cover(&p, face, 21.5, t, size, Color32::WHITE) }
+            if let Some((t, size)) = art("Face") { cover(&p, face, 21.5, t, size, Color32::WHITE) }
             let text = format!("{running} running");
             let w = width(&p, &text, outfit(14.0, 670));
             let x = r.center().x - w / 2.0 + 3.0;

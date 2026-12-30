@@ -47,7 +47,7 @@ pub const SETTINGS: &[Setting] = &[
     s("Auto Rejoin", "AFK", "Rejoin", "Enabled", "reconnect disconnect kick"), s("Same server", "AFK", "Rejoin", "SameServer", "rejoin"), o("Tries", "AFK", "rejoin unlimited"),
     s("Mute in background", "Performance", "Performance", "MuteBackground", "sound windows"), s("Efficiency mode in background", "Performance", "Performance", "SavePower", "cpu power eco"), s("Auto Minimize", "Performance", "AccountControl", "MinimizePicked", "after joining efficiency"), s("Keep minimized", "Performance", "AccountControl", "AutoMinimize", ""), s("Auto Arrange", "Performance", "AccountControl", "AutoGrid", "grid tile windows"), o("Roblox window size", "Performance", "small scale width height dimensions pixels auto arrange grid minimize"), o("Window opacity", "Performance", "see-through transparent"),
     s("Stealth mode", "Browser", "General", "Stealth", "automation"), s("Proxies", "Browser", "General", "UseProxies", ""), o("Proxy list", "Browser", "proxies socks http"), o("Proxy timeout", "Browser", ""), o("Proxies tested", "Browser", ""), o("NopeCHA key", "Browser", "captcha"), s("Auto solve", "Browser", "General", "NopechaAutoSolve", "captcha"), o("Extensions and proxies", "Browser", "folder"),
-    o("Theme", "Look", "light dark sakura colors"), o("Window size", "Look", "scale zoom"), s("Scale text", "Look", "General", "ScaleFonts", "font"), s("Animations", "Look", "Interface", "Animations", "motion"), s("Loading screen", "Look", "Interface", "LoadingScreen", ""),
+    o("Theme", "Look", "pack folder skin pictures astolfo"), o("Mode", "Look", "light dark sakura midnight colors theme"), o("Window size", "Look", "scale zoom"), s("Scale text", "Look", "General", "ScaleFonts", "font"), s("Animations", "Look", "Interface", "Animations", "motion"), s("Loading screen", "Look", "Interface", "LoadingScreen", ""),
     o("Uninstall", "About", "remove delete app"), o("Volume", "Sounds", "sounds mute"), o("Protection", "Security", "password lock encryption"), s("Hide from screenshots", "Security", "General", "HideCapture", "stream obs discord recording capture"), s("Developer mode", "Developer", "Developer", "DevMode", ""), o("Log", "Developer", "errors"),
     c("Name in title", control::INSTANCES, "General", "WindowNames", "window rename"), c("Close over limit", control::INSTANCES, "AccountControl", "AutoCloseExcess", "maximum"), oc("Window limit", control::INSTANCES, "maximum instances"), c("Show this page on start", control::INSTANCES, "AccountControl", "StartOnLaunch", "account control"),
     c("Save history", control::HISTORY, "General", "History", "log"), oc("Webhook", control::DISCORD, "discord"), c("Follow server changes", control::SYNC, "AccountControl", "PersistenceFollow", "server sync"), oc("Main account", control::SYNC, "server sync follow"),
@@ -107,13 +107,13 @@ impl App {
             act("Check all logins", "pulse", "expired cookie", |app| { let all = app.accounts.clone(); app.check_logins(all) }), act("Refresh online status", "refresh", "presence", |app| app.call_ok("accounts.presence", json!({}), "Online status refreshed")), act("Fix Multi Roblox", "layers", "several", |app| app.tell("multi.fix", json!({}))),
             act("Save backup", "save", "export", |app| app.save_backup()), act("Restore backup", "undo", "import", |app| app.restore_backup()), act("Find proxies", "globe", "scraper free socks http list", |app| app.open_proxies(Some(super::proxies::FIND), false)), act("Import accounts", "drop", "other manager", |app| app.import_accounts()), act("Clear saved games", "bookmark", "", |app| app.clear_saved_games()),
             act("Light or dark", "moon", "theme night day sakura midnight", |app| { let dark = app.setting("Interface", "Theme") == "midnight"; app.set_theme(if dark { "sakura" } else { "midnight" }) }), act("Small window", "shrink", "compact pill mini", |app| app.show_pill()), act("Shortcuts", "help", "keys help", |app| app.help()),
-            act("Open data folder", "folder", "files", |app| app.tell("settings.folder", json!({}))), act("Open log", "note", "errors", |app| app.tell("settings.log", json!({}))), act("Update", "refresh", "new version check", |app| app.check_update()), act("GitHub", "link", "project", |app| app.tell("link", json!({"name": "project"})))]);
+            act("Open data folder", "folder", "files", |app| app.tell("settings.folder", json!({}))), act("New theme", "palette", "create make pack", |app| app.new_theme()), act("Open theme folder", "folder", "packs skins", |app| app.tell("themes.folder", json!({}))), act("Open log", "note", "errors", |app| app.tell("settings.log", json!({}))), act("Update", "refresh", "new version check", |app| app.check_update()), act("GitHub", "link", "project", |app| app.tell("link", json!({"name": "project"})))]);
         if self.undos > 0 { all.push(act("Undo remove", "undo", "restore account", |app| app.undo_remove()).keys("Ctrl Z")) }
 
         for a in &self.accounts {
             let id = a.id.clone();
             let mut e = Entry::new(self.name(a), if self.on("General", "HideUsernames") { String::new() } else { format!("@{}", a.user) }, "user", move |app| { app.close_sheet(); app.clear_search(); app.open_account(&id) }).also(format!("{} {} {}", a.desc, a.group, a.tags.iter().map(|t| format!("#{t}")).collect::<Vec<_>>().join(" ")));
-            e.image = self.faces.get(&a.id).cloned().unwrap_or_else(|| "assets/Chibi.png".into());
+            e.image = self.faces.get(&a.id).cloned().unwrap_or_else(|| "assets/Face.png".into());
             all.push(e)
         }
         for (tab, icon) in super::settings::TABS { all.push(Entry::new(tab, "Settings", icon, move |app| app.go_to(Home::Settings(tab), ""))) }
@@ -231,7 +231,7 @@ fn finds_every_setting() {
     assert!(missing.is_empty(), "missing: {missing:?}");
     for (label, _, flips, _) in SETTINGS { if let Some((section, name)) = flips { assert!(crate::core::settings::known(section, name), "{label} has no setting") } }
     // And every label is one that is really shown, or opening it could not point at it.
-    for (label, ..) in SETTINGS { assert!(concat!(include_str!("settings.rs"), include_str!("control.rs"), include_str!("tags.rs")).contains(&format!("\"{label}\"")), "{label} is not on a page") }
+    for (label, ..) in SETTINGS { assert!(concat!(include_str!("settings.rs"), include_str!("control.rs"), include_str!("tags.rs"), include_str!("themes.rs")).contains(&format!("\"{label}\"")), "{label} is not on a page") }
 }
 #[cfg(test)]
 #[test]

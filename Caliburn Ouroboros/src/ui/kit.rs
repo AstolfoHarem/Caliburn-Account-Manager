@@ -4,7 +4,6 @@ use egui::{Align2, Color32, CursorIcon, Id, Key, Painter, Pos2, Rect, Response, 
 use std::cell::Cell;
 
 pub const NONE: Color32 = Color32::TRANSPARENT;
-pub const DARK: Color32 = rgb(0x1e111b);
 
 pub fn at(x: f32, y: f32, w: f32, h: f32) -> Rect { Rect::from_min_size(pos2(x, y), vec2(w, h)) }
 
@@ -104,7 +103,7 @@ impl Btn {
                     let dot = if self.kind == Kind::Pink { rgba(0xffffff99) } else { rgba(0xff75a57a) };
                     dots(&p, r, self.radius, 5.0, 115.0, &[(0.62, NONE), (1.0, dot)]);
                     p.hline(r.left() + self.radius * 0.6..=r.right() - self.radius * 0.6, r.top() + 0.5, (1.0, rgba(0xffffff77)));
-                    DARK
+                    if self.kind == Kind::Pink { c.over } else { rgb(0x1e111b) }
                 }
                 Kind::Quiet => { if was > 0.0 { p.rect_filled(r, 9.0, fade(rgba(0xffbad011), was)); } mix(c.dim, c.rose, was) }
                 _ => {
@@ -112,7 +111,7 @@ impl Btn {
                     if c.raised == 2 || c.raised == 1 && was > 0.0 { p.rect_filled(r.translate(vec2(0.0, 3.0)), radius, rgba(0x00000088)); }
                     blend(&p, r, radius, 112.0, c.btn_a, c.btn_b);
                     border(&p, r, radius, 1.0, mix(c.edge, rgba(0xff9dc290), was));
-                    if self.kind == Kind::Danger { rgb(0xff91ad) } else { mix(c.btn_text, c.rose, was) }
+                    if self.kind == Kind::Danger { raw(0xff91ad) } else { mix(c.btn_text, c.rose, was) }
                 }
             };
             for (name, time) in [("shine", 0.62), ("glide", 0.9)] { let t = motion::part(id.with(name), time); if t < 1.0 { shine(&p, r, self.radius, t) } }
@@ -468,7 +467,7 @@ pub fn seg(ui: &mut Ui, r: Rect, id: Id, items: &[(&str, &'static str)], picked:
         let resp = ui.interact(*b, id.with(i), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
         under(&resp);
         let on = motion::glide(id.with((i, "on")), (i == picked) as u8 as f32, 0.2);
-        let color = mix(mix(c.dim, c.rose, motion::on(id.with((i, "was")), resp.hovered())), rgb(0x1d101a), on);
+        let color = mix(mix(c.dim, c.rose, motion::on(id.with((i, "was")), resp.hovered())), c.over, on);
         let scale = press_scale(&resp, 1.0, 0.93);
         moved(ui, b.center(), scale, Vec2::ZERO, |ui| {
             let font = outfit(if style == Tabs::Small { 13.0 } else { 14.0 }, 620);
@@ -507,7 +506,7 @@ pub fn badge_width(p: &Painter, text: &str) -> f32 { width(p, text, outfit(12.0,
 /// A small coloured note, like Active or Invalid. Returns its width.
 pub fn chip(ui: &Ui, at_: Pos2, text: &str, kind: &str, tip: &str) -> f32 {
     let c = pal();
-    let (mut back, mut color) = match kind { "good" => (rgba(0x8fe3b426), c.good), "warn" => (rgba(0xffcf8726), c.warn), "bad" => (rgba(0xff958f2b), c.bad), "twin" => (rgba(0xcfa6ff26), rgb(0xdcc0ff)), _ => (rgba(0xffffff14), c.dim) };
+    let (mut back, mut color) = match kind { "good" => (rawa(0x8fe3b426), c.good), "warn" => (rawa(0xffcf8726), c.warn), "bad" => (rawa(0xff958f2b), c.bad), "twin" => (rawa(0xcfa6ff26), raw(0xdcc0ff)), _ => (rgba(0xffffff14), c.dim) };
     if kind == "wait" { let t = 1.0 - 0.55 * motion::drift(ui.ctx(), 2.0, 0.0, 0.06); back = fade(back, t); color = fade(color, t) }
     let g = line(ui.painter(), text, outfit(11.0, 670), color, 200.0);
     let r = Rect::from_min_size(at_, vec2(g.size().x + 16.0, 19.0));

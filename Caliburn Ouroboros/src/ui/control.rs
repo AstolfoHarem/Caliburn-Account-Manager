@@ -179,7 +179,7 @@ impl App {
         if line { p.hline(r.x_range(), r.top(), (1.0, rgba(0xffb4d01c))); }
         if ui.rect_contains_pointer(r) { p.rect_filled(r, 0.0, rgba(0xff95b914)); }
         let account = self.account(&w.account);
-        let face = account.as_ref().and_then(|a| self.face(a)).or_else(|| art("Chibi"));
+        let face = account.as_ref().and_then(|a| self.face(a)).or_else(|| art("Face"));
         avatar(&p, at(r.left() + 12.0, r.center().y - 18.0, 36.0, 36.0), face);
         let mut hit = None;
         let mut x = r.right() - 10.0;

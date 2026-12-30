@@ -30,7 +30,7 @@ const SAVED: [&str; 18] = [
 pub fn is_saved(name: &str) -> bool { SAVED.contains(&name) || SAVED_FOLDERS.contains(&name) }
 /// Copies of these files have one of these behind the name.
 const COPIES: [&str; 5] = [".backup", ".bak", ".old", ".tmp", ".1"];
-const SAVED_FOLDERS: [&str; 6] = ["GameData", "AccountDumps", "Browsers", "WebView", "Update", "extension"];
+const SAVED_FOLDERS: [&str; 7] = ["GameData", "AccountDumps", "Browsers", "WebView", "Update", "extension", "Themes"];
 
 /// Where Windows lists the app and its shortcuts. Tests use other places.
 #[derive(Clone, Debug)]

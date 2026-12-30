@@ -4,7 +4,7 @@ use egui::{Color32, Id, Painter, Rect, Shape, Ui, Vec2, pos2, vec2};
 use serde_json::{Value, json};
 
 const STAGES: [(&str, &str); 5] = [("spark", "Starting Caliburn…"), ("gear", "Restoring settings…"), ("heart", "Loading artwork…"), ("bolt", "Building interface…"), ("spark", "Ready")];
-const SHOWN: [&str; 6] = ["Chibi", "Chibi-Clear", "Sakura-Banner", "Midnight-Banner", "Ribbons", "Midnight"];
+const SHOWN: [&str; 6] = ["Face", "Chibi", "Banner-Light", "Banner-Dark", "Background-Light", "Background-Dark"];
 const LEFT: f32 = 24.0;
 const WIDE: f32 = 432.0;
 
@@ -15,13 +15,13 @@ impl App {
     /// Starts everything: settings, pictures, accounts, and then the window.
     pub fn start(&mut self) {
         self.loading = Some(Loading { last: motion::now(), ..Default::default() });
-        self.art(&["Spark", "Sakura-Base", "Midnight-Base"]);
+        self.art(&["Spark", "Loading-Light", "Loading-Dark"]);
         self.ask("start.settings", json!({}), |app, v| match v { Ok(first) => app.restored(first), Err(e) => app.start_failed(&e) })
     }
     fn art(&self, names: &'static [&'static str]) {
-        for (name, bytes) in paint::ART.into_iter().filter(|a| names.contains(&a.0)) {
-            let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
-            std::thread::spawn(move || { if let Some(p) = paint::decode(bytes, 1600) { tx.send(Msg::Art(name, p)).ok(); ctx.request_repaint() } });
+        for name in names {
+            let (tx, ctx, pack) = (self.tx.clone(), self.ctx.clone(), self.pack.clone());
+            std::thread::spawn(move || { tx.send(Msg::Art(name, super::themes::load(&pack, name))).ok(); ctx.request_repaint() });
         }
     }
     /// Runs something when the bar got that far. Without a loading screen that is right away.
@@ -33,6 +33,10 @@ impl App {
     fn restored(&mut self, first: Value) {
         self.use_settings(first["settings"].clone());
         self.theme = first["theme"].clone();
+        self.pack = first["pack"].clone();
+        self.pack_stamp = text(&self.pack, "stamp");
+        // The first look of the window does not fade in from another one.
+        self.look_key.clear();
         self.blocker = text(&first["multi"], "blocker");
         let show = !self.setting("Interface", "LoadingScreen").eq_ignore_ascii_case("false");
         if let Some(l) = &mut self.loading { l.first = first; l.visible = show; l.last = motion::now() }
@@ -53,7 +57,7 @@ impl App {
         })
     }
     fn wait_art(&mut self) {
-        let done = SHOWN.iter().filter(|n| paint::art(n).is_some()).count();
+        let done = paint::look(|l| SHOWN.iter().filter(|n| l.art.contains_key(*n)).count());
         if let Some(l) = &mut self.loading { l.goal = l.goal.max(0.5 + 0.25 * done as f32 / SHOWN.len() as f32) }
         if done < SHOWN.len() { return self.later(0.01, |app| app.wait_art()) }
         self.reached(0.75, |app| app.ask("start.accounts", json!({}), |app, door| {
@@ -74,6 +78,10 @@ impl App {
         }))
     }
     fn finish_loading(&mut self, door: Value) {
+        self.look_at_themes();
+        // They are only needed once.
+        paint::look(|l| l.art.retain(|name, _| !name.starts_with("Loading")));
+        crate::core::packs::forget();
         let first = self.loading.take().map(|l| l.first).unwrap_or_default();
         self.set_mode(Mode::Full);
         self.open_shell();
@@ -124,7 +132,14 @@ impl App {
             let c = pal();
             shadow(&p, r, 22.0, 10.0, 26.0, rgba(0x050407b0));
             p.rect_filled(r, 22.0, rgb(0x150c18));
-            if let Some((t, size)) = art(if c.night > 0.5 { "Midnight-Base" } else { "Sakura-Base" }) { cover(&p, r, 22.0, t, size, Color32::WHITE) }
+            let base = if c.night > 0.5 { "Loading-Dark" } else { "Loading-Light" };
+            if let Some((t, size)) = art(base) { cover(&p, r, 22.0, t, size, Color32::WHITE) }
+            // Astolfo has the name and the dark ground for the bar in the picture.
+            if self.writes_logo(base) {
+                gradient(&p, r, 22.0, 90.0, &[(0.0, fade(c.light, 0.94)), (0.26, fade(c.light, 0.8)), (0.58, fade(c.light, 0.0))]);
+                gradient(&p, r, 22.0, 180.0, &[(0.0, fade(c.shell, 0.0)), (0.5, fade(c.shell, 0.0)), (0.76, fade(c.shell, 0.9)), (1.0, c.shell)]);
+                super::accounts::logo(ui, &p, r.min + vec2(30.0, 46.0), 43.0, 6.0)
+            }
             border(&p, r, 22.0, 1.0, rgba(0xffb4ce7a));
             let o = r.min;
 
@@ -199,7 +214,7 @@ pub fn bar(p: &Painter, track: Rect, shown: f32, broken: bool) {
     let fill = Rect::from_min_size(track.min, vec2(track.width() * shown, 7.0));
     if fill.width() > 0.5 {
         let round = 3.5f32.min(fill.width() / 2.0);
-        if broken { p.rect_filled(fill, round, rgb(0xa24a5a)); } else {
+        if broken { p.rect_filled(fill, round, raw(0xa24a5a)); } else {
             shadow(p, fill, round, 0.0, 11.0, rgba(0xff4483b0));
             let stop = |x: f32| (x / shown.max(0.01)).min(20.0);
             gradient(p, fill, round, 90.0, &[(0.0, rgb(0xec4e8d)), (stop(0.6), rgb(0xff8db7)), (stop(1.0), rgb(0xffe1ee))]);

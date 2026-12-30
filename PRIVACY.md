@@ -22,6 +22,8 @@ All of these are next to the exe. If that folder is read-only they are in `%LOCA
 
 Git ignores all of them. Never share them.
 
+The folder `Themes` only has the pictures and colors of your themes. You can share those.
+
 If you turn encryption off with the `NoEncryption` file, anyone who can read the folder can use your accounts.
 
 ## Addresses

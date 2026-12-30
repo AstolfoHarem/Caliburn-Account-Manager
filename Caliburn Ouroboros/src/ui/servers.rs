@@ -573,7 +573,7 @@ impl App {
                     let mid = q.center().y;
                     let checking = self.checking.contains(&s.id);
                     let color = if checking { fade(c.pink, 1.0 - 0.55 * motion::drift(ui.ctx(), 1.4, 0.0, 0.06)) } else { match s.state.as_str() { "active" => c.good, "inactive" => c.warn, "invalid" => c.bad, _ => rgb(0x8a7b88) } };
-                    if s.state == "active" && !checking { glow(&p, pos2(q.left() + 18.5, mid), Vec2::splat(26.0), rgba(0x8fe3b480)) }
+                    if s.state == "active" && !checking { glow(&p, pos2(q.left() + 18.5, mid), Vec2::splat(26.0), rawa(0x8fe3b480)) }
                     p.circle_filled(pos2(q.left() + 18.5, mid), 4.5, color);
                     let off = !s.state.is_empty() && s.state != "active";
                     let font = outfit(14.5, 700);

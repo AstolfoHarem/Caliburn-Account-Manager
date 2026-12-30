@@ -33,7 +33,7 @@ static QUESTIONS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static BEFORE_ALL: extern "C" fn() = { extern "C" fn before() { if pretend::played() { std::process::exit(0) } } before };
 
 macro_rules! groups { ($($name:ident)*) => { $(#[test] fn $name() { run(stringify!($name), checks::$name) })* } }
-groups! { staying_closed keeping_minimized small_windows trying_forever minimizing files logins listing groups_and_tags looking_back friends_and_items backups destinations launching games_and_servers saved storage people watching several_windows one_copy control relaunching relaunching_windows no_freeze sound_after_muting fewer_requests names_and_limits coming_back stopping_to_come_back messages undoing own_desktop updates installing requests pictures_and_photos network formats at_once }
+groups! { staying_closed themes keeping_minimized small_windows trying_forever minimizing files logins listing groups_and_tags looking_back friends_and_items backups destinations launching games_and_servers saved storage people watching several_windows one_copy control relaunching relaunching_windows no_freeze sound_after_muting fewer_requests names_and_limits coming_back stopping_to_come_back messages undoing own_desktop updates installing requests pictures_and_photos network formats at_once }
 
 // These need more than this program: the .NET version, a hidden desktop, or the internet. Started by hand with --ignored.
 macro_rules! by_hand { ($($name:ident)*) => { $(#[test] #[ignore] fn $name() { run(stringify!($name), by_hand::$name) })* } }
@@ -1774,6 +1774,117 @@ mod checks {
         *lock(&in_use::SAID) = None;
     }
 
+    /// The folder with themes: what is read from it, what takes the place of missing files, and what is refused.
+    pub fn themes() {
+        use packs::{ART, FIRST, checks as inner, picture};
+        fresh(&["One"]);
+        let at = |theme: &str, file: &str| paths::themes().join(theme).join(file);
+        let names = || packs::list().join(", ");
+        let write = |theme: &str, file: &str, bytes: &[u8]| { fs::create_dir_all(at(theme, "")).unwrap(); fs::write(at(theme, file), bytes).unwrap() };
+        let draw = |w: u32, h: u32, color: [u8; 4], kind: image::ImageFormat| {
+            let mut bytes = std::io::Cursor::new(vec![]);
+            let picture = image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(w, h, image::Rgba(color)));
+            if kind == image::ImageFormat::Png { picture.write_to(&mut bytes, kind).unwrap() } else { image::DynamicImage::ImageRgb8(picture.into_rgb8()).write_to(&mut bytes, kind).unwrap() }
+            bytes.into_inner()
+        };
+        const RED: [u8; 4] = [200, 16, 46, 255];
+        let png = |w, h, color| draw(w, h, color, image::ImageFormat::Png);
+
+        // Without a folder
+        let _ = paths::delete_folder(&paths::themes());
+        check("Astolfo is there without any files", names() == FIRST && packs::chosen() == FIRST && ART.iter().all(|art| picture(FIRST, art.0).is_some_and(|found| found.1)));
+        let own = packs::view(FIRST);
+        check_with("and has its colors and places", own["light"]["Accent"] == "FF95B9" && own["dark"]["Accent"] == "FF80B3" && own["light"]["BackgroundZoom"] == 165.0 && own["dark"]["Logo"] == false && own["odd"].items().is_empty(), &own);
+        let same = || ART.iter().all(|art| { let (a, inside) = picture(FIRST, art.0).unwrap(); let b = image::load_from_memory(art.1).unwrap(); inside && (b.width() > 1600 || a == b.into_rgba8()) });
+        packs::prepare().unwrap();
+        check("writing it down changes nothing, so it is not loaded again", packs::view(FIRST) == own);
+        let files = || fs::read_dir(at(FIRST, "")).unwrap().count();
+        check_with("Astolfo is put into the folder", files() == 11 && packs::view(FIRST)["light"] == own["light"] && packs::view(FIRST)["dark"] == own["dark"], files());
+        check("its pictures are the same", same());
+        write(FIRST, "Face.png", &png(90, 90, RED));
+        check("a changed picture is used", picture(FIRST, "Face").is_some_and(|found| !found.1 && found.0.get_pixel(9, 9).0 == RED) && packs::view(FIRST)["stamp"] != own["stamp"]);
+        check("the colors are explained in it", inner::names_explained());
+        fs::write(at(FIRST, "Chibi.png"), "broken").unwrap();
+        fs::remove_file(at(FIRST, "Face.png")).unwrap();
+        packs::prepare().unwrap();
+        check("changed files stay", files() == 10 && fs::read(at(FIRST, "Chibi.png")).unwrap() == b"broken");
+        check("broken and missing ones come from the program", picture(FIRST, "Chibi").is_some_and(|found| found.1) && picture(FIRST, "Face").is_some_and(|found| found.1) && packs::view(FIRST)["odd"] == json!(["Chibi.png"]));
+        write(FIRST, "theme.ini", b"");
+        check("so do the colors", packs::view(FIRST)["light"]["Accent"].is_string());
+        paths::delete_folder(&at(FIRST, "")).unwrap();
+        packs::prepare().unwrap();
+        check("a deleted Astolfo comes back", files() == 11);
+
+        // A theme with one background and one figure
+        write("Red", "Background.png", &png(1200, 700, RED));
+        write("Red", "chibi.PNG", &png(100, 180, [0, 0, 0, 0]));
+        write("Red", "theme.ini", b"Accent = #c8102e\r\n[Dark]\r\nHeader=102030\r\nText=nothing\r\nBackgroundx=20%\r\nLogo=no\r\n");
+        let red = packs::view("Red");
+        check_with("colors are read, wrong ones are left out", red["light"] == json!({ "Accent": "C8102E" }) && red["dark"] == json!({ "Accent": "C8102E", "Header": "102030", "BackgroundX": 20.0, "Logo": false }), &red);
+        check("nothing of Astolfo is left in it, only the star", ART.iter().all(|art| picture("Red", art.0).is_some_and(|found| found.1 == (art.0 == "Spark"))));
+        let size = |theme: &str, art: &str| picture(theme, art).unwrap().0.dimensions();
+        check_with("pictures get the shape of their place", size("Red", "Chibi") == (180, 180) && size("Red", "Face").0 == size("Red", "Face").1 && size("Red", "Banner-Light") == (1256, 320) && size("Red", "Loading-Dark") == (1200, 700), format!("{:?} {:?}", size("Red", "Banner-Light"), size("Red", "Chibi")));
+        let banner = picture("Red", "Banner-Dark").unwrap().0;
+        check("a short banner fades out to the left", banner.get_pixel(5, 100).0[3] == 0 && banner.get_pixel(1250, 100).0 == RED && banner.width() as f32 / banner.height() as f32 > 3.9);
+        write("Red", "Background-Dark.jpg", &draw(400, 900, [10, 20, 200, 255], image::ImageFormat::Jpeg));
+        check("a dark side can have its own", picture("Red", "Background-Dark").unwrap().0.get_pixel(9, 9).0[2] > 150 && picture("Red", "Background-Light").unwrap().0.get_pixel(9, 9).0[0] == 200);
+
+        // Colors from pictures, and themes with only a part
+        write("Only pictures", "Face.jpg", &draw(300, 500, [30, 160, 70, 255], image::ImageFormat::Jpeg));
+        let accent = packs::view("Only pictures")["light"]["Accent"].words();
+        check_with("without a file the color comes from the pictures", accent.len() == 6 && accent[2..4] > accent[..2] && accent[2..4] > accent[4..], &accent);
+        check("a face alone puts no background behind the list", picture("Only pictures", "Background-Light").is_none() && picture("Only pictures", "Chibi").unwrap().0.get_pixel(0, 0).0[3] == 0 && picture("Only pictures", "Icon").is_some());
+        check("grey pictures have no color", inner::color(&image::RgbaImage::from_pixel(20, 20, image::Rgba([120, 121, 122, 255]))).is_none());
+        write("Only colors", "theme.ini", "\u{FEFF}[Both]\nAccent=3d7bff\n".as_bytes());
+        check("a theme without pictures shows the ones of Astolfo", ART.iter().all(|art| picture("Only colors", art.0).is_some_and(|found| found.1)) && packs::view("Only colors")["dark"]["Accent"] == "3D7BFF");
+
+        // One file for many places is read once while a theme is loaded, and never kept afterwards.
+        packs::remember();
+        let first = picture("Red", "Background-Light").unwrap().0;
+        write("Red", "Background.png", &png(1200, 700, [1, 2, 3, 255]));
+        check("a file is read once", picture("Red", "Loading-Light").unwrap().0 == first);
+        packs::forget();
+        check("and again the next time", picture("Red", "Loading-Light").unwrap().0.get_pixel(0, 0).0 == [1, 2, 3, 255]);
+        write("Red", "Background.png", &png(1200, 700, RED));
+        let source = |art: &str| packs::source("Red", art);
+        check("the same source only for the same look", source("Loading-Light") == source("Background-Light") && source("Banner-Light") != source("Banner-Dark") && source("Banner-Light") != source("Background-Light") && source("Background-Dark") != source("Background-Light") && source("Chibi") == source("Icon") && source("Face") != source("Chibi") && source("Spark") == "Spark");
+
+        // Files that are no pictures
+        for (file, bytes) in [("Background.png", &b"\x89PNG\r\n\x1a\nbroken"[..]), ("Banner.bmp", b"BM123456"), ("Loading.png", b"text"), ("Notes.txt", b"x")] { write("Odd", file, bytes) }
+        check_with("files that can't be shown are named", packs::view("Odd")["odd"] == json!(["Banner.bmp", "Loading.png"]) && picture("Odd", "Background-Light").is_none(), &packs::view("Odd")["odd"]);
+        let mut huge = png(1, 1, RED);
+        huge[16..24].copy_from_slice(&[0, 1, 0, 0, 0, 1, 0, 0]);
+        write("Odd", "Background.png", &huge);
+        check("a picture that is far too big is not read", picture("Odd", "Background-Light").is_none());
+
+        // The list and the choice
+        fs::create_dir_all(at("Empty", "")).unwrap();
+        fs::write(paths::themes().join("file.txt"), "x").unwrap();
+        check_with("lists the folders that are themes", names() == "Astolfo, Odd, Only colors, Only pictures, Red", names());
+        let before = packs::view("Red")["stamp"].clone();
+        write("Red", "theme.ini", b"Accent=112233\n");
+        check("a changed file is noticed", packs::view("Red")["stamp"] != before && call("themes.look", &json!({ "name": "Red" })).unwrap()["light"]["Accent"] == "112233");
+        set("Interface", "Pack", "Red");
+        check("the chosen theme is used", packs::chosen() == "Red" && call("start.settings", &json!({})).unwrap()["pack"]["name"] == "Red" && call("themes.list", &json!({})).unwrap()["pack"]["name"] == "Red");
+        for name in ["Gone", r"..\Themes\Red", "../Themes/Red", "", ".", "..", r"C:\Windows"] { set("Interface", "Pack", name); check_with("a theme that is not in the folder counts as Astolfo", packs::chosen() == FIRST, name) }
+        for name in ["Gone", r"..\Themes\Red", "", ".."] { check_with("and can't be looked at", call("themes.look", &json!({ "name": name })) == Err("This theme is gone".into()), name) }
+        check("small pictures only for themes", packs::sample("Red 1a").is_some_and(|bytes| bytes.starts_with(b"\x89PNG")) && packs::sample(r"..\Themes\Red 1a").is_none() && packs::sample("Red").is_none());
+
+        // A new one
+        lock(&STARTED).clear();
+        check("makes a new theme and opens its folder", call("themes.create", &json!({ "name": " Makima " })) == Ok("Makima".into()) && started().last().is_some_and(|opened| opened.contains("Makima")));
+        let text = fs::read_to_string(at("Makima", "theme.ini")).unwrap();
+        check_with("with the explanation and no color yet", packs::view("Makima")["dark"] == json!({}) && picture("Makima", "Face").is_some_and(|found| found.1) && text.starts_with("; Makima\r\n; Save this file") && !text.contains("Astolfo") && text.contains("Background "), &text);
+        write("Makima", "Chibi.png", &png(120, 120, RED));
+        check_with("its first picture gives it the color and nothing of Astolfo stays", packs::view("Makima")["light"]["Accent"] == "C8102E" && picture("Makima", "Face").is_some_and(|found| !found.1) && picture("Makima", "Banner-Light").is_none() && picture("Makima", "Background-Dark").is_none(), &packs::view("Makima")["light"]);
+        for name in ["", "  ", "..", "a/b", r"a\b", "a:b", "CON", "com1.x", "x\u{7}"] { check_with("refuses names that are no folder", call("themes.create", &json!({ "name": name })).is_err() && !inner::allowed(name.trim()), name) }
+        check("refuses one that exists", call("themes.create", &json!({ "name": "makima" })) == Err("This theme already exists".into()) && call("themes.create", &json!({ "name": "astolfo" })).is_err());
+        call("themes.folder", &json!({})).unwrap();
+        check("opens the folder", started().last().is_some_and(|opened| opened.trim_end().ends_with("Themes")));
+        set("Interface", "Pack", FIRST);
+        paths::delete_folder(&paths::themes()).unwrap();
+    }
+
     /// Sizes of small windows, and that a window in use is left alone.
     pub fn small_windows() {
         use windows::Win32::Foundation::RECT;
@@ -2230,9 +2341,11 @@ mod checks {
         for name in ["RAMSettings.ini", "AccountData.json.bak", "holiday.png", r"Tools\handle64.exe"] { fs::write(folder.join(name), name).unwrap() }
         fs::create_dir_all(folder.join("GameData").join("Photos")).unwrap();
         fs::write(folder.join("GameData").join("Photos").join("a.png"), "a").unwrap();
+        fs::create_dir_all(folder.join("Themes").join("Red")).unwrap();
+        fs::write(folder.join("Themes").join("Red").join("theme.ini"), "Accent=FF0000").unwrap();
         shell::set_user_text(r"Software\CaliburnTestsNothingHere", "Caliburn Account Manager", Some(&format!("\"{}\"", base.join("Other").join(PROGRAM).display()))).unwrap();
         let gone = setup::remove(&folder, false, &places, &|_| {}).unwrap();
-        check("removing keeps the accounts and settings", !gone && !folder.join(PROGRAM).exists() && !folder.join("LICENSE").exists() && !folder.join("Licenses").exists() && read("AccountData.json") == "mine" && read("RAMSettings.ini") != "" && folder.join(r"GameData\Photos\a.png").is_file());
+        check("removing keeps the accounts and settings", !gone && !folder.join(PROGRAM).exists() && !folder.join("LICENSE").exists() && !folder.join("Licenses").exists() && read("AccountData.json") == "mine" && read("RAMSettings.ini") != "" && folder.join(r"GameData\Photos\a.png").is_file() && folder.join(r"Themes\Red\theme.ini").is_file());
         check("the shortcut and the entry in Windows are gone", !link(&places.menu).exists() && link(&places.desktop).is_file() && !in_menu.exists() && !in_folder.exists() && setup::installed(&places).is_none() && entry("DisplayName").is_empty());
         check("another copy still starts with Windows", engine::runs_at_startup());
 
@@ -2268,7 +2381,7 @@ mod checks {
     /// Every request with its name, its arguments and the shape of its answer.
     pub fn requests() {
         // Nothing may be missing. This is the list of names in Bridge.cs.
-        const NAMES: &str = "answer start.settings start.accounts start.ready settings.set settings.prompts settings.startup settings.folder settings.log settings.clientFile theme.save theme.reset theme.import update.check update.install uninstall link link.roblox \
+        const NAMES: &str = "answer start.settings start.accounts start.ready settings.set settings.prompts settings.startup settings.folder settings.log settings.clientFile theme.save theme.reset theme.import themes.list themes.look themes.create themes.folder update.check update.install uninstall link link.roblox \
             accounts.unlock accounts.startOver accounts.useBackup accounts.protect accounts.import accounts.addCookies accounts.edit accounts.remove accounts.move accounts.renameGroup accounts.sort accounts.clearSaved accounts.check accounts.presence \
             accounts.fields accounts.setField accounts.dump accounts.copy copy faces browsers browsers.pick browsers.stop browsers.reinstall browsers.manual browsers.manualLink login login.again login.bulk login.stop login.custom browse \
             launch launch.cancel launch.app players players.windows players.closeAll multi.fix version version.set control.sources control.join watcher.logs watcher.handle places.search places.get places.universe places.inside places.forget \
@@ -2298,7 +2411,7 @@ mod checks {
         drop(accounts);
 
         let start = ok("start.settings", json!({}));
-        check_with("start.settings", keys(&start) == "version updated data settings theme places games gamesBroken startup multi" && start["version"] == updater::version() && start["settings"]["General"]["AccountJoinDelay"] == "0" && keys(&start["multi"]) == "active blocker" && keys(&start["places"]) == "recent favorites checking", keys(&start));
+        check_with("start.settings", keys(&start) == "version updated data settings theme pack places games gamesBroken startup multi" && start["version"] == updater::version() && start["settings"]["General"]["AccountJoinDelay"] == "0" && keys(&start["multi"]) == "active blocker" && keys(&start["places"]) == "recent favorites checking", keys(&start));
         accounts::save_now();
         let door = ok("start.accounts", json!({}));
         check_with("start.accounts", keys(&door) == "state problem backup password accounts groups tags" && door["state"] == "ready" && door["accounts"].items().len() == 2, &door);
