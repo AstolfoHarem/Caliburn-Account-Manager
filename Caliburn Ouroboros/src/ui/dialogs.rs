@@ -38,10 +38,18 @@ pub fn list_item(ui: &mut Ui, r: Rect, icon: &'static str, text: &str, value: &s
     if !value.is_empty() { text_right(p, Rect::from_min_max(pos2(x + 90.0, r.top()), r.max - vec2(6.0, 0.0)), value, outfit(14.0, 670), c.text); }
 }
 /// How much of the whole PC a window may use.
+/// Roblox only reads it when it starts.
+pub const FPS_LATER: &str = "FPS limit counts from the next start";
 pub fn limits(now: &str) -> Vec<Opt> {
     let mut all: Vec<String> = ["1", "2", "3", "5", "8", "10", "15", "25", "50"].map(str::to_owned).to_vec();
     if !matches!(now, "" | "0") && !all.iter().any(|x| x == now) { all.push(now.to_owned()); all.sort_by(|a, b| a.parse::<f64>().unwrap_or(0.0).total_cmp(&b.parse().unwrap_or(0.0))) }
     std::iter::once(Opt::new("Off", "gauge").value("0")).chain(all.into_iter().map(|x| Opt::new(format!("{x}%"), "gauge").value(x))).collect()
+}
+/// The most frames a second for one account. 0 is the one from the settings.
+pub fn frames(now: &str) -> Vec<Opt> {
+    let mut all = vec![10, 15, 20, 30, 60, 120, 144, 165, 240];
+    if let Ok(now) = now.parse::<u32>() && now > 0 && !all.contains(&now) { all.push(now); all.sort() }
+    std::iter::once(Opt::new("Default", "pulse").value("0")).chain(all.into_iter().map(|x| Opt::new(format!("{x} FPS"), "pulse").value(x.to_string()))).collect()
 }
 /// How often Auto Rejoin tries. 0 is without an end.
 pub fn tries(now: &str) -> Vec<Opt> {
@@ -59,7 +67,7 @@ fn words(text: &str) -> String {
 
 impl App {
     pub fn ids(accounts: &[Rc<Account>]) -> Vec<String> { accounts.iter().map(|a| a.id.clone()).collect() }
-    fn shown_names(&self, accounts: &[Rc<Account>]) -> Vec<String> { accounts.iter().map(|a| self.shown(a)).collect() }
+    pub fn shown_names(&self, accounts: &[Rc<Account>]) -> Vec<String> { accounts.iter().map(|a| self.shown(a)).collect() }
 
     pub fn add_account(&mut self) {
         let browser = self.browser_name();
@@ -273,16 +281,19 @@ impl App {
         let all = |what: fn(&Account) -> bool| accounts.iter().all(|a| what(a));
         let same = accounts.iter().all(|a| a.limit == first.limit);
         let limit = if !same { String::new() } else if first.limit.is_empty() { "0".into() } else { first.limit.clone() };
-        let before = [("limit", limit.clone()), ("startAway", all(|a| a.start_away).to_string()), ("noAfk", all(|a| a.no_afk).to_string()), ("rejoin", accounts.iter().all(|a| self.does(&REJOIN, a)).to_string()), ("minimize", accounts.iter().all(|a| self.does(&MINIMIZE, a)).to_string())];
-        let d = d.choice("CPU limit, of the whole PC", "limit", limits(&limit), limit, true, "Different")
+        let fps = if !accounts.iter().all(|a| a.fps == first.fps) { String::new() } else if first.fps.is_empty() { "0".into() } else { first.fps.clone() };
+        let before = [("limit", limit.clone()), ("startAway", all(|a| a.start_away).to_string()), ("noAfk", all(|a| a.no_afk).to_string()), ("rejoin", accounts.iter().all(|a| self.does(&REJOIN, a)).to_string()), ("minimize", accounts.iter().all(|a| self.does(&MINIMIZE, a)).to_string()), ("fps", fps.clone())];
+        let running = accounts.iter().any(|a| a.running());
+        let d = d.choice("CPU limit, of the whole PC", "limit", limits(&limit), limit, true, "Different").choice("FPS limit", "fps", frames(&fps), fps, true, "Different")
             .check("minimize", "Auto Minimize", before[4].1 == "true").check("startAway", "Start in background", before[1].1 == "true").check("noAfk", "No Anti-AFK", before[2].1 == "true").check("rejoin", "Auto Rejoin", before[3].1 == "true")
             .submit("Save", move |app, form| {
                 // Accounts keep what was not touched.
                 let values: serde_json::Map<String, Value> = before.iter().filter(|(name, old)| form.get(name) != old).map(|(name, _)| (name.to_string(), json!(form.get(name)))).collect();
                 if values.is_empty() { return true }
                 let picked = ids.clone();
+                let later = running && values.contains_key("fps");
                 let turned_on: Vec<&'static Own> = OWN.into_iter().filter(|own| values.get(own.name).is_some_and(|on| on == "true")).collect();
-                app.form_call("accounts.window", json!({"ids": ids, "values": values}), move |app, _| { for own in turned_on { app.resume(own, &picked) } app.ok("Saved") })
+                app.form_call("accounts.window", json!({"ids": ids, "values": values}), move |app, _| { for own in turned_on { app.resume(own, &picked) } app.ok(if later { FPS_LATER } else { "Saved" }) })
             });
         self.modal(d)
     }

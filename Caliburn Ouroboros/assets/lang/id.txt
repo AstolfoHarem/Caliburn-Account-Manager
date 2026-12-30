@@ -622,6 +622,10 @@ Open Roblox app	Buka aplikasi Roblox
 Save current game	Simpan game saat ini
 Enter a Place ID first	Masukkan Place ID dulu
 No account has a saved game	Tidak ada akun dengan game tersimpan
+Saved game	Game tersimpan
+Nothing saved	Tidak ada yang tersimpan
+FPS limit counts from the next start	Batas FPS berlaku mulai peluncuran berikutnya
+Enter a whole number	Masukkan bilangan bulat
 Saved games cleared	Game tersimpan dihapus
 Home page	Beranda
 Join group	Gabung ke grup
@@ -1039,6 +1043,7 @@ Stopped. {n} started	Dihentikan. {n} dibuka
 {n} started	{n} dibuka
 Close {n} windows	Tutup {n} jendela
 Forget the saved game of {t}?	Hapus game tersimpan untuk {t}?
+{t} without a saved game will be skipped.	{t} tanpa game tersimpan akan dilewati.
 Enter {t}	Masukkan {t}
 Updated to {}	Diperbarui ke {}
 Same server as {}	Server yang sama dengan {}
@@ -1189,3 +1194,20 @@ This name can't be used	Nama ini tidak bisa dipakai
 This theme already exists	Tema ini sudah ada
 This theme is gone	Tema ini sudah tidak ada
 Create	Buat
+Timer	Timer
+Close timer	Timer tutup
+Close Roblox later	Tutup Roblox nanti
+Close in	Tutup dalam
+Close at	Tutup pukul
+Closes in {t}	Tutup dalam {t}
+Closes at {}	Tutup pukul {}
+Roblox closes at {}, then the PC turns off	Roblox tutup pukul {}, lalu PC dimatikan
+Roblox closes at {}	Roblox tutup pukul {}
+Turn off PC	Matikan PC
+Stop timer	Hentikan timer
+Close timer stopped	Timer dihentikan
+Pick a time	Pilih waktu
+Pick a time in the next 24 hours	Pilih waktu dalam 24 jam ke depan
+Replaces the timer at {}	Mengganti timer pukul {}
+The PC could not be turned off	PC tidak bisa dimatikan
+{n} h	{n} jam

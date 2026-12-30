@@ -28,6 +28,7 @@
 | **[Multi Roblox](#multi-roblox-and-launching)** | Open as many accounts at the same time as your PC can handle |
 | **[Anti-AFK](#anti-afk)** | Keeps accounts from being kicked after 20 minutes, also in minimized windows |
 | **[Auto Rejoin](#auto-rejoin)** | Brings an account back after a disconnect or kick |
+| **[Close timer](#close-timer)** | Closes Roblox after some time or at a time of day, and can turn off the PC afterwards |
 | **[Window minimizing](#window-minimizing-and-performance)** | Minimizes, shrinks, mutes and slows down the windows you don't look at |
 | **[Screenshots and status](#screenshots-and-status-on-discord)** | Sends pictures of every window and what it is doing to your Discord channel |
 | **[Game info](#game-info-for-each-account)** | Game, time played, CPU and memory of each account, a history, and notes for each game |
@@ -58,6 +59,7 @@ Anti-AFK, Auto Rejoin, performance and Discord are off until you turn them on. M
 
 - Several Roblox windows at once. On by default.
 - Join by place, Job ID, private server or player, with one account or many.
+- Saved game sends each account to its own saved game or private server, all at once.
 - Relaunch opens an account again when its Roblox closes. Accounts you close in the app stay closed.
 - Server sync keeps accounts in the same server as your main account.
 - Close one account's Roblox or all of them, also the ones that hang without a window.
@@ -74,12 +76,18 @@ Anti-AFK, Auto Rejoin, performance and Discord are off until you turn them on. M
 - Joins again after a disconnect or a kick, in the same server when it still has room.
 - Pick the accounts, the delay and the number of tries, up to no limit.
 
+### Close timer
+
+- Close Roblox in 30 minutes, in 3 hours or at 6:00, for all accounts or the ones you select.
+- A minute before, a notice lets you stop it. Closed accounts are not rejoined or relaunched.
+- Turning off the PC afterwards is its own switch, off by default.
+
 ### Window minimizing and performance
 
 - Auto Minimize for each account, with small windows and Windows efficiency mode.
 - Keep minimized, minimize all, or arrange every window as a small box in a grid. Windows you use are left alone.
 - Pick the size of the small windows, or let it fit the number of open accounts.
-- Start in the background, mute in the background, and a CPU limit for each account.
+- Start in the background, mute in the background, and a CPU and FPS limit for each account.
 - Window opacity, and the account name in the window title.
 
 ### Screenshots and status on Discord

@@ -10,7 +10,7 @@ const HEADER: &[u8; 32] = b"Caliburn Account Manager backup1";
 /// No real backup is as big. A made-up file could unpack to anything.
 const LIMIT: u64 = 1024 * 1024 * 1024;
 /// These belong to one PC.
-const LOCAL: [(&str, &str); 7] = [("General", "SettingsFrom"), ("General", "CustomClientSettings"), ("General", "FpsBefore"), ("Interface", "Bounds"), ("Interface", "PillPosition"), ("Performance", "Muted"), ("Performance", "Saving")];
+const LOCAL: [(&str, &str); 8] = [("General", "SettingsFrom"), ("General", "CustomClientSettings"), ("General", "FpsBefore"), ("General", "FpsWritten"), ("Interface", "Bounds"), ("Interface", "PillPosition"), ("Performance", "Muted"), ("Performance", "Saving")];
 
 fn broken<T>(_: T) -> Fail { Fail::Problem("This backup is damaged".into()) }
 

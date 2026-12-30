@@ -3,7 +3,7 @@ use super::account::{Account, SAVED_JOB, SAVED_PLACE};
 use super::accounts::{self, Login, State};
 use super::destination::{Destination, place_in};
 use super::tools::{Json, Stop, lock, together};
-use super::{Fail, Out, account_control, afk, avatars, backup, cleanup, client_settings, discord, engine, friends, game_store, history, in_use, inventory, launcher, live, local, log, multi_roblox, packs, paths, places, players, presence, private_servers, problem, program, servers, settings, setup, shell, stage, theme, ui, updater, watcher};
+use super::{Fail, Out, account_control, afk, avatars, backup, cleanup, client_settings, closing, discord, engine, friends, game_store, history, in_use, inventory, launcher, live, local, log, multi_roblox, packs, paths, places, players, presence, private_servers, problem, program, servers, settings, setup, shell, stage, theme, ui, updater, watcher};
 use crate::browsers::{self, Job, scraper};
 use base64::Engine;
 use serde_json::{Value, json};
@@ -50,7 +50,7 @@ fn answer(op: &str, a: &Arguments) -> Out<Value> {
         "answer" | "start" | "backup" | "settings" | "theme" | "themes" | "update" | "uninstall" | "link" | "log" | "copy" | "faces" | "clipboard" | "cleanup" => app(op, a),
         "accounts" => account_list(op, a),
         "browsers" | "login" | "browse" | "proxies" => logins(op, a),
-        "launch" | "players" | "multi" | "version" | "control" | "watcher" => launching(op, a),
+        "launch" | "players" | "timer" | "multi" | "version" | "control" | "watcher" => launching(op, a),
         "instances" | "afk" | "discord" | "history" => windows(op, a),
         "places" | "favorites" | "servers" | "store" => games(op, a),
         _ => people(op, a),
@@ -422,6 +422,8 @@ fn launching(op: &str, a: &Arguments) -> Out<Value> {
 
         "players.windows" => return Ok(players::every().iter().filter(|player| player.window().is_some()).count().into()),
         "players.closeAll" => { account_control::stay_closed(&players::every()); return Ok(players::close_all()) }
+        "timer.set" => closing::set(a.get("at").whole().unwrap_or(0), a.ids(), a.flag("off"))?,
+        "timer.stop" => closing::stop(),
         "multi.fix" => engine::check_multi(true)?,
 
         "version" => return Ok(launcher::version().into()),

@@ -1,5 +1,5 @@
 //! The loading screen. The bar only moves with work that is really done.
-use super::{app::*, inspector::{JOB, PLACE, PRIVATE}, kit::*, layers::Toast, motion, paint::{self, *}, sound, window::Mode};
+use super::{app::*, inspector::{JOB, PLACE, PRIVATE, SAVED}, kit::*, layers::Toast, motion, paint::{self, *}, sound, window::Mode};
 use egui::{Color32, Id, Painter, Rect, Shape, Ui, Vec2, pos2, vec2};
 use serde_json::{Value, json};
 
@@ -50,7 +50,7 @@ impl App {
             app.place = app.setting("General", "SavedPlaceId").to_owned();
             app.target = app.setting("General", "SavedJobId").to_owned();
             let low = app.target.to_lowercase();
-            app.join_by = if low.is_empty() { PLACE } else if low.starts_with("vip:") || low.contains("privateserverlinkcode") { PRIVATE } else { JOB };
+            app.join_by = if app.on("General", "JoinSaved") { SAVED } else if low.is_empty() { PLACE } else if low.starts_with("vip:") || low.contains("privateserverlinkcode") { PRIVATE } else { JOB };
             app.set.startup = flag(&first, "startup");
             app.read_memory();
             app.load_browsers(false);

@@ -106,6 +106,7 @@ fn watch() {
     let mut players = vec![];
 
     while !STOP.stopped() {
+        super::closing::tick();
         let step = ui::guarded(|| {
             if Instant::now() >= next {
                 next = Instant::now() + Duration::from_secs(1);
@@ -115,6 +116,7 @@ fn watch() {
                 live::tick(&players);
                 account_control::tick(&players);
                 power::tick(&players);
+                super::client_settings::tick();
                 stage::tick(&players);
                 discord::tick();
             }

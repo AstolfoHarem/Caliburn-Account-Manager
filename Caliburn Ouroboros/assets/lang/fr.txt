@@ -622,6 +622,10 @@ Open Roblox app	Ouvrir l'app Roblox
 Save current game	Enregistrer le jeu actuel
 Enter a Place ID first	Saisis d'abord un Place ID
 No account has a saved game	Aucun compte n'a de jeu enregistré
+Saved game	Jeu enregistré
+Nothing saved	Rien d'enregistré
+FPS limit counts from the next start	La limite de FPS compte dès le prochain lancement
+Enter a whole number	Saisis un nombre entier
 Saved games cleared	Jeux enregistrés effacés
 Home page	Page d'accueil
 Join group	Rejoindre un groupe
@@ -1039,6 +1043,7 @@ Stopped. {n} started	Arrêté. Lancés : {n}
 {n} started	Lancés : {n}
 Close {n} windows	Fermer {n} fenêtres
 Forget the saved game of {t}?	Oublier le jeu enregistré de {t} ?
+{t} without a saved game will be skipped.	Caliburn va ignorer {t} sans jeu enregistré.
 Enter {t}	À remplir : {t}
 Updated to {}	Mis à jour vers {}
 Same server as {}	Même serveur que {}
@@ -1189,3 +1194,20 @@ This name can't be used	Ce nom ne peut pas être utilisé
 This theme already exists	Ce thème existe déjà
 This theme is gone	Ce thème n'existe plus
 Create	Créer
+Timer	Minuteur
+Close timer	Minuteur de fermeture
+Close Roblox later	Fermer Roblox plus tard
+Close in	Fermer dans
+Close at	Fermer à
+Closes in {t}	Ferme dans {t}
+Closes at {}	Ferme à {}
+Roblox closes at {}, then the PC turns off	Roblox se ferme à {}, puis le PC s'éteint
+Roblox closes at {}	Roblox se ferme à {}
+Turn off PC	Éteindre le PC
+Stop timer	Arrêter le minuteur
+Close timer stopped	Minuteur arrêté
+Pick a time	Choisis une heure
+Pick a time in the next 24 hours	Choisis une heure dans les prochaines 24 heures
+Replaces the timer at {}	Remplace le minuteur de {}
+The PC could not be turned off	Le PC n'a pas pu être éteint
+{n} h	{n} h

@@ -622,6 +622,10 @@ Open Roblox app	Открыть приложение Roblox
 Save current game	Сохранить текущую игру
 Enter a Place ID first	Сначала введи Place ID
 No account has a saved game	Ни у одного аккаунта нет сохранённой игры
+Saved game	Сохранённая игра
+Nothing saved	Ничего не сохранено
+FPS limit counts from the next start	Лимит FPS сработает со следующего запуска
+Enter a whole number	Введи целое число
 Saved games cleared	Сохранённые игры очищены
 Home page	Главная страница
 Join group	Вступить в группу
@@ -1039,6 +1043,7 @@ Stopped. {n} started	Остановлено. Запущено: {n}
 {n} started	Запущено: {n}
 Close {n} windows	Закрыть {n} окно|Закрыть {n} окна|Закрыть {n} окон
 Forget the saved game of {t}?	Забыть сохранённую игру ({t})?
+{t} without a saved game will be skipped.	Будет пропущено: {t} без сохранённой игры.
 Enter {t}	Заполни поле: {t}
 Updated to {}	Обновлено до {}
 Same server as {}	Тот же сервер, что {}
@@ -1189,3 +1194,20 @@ This name can't be used	Это имя нельзя использовать
 This theme already exists	Такая тема уже есть
 This theme is gone	Этой темы больше нет
 Create	Создать
+Timer	Таймер
+Close timer	Таймер закрытия
+Close Roblox later	Закрыть Roblox позже
+Close in	Закрыть через
+Close at	Закрыть в
+Closes in {t}	Закроется через {t}
+Closes at {}	Закроется в {}
+Roblox closes at {}, then the PC turns off	Roblox закроется в {}, затем ПК выключится
+Roblox closes at {}	Roblox закроется в {}
+Turn off PC	Выключить ПК
+Stop timer	Остановить таймер
+Close timer stopped	Таймер остановлен
+Pick a time	Выбери время
+Pick a time in the next 24 hours	Выбери время в ближайшие 24 часа
+Replaces the timer at {}	Заменяет таймер на {}
+The PC could not be turned off	Не удалось выключить ПК
+{n} h	{n} ч

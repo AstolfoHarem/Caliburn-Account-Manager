@@ -40,9 +40,11 @@ const DEFAULTS: &[(&str, &[(&str, &str)])] = &[
         ("UnlockFPS", "false"),
         ("MaxFPSValue", "120"),
         ("FpsBefore", ""), // what Roblox had before
+        ("FpsWritten", ""), // what this app wrote for everyone
         ("CustomClientSettings", ""),
         ("SavedPlaceId", "5315046213"),
         ("SavedJobId", ""),
+        ("JoinSaved", "false"),
         ("SavedFollowUser", ""),
         ("IsTeleport", "false"),
         ("UseOldJoin", "false"),

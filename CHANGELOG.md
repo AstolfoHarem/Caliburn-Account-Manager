@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.3.0
+
+- Close timer in Account control > Instances, in the menu of an account and with Ctrl+K: closes Roblox after some time or at a time of day, for all or the selected accounts. Turning off the PC afterwards is its own switch and off by default
+- A minute before, a notice can stop the timer. Accounts it closed stay closed until you start them again
+- Saved game under Join by: each account goes to its own saved game or private server, also when several join at once
+- FPS limit for each account, in Window settings and in Account control > Performance. Accounts with a limit start about 2 seconds apart, because Roblox has only one settings file for all windows
+
 ## 5.2.2
 
 - New theme Minimalistic in Settings > Look: plain light and dark colors without a background picture, and a cat paw as the small figure, white for light and black for dark

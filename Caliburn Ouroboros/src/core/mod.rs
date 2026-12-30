@@ -18,6 +18,7 @@ pub mod backup;
 mod bridge;
 pub mod cleanup;
 pub mod client_settings;
+pub mod closing;
 pub mod cryptography;
 pub mod destination;
 pub mod discord;

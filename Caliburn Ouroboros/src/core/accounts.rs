@@ -109,6 +109,7 @@ pub fn view(account: &Account) -> Value {
             "savedJob": data.field(SAVED_JOB),
             "keepCookie": data.field(NO_REFRESH) == "true",
             "limit": data.field(super::power::LIMIT),
+            "fps": data.field(super::client_settings::FPS),
             "noAfk": !data.field(super::afk::LEFT_OUT).is_empty(),
             "rejoin": !data.field(super::live::COMES_BACK).is_empty(),
             "tags": data.tags(),
@@ -501,7 +502,7 @@ pub fn undo_remove() -> Out<Vec<String>> {
 pub fn undos() -> usize { lock(&REMOVED).len() }
 
 /// The settings an account has for its window.
-pub const WINDOW: [(&str, &str); 6] = [("limit", super::power::LIMIT), ("noAfk", super::afk::LEFT_OUT), ("rejoin", super::live::COMES_BACK), ("startAway", super::stage::START_AWAY), ("minimize", super::account_control::MINIMIZES), ("random", super::launcher::RANDOM)];
+pub const WINDOW: [(&str, &str); 7] = [("limit", super::power::LIMIT), ("fps", super::client_settings::FPS), ("noAfk", super::afk::LEFT_OUT), ("rejoin", super::live::COMES_BACK), ("startAway", super::stage::START_AWAY), ("minimize", super::account_control::MINIMIZES), ("random", super::launcher::RANDOM)];
 
 pub fn edit_window(ids: &[String], values: &Value) -> Out {
     let limit = match values.get("limit").map(|limit| limit.words().trim().replace(['%', ','], "")) {
@@ -510,9 +511,16 @@ pub fn edit_window(ids: &[String], values: &Value) -> Out {
         Some(text) => match text.parse::<f64>() { Ok(limit) if (0.5..=100.0).contains(&limit) => Some(if limit >= 100.0 { String::new() } else { limit.to_string() }), _ => return problem("Enter a limit from 1 to 100") },
     };
 
+    let fps = match values.get("fps").map(|fps| fps.words().trim().to_lowercase().replace("fps", "").trim().to_string()) {
+        None => None,
+        Some(text) if text.is_empty() || text == "0" => Some(String::new()),
+        Some(text) => match text.parse::<u32>() { Ok(fps) if (1..=9999).contains(&fps) => Some(fps.to_string()), _ => return problem("Enter a whole number") },
+    };
+
     for account in need_all(ids)? {
         account.edit(|data| for (name, field) in WINDOW {
             if name == "limit" { if let Some(limit) = &limit { data.set_field(field, limit) } }
+            else if name == "fps" { if let Some(fps) = &fps { data.set_field(field, fps) } }
             else if let Some(value) = values.get(name) { data.set_field(field, if value.yes() { "true" } else { "" }) }
         });
         changed(account.user_id);

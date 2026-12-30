@@ -71,12 +71,12 @@ pub fn natural_key(text: &str) -> (Vec<(u64, String)>, String) {
 }
 
 #[derive(Clone, Default, PartialEq)]
-pub struct Account { pub id: String, pub user: String, pub alias: String, pub desc: String, pub group: String, pub fav: bool, pub tags: Vec<String>, pub used: f64, pub aging: f32, pub state: String, pub expired: bool, pub launching: String, pub presence: i64, pub playing: String, pub has_password: bool, pub limit: String, pub no_afk: bool, pub rejoin: bool, pub start_away: bool, pub minimize: bool, pub random: bool, pub saved_place: String, pub saved_job: String, pub keep_cookie: bool }
+pub struct Account { pub id: String, pub user: String, pub alias: String, pub desc: String, pub group: String, pub fav: bool, pub tags: Vec<String>, pub used: f64, pub aging: f32, pub state: String, pub expired: bool, pub launching: String, pub presence: i64, pub playing: String, pub has_password: bool, pub limit: String, pub fps: String, pub no_afk: bool, pub rejoin: bool, pub start_away: bool, pub minimize: bool, pub random: bool, pub saved_place: String, pub saved_job: String, pub keep_cookie: bool }
 impl Account {
     fn read(v: &Value) -> Rc<Account> {
         Rc::new(Account {
             id: text(v, "id"), user: text(v, "user"), alias: text(v, "alias"), desc: text(v, "desc"), group: text(v, "group"), fav: flag(v, "fav"), used: v["used"].as_f64().unwrap_or(0.0), aging: v["aging"].as_f64().unwrap_or(-1.0) as f32,
-            state: text(v, "state"), expired: flag(v, "expired"), launching: text(v, "launching"), presence: int(&v["presence"], "type"), playing: text(&v["presence"], "text"), has_password: flag(v, "hasPassword"), limit: text(v, "limit"), no_afk: flag(v, "noAfk"), rejoin: flag(v, "rejoin"), start_away: flag(v, "startAway"), minimize: flag(v, "minimize"), random: flag(v, "random"),
+            state: text(v, "state"), expired: flag(v, "expired"), launching: text(v, "launching"), presence: int(&v["presence"], "type"), playing: text(&v["presence"], "text"), has_password: flag(v, "hasPassword"), limit: text(v, "limit"), fps: text(v, "fps"), no_afk: flag(v, "noAfk"), rejoin: flag(v, "rejoin"), start_away: flag(v, "startAway"), minimize: flag(v, "minimize"), random: flag(v, "random"),
             tags: list(&v["tags"]).iter().filter_map(|x| x.as_str().map(str::to_owned)).collect(), saved_place: text(v, "savedPlace"), saved_job: text(v, "savedJob"), keep_cookie: flag(v, "keepCookie"),
         })
     }
@@ -129,7 +129,7 @@ pub struct App {
 
     // What it shows
     pub accounts: Vec<Rc<Account>>, /// The groups that were made, also those without accounts
-    pub groups: Vec<String>, pub tags: Vec<super::tags::Tag>, pub history: super::tags::HistoryView, pub faces: HashMap<String, String>, pub settings: Value, pub theme: Value, /// The theme that is shown, and all in the folder with their stamps
+    pub groups: Vec<String>, pub tags: Vec<super::tags::Tag>, pub history: super::tags::HistoryView, pub timer: Option<super::timer::Timer>, pub faces: HashMap<String, String>, pub settings: Value, pub theme: Value, /// The theme that is shown, and all in the folder with their stamps
     pub pack: Value, pub packs: Vec<(String, String)>, pub pack_stamp: String,
     pub recent: Vec<Rc<Place>>, pub favorites: Vec<Rc<Place>>, pub checking: HashSet<String>, pub games: HashMap<String, Vec<Game>>,
     pub active: String, pub group: String, pub stars: bool, pub checked: HashSet<String>, pub last_checked: String, pub closed: HashSet<String>, pub chosen_games: HashMap<String, String>,
@@ -192,7 +192,7 @@ impl App {
         }
         App {
             ctx, window, backend, tx, rx, waiting: HashMap::new(), last_call: 0, timers: vec![], pictures, pics: HashMap::new(),
-            accounts: vec![], groups: vec![], tags: vec![], history: Default::default(), faces: HashMap::new(), settings: json!({}), theme: json!({}), pack: json!({}), packs: vec![], pack_stamp: String::new(), recent: vec![], favorites: vec![], checking: HashSet::new(), games: HashMap::new(),
+            accounts: vec![], groups: vec![], tags: vec![], history: Default::default(), timer: None, faces: HashMap::new(), settings: json!({}), theme: json!({}), pack: json!({}), packs: vec![], pack_stamp: String::new(), recent: vec![], favorites: vec![], checking: HashSet::new(), games: HashMap::new(),
             active: String::new(), group: String::new(), stars: false, checked: HashSet::new(), last_checked: String::new(), closed: HashSet::new(), chosen_games: HashMap::new(),
             tab: 0, join_by: 0, place: String::new(), target: String::new(), queue: None, version: String::new(), blocker: String::new(), locked: false, problem: String::new(),
             search: String::new(), undos: 0, facts: HashMap::new(), news: 1, drag: None, fresh: String::new(), rows_top: false, show_row: String::new(),
@@ -256,6 +256,7 @@ impl App {
             "control" => for (key, place) in [("status", &mut self.control.status), ("relaunch", &mut self.control.relaunch), ("rejoin", &mut self.control.rejoin), ("afk", &mut self.control.afk), ("afkWaits", &mut self.control.afk_waits)] { if let Some(now) = data[key].as_str() { *place = now.to_owned() } },
             "toast" => { let kind = match text(&data, "kind").as_str() { "ok" => "ok", "warn" => "warn", "bad" => "bad", _ => "info" }; self.toast(Toast::new(kind, text(&data, "text")).title(text(&data, "title"))) }
             "history" => self.history_news(&data),
+            "timer" => self.timer_news(&data),
             "prompt" => self.question(data),
             "progress" => self.progress(&data),
             "update" => self.update_news(data),
@@ -630,6 +631,36 @@ mod check {
         for place in ["1", "2"] { app.look_inside(place); std::thread::sleep(Duration::from_millis(10)) }
         settle(&mut app);
         assert_eq!(app.looked_up(), ["new", "new", "new", "2", "2"].map(str::to_owned));
+    }
+
+    /// With "Saved game" everyone goes to its own one, whatever the box says and whoever is open.
+    #[test]
+    fn saved_games_join() {
+        let (mut app, asked) = app(|_, _, _| Ok(json!({"started": 2, "failed": []})));
+        let one = |id: &str, place: &str, job: &str| Rc::new(Account { id: id.into(), user: format!("User{id}"), saved_place: place.into(), saved_job: job.into(), ..Default::default() });
+        app.accounts = vec![one("1", "11", ""), one("2", "22", "VIP:abc"), one("3", "", "")];
+        app.settings = json!({"General": {"ConfirmBatch": "false"}});
+        for id in ["1", "2", "3"] { app.checked.insert(id.into()); }
+        app.join_by = 4;
+        app.active = "2".into();
+        app.fill_place();
+        assert_eq!((app.join_by, app.place.as_str()), (4, "22"), "another account does not change how to join");
+        app.join(None);
+        settle(&mut app);
+        let last = |asked: &Asked| asked.lock().unwrap().iter().rfind(|x| x.0 == "launch").unwrap().1.clone();
+        assert_eq!(last(&asked), json!({"ids": ["1", "2"], "place": "", "job": "", "follow": ""}), "the one without a game stays");
+        assert_eq!([0, 1, 2].map(|i| { let a = app.accounts[i].clone(); app.saved_name(&a) }), [Some("Place 11".to_owned()), Some("Place 22".to_owned()), None]);
+
+        app.checked = ["3".to_owned()].into();
+        app.join(None);
+        assert_eq!(count(&asked, "launch"), 1, "nothing to join");
+
+        // The other ways use the box for everyone, like before.
+        app.join_by = 0;
+        app.checked = ["1".to_owned(), "2".to_owned()].into();
+        app.join(None);
+        settle(&mut app);
+        assert_eq!(last(&asked)["place"], "22");
     }
 
     /// The list, and joining from it, belong to the game it was loaded for.

@@ -34,9 +34,11 @@ static STARTS: Mutex<Option<HashMap<i64, Instant>>> = Mutex::new(None);
 pub const RANDOM: &str = "RandomServer";
 fn random(account: &Account) -> bool { settings::on("General", "ShufflePicked") && !account.field(RANDOM).is_empty() }
 
+pub fn last_start(account: &Account) -> Option<Instant> { lock(&STARTS).as_ref()?.get(&account.user_id).copied() }
+
 /// Whether this account was started a moment ago, or is about to be. Its window can take a while.
 pub fn just_started(account: &Account) -> bool {
-    account.read(|data| data.launching.is_some()) || lock(&STARTS).as_ref().and_then(|starts| starts.get(&account.user_id)).is_some_and(|start| start.elapsed() < Duration::from_secs(60))
+    account.read(|data| data.launching.is_some()) || last_start(account).is_some_and(|start| start.elapsed() < Duration::from_secs(60))
 }
 
 pub fn busy() -> bool { lock(&QUEUE).is_some() }
@@ -141,6 +143,7 @@ fn start(account: &Login, destination: &Destination, close_last: bool, may_ask: 
         if may_ask { check_private_servers(account)? }
     }
 
+    let mut turn = client_settings::turn();
     let ticket = account.ticket()?;
 
     if close_last && settings::on("General", "AutoCloseLastProcess") { for player in players::of(account) { player.close() } }
@@ -158,6 +161,8 @@ fn start(account: &Login, destination: &Destination, close_last: bool, may_ask: 
         Program { file: link(&ticket, Some(&url), &tracker), shell: true, ..Default::default() }
     };
 
+    if let Some(turn) = &mut turn { turn.write(account) }
+
     if let Err(error) = shell::start(&program) {
         log::error(&format!("{} could not be started", account.username()), &error);
         return problem("Roblox could not be started. Try installing it again");
@@ -169,9 +174,17 @@ fn start(account: &Login, destination: &Destination, close_last: bool, may_ask: 
     log::info(&format!("Started {} for place {}{following} {} after {:.1} s", account.username(), destination.place, destination.job, begun.elapsed().as_secs_f64()));
     accounts::save();
 
+    read_in_turn(account, turn);
     let account = account.clone();
     ui::background("Window position", move || { players::restore_position(&account); Ok(()) });
     Ok(())
+}
+
+/// The next account waits until this one has its frame rate, everything else goes on.
+fn read_in_turn(account: &Login, turn: Option<client_settings::Turn>) {
+    let Some(turn) = turn else { return };
+    let account = account.clone();
+    ui::background("Frame rate", move || { turn.until_read(&account); Ok(()) })
 }
 
 /// The link that starts Roblox. Without an address it only opens the app.
@@ -217,4 +230,11 @@ pub fn load_version() -> Out {
 }
 
 /// Opens the Roblox app itself, signed in as this account.
-pub fn open_app(account: &Account) -> Out { shell::start(&Program { file: link(&account.ticket()?, None, &account.tracker()), shell: true, ..Default::default() }) }
+pub fn open_app(account: &Login) -> Out {
+    let mut turn = client_settings::turn();
+    let program = Program { file: link(&account.ticket()?, None, &account.tracker()), shell: true, ..Default::default() };
+    if let Some(turn) = &mut turn { turn.write(account) }
+    shell::start(&program)?;
+    read_in_turn(account, turn);
+    Ok(())
+}

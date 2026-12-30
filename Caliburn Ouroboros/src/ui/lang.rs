@@ -187,7 +187,7 @@ mod tests {
     fn counts_are_translated() {
         let messages = ["# account* expired", "# window* will close, also those not started here.", "# account*", "# day* ago", "# month* ago", "# window* closed", "# window* in the background", "# window* minimized", "# window* arranged",
             "# log* opened", "# cookie* did not work", "# account* added", "3 of # account* added", "# login* updated", "# favorite game*", "# account* removed", "# account* back", "# account* not changed", "# friend request* sent",
-            "# user* unblocked", "# expired account* will be skipped.", "# account* did not start", "# account* started", "Stopped. # account* started", "Forget the saved game of # account*?", "# item*", "# server* not checked",
+            "# user* unblocked", "# expired account* will be skipped.", "# account* without a saved game will be skipped.", "# account* did not start", "# account* started", "Stopped. # account* started", "Forget the saved game of # account*?", "# item*", "# server* not checked",
             "# server* can't be joined", "# duplicate* removed", "# server*, 12 players", "Loading… # server*", "Searched # server*", "# recent game*", "# place*", "# item* missing", "# game*", "# slot*", "# account* will lose this tag.",
             "@Zed moved. Sent # account*", "# account* start again, the next one in 5 s", "Relaunched # account* at 12:30", "# window* at 12:30", "2 windows, 1 without a window", "The login and # stored game* will be removed from this app."];
         let mut wrong = vec![];

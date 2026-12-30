@@ -9,7 +9,9 @@ Everything is under Account control or Settings, or in the tools of an account.
 - Instances: every open Roblox window with its game, time, CPU and memory. Show, minimize, close, move to the background, send other accounts to its server, arrange all windows in a grid.
 - Anti-AFK: one key press shortly before Roblox would kick, only while nobody uses the keyboard or mouse. Or no key press at all: the account is kicked and joins again.
 - Rejoin after a disconnect or kick, in the same server when it still has room. Picked per account.
-- Performance: mute windows and use efficiency mode for windows you don't look at, a CPU limit for each account, start in the background. The size of small windows is picked, or fits the number of open ones.
+- Performance: mute windows and use efficiency mode for windows you don't look at, a CPU and FPS limit for each account, start in the background. The size of small windows is picked, or fits the number of open ones.
+- Close timer: closes Roblox after some time or at a time of day, for all or the selected accounts, and can turn off the PC afterwards.
+- Saved game: each account joins its own saved game or private server.
 - Discord: messages and screenshots through your own webhook. Nothing is sent without a link.
 - The account name in the window title.
 - Private servers: change who can add your accounts, for several accounts at once.

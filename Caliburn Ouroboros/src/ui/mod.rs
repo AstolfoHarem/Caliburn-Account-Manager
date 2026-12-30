@@ -29,6 +29,7 @@ pub mod sound;
 pub mod storage;
 pub mod tags;
 pub mod themes;
+pub mod timer;
 pub mod tones;
 pub mod window;
 

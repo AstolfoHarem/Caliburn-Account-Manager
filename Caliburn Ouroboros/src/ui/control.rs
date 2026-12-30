@@ -1,5 +1,5 @@
 //! Account control: open windows, joining the same server, relaunching and the watcher.
-use super::{app::*, kit::*, layers::{Col, Layer, Sheet}, menu::{Menu, Opt, ROW}, motion, paint::*, servers::{Bar, table_back}, settings::{panel, panels, row, row_buttons, side_back}, sound};
+use super::{app::*, kit::*, layers::{Col, Layer, Sheet, Toast}, menu::{Menu, Opt, ROW}, motion, paint::*, servers::{Bar, table_back}, settings::{panel, panels, row, row_buttons, side_back}, sound};
 use egui::{Color32, CursorIcon, Id, Rect, Sense, Ui, Vec2, pos2, vec2};
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -142,8 +142,12 @@ impl App {
         if bar.end(col.ui, "close all", Btn::new("Close all", "stop").white()) { self.close_all() }
         if bar.end(col.ui, "minimize all", Btn::new("Minimize all", "minus")) { self.windows_do(vec![], "minimize") }
         if bar.end(col.ui, "grid", Btn::new("Grid", "grid").tip("Put all windows next to each other")) { self.call("instances.grid", json!({}), |app, n| { app.control.asked = 0.0; let n = n.as_u64().unwrap_or(0) as usize; if n > 0 { app.ok(plural(n, "window") + " arranged") } else { app.bad("No window to arrange") } }) }
+        let timer = self.timer_button();
+        if bar.end(col.ui, "close timer", timer) { self.close_timer(None) }
         let room = bar.room();
-        let x = text_in(col.ui.painter(), room, "Open windows", outfit(17.0, 680), c.text);
+        // Between long buttons there is only room for the number.
+        let fits = width(col.ui.painter(), "Open windows", outfit(17.0, 680)) <= room.width();
+        let x = if fits { text_in(col.ui.painter(), room, "Open windows", outfit(17.0, 680), c.text) } else { room.left() - 9.0 };
         if count > 0 && x + 40.0 < room.right() { badge(col.ui.painter(), pos2(x + 9.0, room.center().y - 10.0), &count.to_string(), "", 60.0); }
 
         let r = col.next((count as f32 * 58.0 + 2.0).clamp(116.0, 408.0));
@@ -281,13 +285,19 @@ impl App {
             text_in(col.ui.painter(), bar.room(), "Accounts", outfit(15.0, 670), c.rose);
             col.y += 4.0;
             let mut r = col.next(20.0);
-            let (limit, start, small) = (130.0, 130.0, 110.0);
+            // The names keep their room in a small window.
+            let tight = r.width() < 640.0;
+            let (limit, start, small) = if tight { (100.0, 80.0, 80.0) } else { (118.0, 126.0, 106.0) };
+            // "Default" is a long word in some languages.
+            let fps = (width(col.ui.painter(), "Default", outfit(13.5, 560)) + 82.0).clamp(118.0, if tight { 128.0 } else { 180.0 });
             // Room for the scroll bar
             if app.accounts.len() > 8 { r.max.x -= 14.0 }
             let right = r.right();
-            text_mid(col.ui.painter(), Rect::from_min_max(pos2(r.right() - limit - 12.0 - start, r.top()), pos2(r.right() - limit - 12.0, r.bottom())), "Start in background", outfit(12.0, 450), c.dim);
-            text_mid(col.ui.painter(), Rect::from_min_max(pos2(r.right() - limit - start - small - 24.0, r.top()), pos2(r.right() - limit - start - 24.0, r.bottom())), "Auto Minimize", outfit(12.0, 450), c.dim);
-            text_mid(col.ui.painter(), Rect::from_min_max(pos2(r.right() - limit, r.top()), r.max), "CPU limit", outfit(12.0, 450), c.dim);
+            // How far the right side of each column is from the edge
+            let (fps_at, start_at, small_at) = (limit + 10.0, limit + fps + 20.0, limit + fps + start + 26.0);
+            for (text, end, wide) in [("CPU limit", 0.0, limit), ("FPS limit", fps_at, fps), ("Start in background", start_at, start), ("Auto Minimize", small_at, small)] {
+                text_mid(col.ui.painter(), Rect::from_min_max(pos2(r.right() - end - wide, r.top()), pos2(r.right() - end, r.bottom())), text, outfit(12.0, 450), c.dim)
+            }
             let all = app.accounts.clone();
             let r = col.next((all.len() as f32 * 44.0).clamp(44.0, 352.0));
             Col::scroll(col.ui, r, Id::new("limits"), Vec2::ZERO, 0.0, |col| for a in &all {
@@ -298,13 +308,17 @@ impl App {
                 p.hline(r.x_range(), r.top(), (1.0, rgba(0xffe6f30f)));
                 let face = app.face(a);
                 avatar(&p, at(r.left(), r.center().y - 14.0, 28.0, 28.0), face);
-                text_in(&p, Rect::from_min_max(pos2(r.left() + 38.0, r.top()), pos2(r.right() - limit - start - small - 32.0, r.bottom())), &own(&app.name(a)), outfit(14.0, 560), c.text);
+                text_in(&p, Rect::from_min_max(pos2(r.left() + 38.0, r.top()), pos2(r.right() - small_at - small - 8.0, r.bottom())), &own(&app.name(a)), outfit(14.0, 560), c.text);
                 let on = app.does(&MINIMIZE, a);
-                if toggle(col.ui, pos2(r.right() - limit - start - 24.0 - small / 2.0, r.center().y), Id::new(("minimize", &a.id)), on) { app.set_own(&MINIMIZE, vec![a.id.clone()], !on) }
-                if toggle(col.ui, pos2(r.right() - limit - 12.0 - start / 2.0, r.center().y), Id::new(("start away", &a.id)), a.start_away) { app.window_value(a, "startAway", json!(!a.start_away)) }
-                let options = super::dialogs::limits(&a.limit);
+                if toggle(col.ui, pos2(r.right() - small_at - small / 2.0, r.center().y), Id::new(("minimize", &a.id)), on) { app.set_own(&MINIMIZE, vec![a.id.clone()], !on) }
+                if toggle(col.ui, pos2(r.right() - start_at - start / 2.0, r.center().y), Id::new(("start away", &a.id)), a.start_away) { app.window_value(a, "startAway", json!(!a.start_away)) }
+                let shown = |options: Vec<Opt>, now: &str| options.into_iter().find(|o| o.value == now).map_or(String::new(), |o| o.label);
+                let now = if a.fps.is_empty() { "0".to_owned() } else { a.fps.clone() };
+                let label = shown(super::dialogs::frames(&a.fps), &now);
+                let who = a.clone();
+                app.dd(col.ui, at(r.right() - fps_at - fps, r.center().y - 16.0, fps, 32.0), Id::new(("fps", &a.id)), "pulse", &label.clone(), ROW, move |_| { let who = who.clone(); Menu { custom: true, search: Some(true), text: Some(label.clone()), ..Menu::new(super::dialogs::frames(&who.fps), now.clone(), move |app, o| { app.window_value(&who, "fps", json!(o.value)); if who.running() { app.toast(Toast::new("info", super::dialogs::FPS_LATER)) } }) } });
                 let now = if a.limit.is_empty() { "0".to_owned() } else { a.limit.clone() };
-                let label = options.iter().find(|o| o.value == now).map_or(String::new(), |o| o.label.clone());
+                let label = shown(super::dialogs::limits(&a.limit), &now);
                 let who = a.clone();
                 app.dd(col.ui, at(r.right() - limit, r.center().y - 16.0, limit, 32.0), Id::new(("limit", &a.id)), "gauge", &label.clone(), ROW, move |_| { let who = who.clone(); Menu { custom: true, search: Some(true), text: Some(label.clone()), ..Menu::new(super::dialogs::limits(&who.limit), now.clone(), move |app, o| app.window_value(&who, "limit", json!(o.value))) } });
             });

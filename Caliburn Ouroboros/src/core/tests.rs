@@ -6,7 +6,7 @@ use super::destination::Destination;
 use super::players::Player;
 use super::presence::Kind;
 use super::pretend::{self, STARTED, WARNING, roblox, server, start};
-use super::tools::{Json, Moment, Stop, lock, pause, together};
+use super::tools::{Json, Moment, Stop, lock, now, pause, together};
 use super::*;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -33,7 +33,7 @@ static QUESTIONS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static BEFORE_ALL: extern "C" fn() = { extern "C" fn before() { if pretend::played() { std::process::exit(0) } } before };
 
 macro_rules! groups { ($($name:ident)*) => { $(#[test] fn $name() { run(stringify!($name), checks::$name) })* } }
-groups! { staying_closed themes keeping_minimized small_windows trying_forever minimizing files logins listing groups_and_tags looking_back friends_and_items backups destinations launching games_and_servers saved storage people watching several_windows one_copy control relaunching relaunching_windows no_freeze sound_after_muting fewer_requests names_and_limits coming_back stopping_to_come_back messages undoing own_desktop updates installing requests pictures_and_photos network formats at_once }
+groups! { closing_time staying_closed themes keeping_minimized small_windows trying_forever minimizing files logins listing groups_and_tags looking_back friends_and_items backups destinations launching frame_rates games_and_servers saved storage people watching several_windows one_copy control relaunching relaunching_windows no_freeze sound_after_muting fewer_requests names_and_limits coming_back stopping_to_come_back messages undoing own_desktop updates installing requests pictures_and_photos network formats at_once }
 
 // These need more than this program: the .NET version, a hidden desktop, or the internet. Started by hand with --ignored.
 macro_rules! by_hand { ($($name:ident)*) => { $(#[test] #[ignore] fn $name() { run(stringify!($name), by_hand::$name) })* } }
@@ -620,6 +620,93 @@ mod checks {
         lock(&STARTED).clear();
         launcher::launch(&one("100"), &target, true).unwrap();
         check_with("the main switch is for everyone", !unescape(&started()[0]).contains("gameId="), &started()[0]);
+    }
+
+    /// A limit for one account, although all Roblox windows read the same file.
+    pub fn frame_rates() {
+        use std::sync::atomic::Ordering;
+        let accounts = fresh(&["Slow", "Usual", "Fast", "Slower"]);
+        let file = paths::roblox_data().join("GlobalBasicSettings_13.xml");
+        let text = |rate: &str| format!("<roblox version=\"4\">\r\n\t<int name=\"FramerateCap\">{rate}</int>\r\n\t<float name=\"MasterVolume\">0.5</float>\r\n</roblox>");
+        let now = || { let text = fs::read_to_string(&file).unwrap(); regex!(r#"FramerateCap">(-?\d+)<"#).captures(&text).map(|found| found[1].to_string()).unwrap_or_default() };
+        let limit = |id: &str, fps: &str| accounts::edit_window(&strings(&[id]), &json!({ "fps": fps })).unwrap();
+        // What each one read when it started, by account
+        let read = || { let mut all: Vec<(String, String)> = players::all().iter().filter_map(|player| Some((player.account()?.id(), fs::read_to_string(pretend::folder().join(format!("rate-{}.txt", player.id))).ok()?))).collect(); all.sort(); all.into_iter().map(|(id, rate)| format!("{id}={rate}")).collect::<Vec<_>>().join(" ") };
+        let all_read = |count: usize| until_for(25.0, || players::all().len() == count && read().split_whitespace().count() == count);
+        fs::write(&file, text("-1")).unwrap();
+        pretend::RATES.store(true, Ordering::Relaxed);
+        set("General", "AsyncJoin", "false");
+        set("General", "AccountJoinDelay", "0");
+
+        // Nobody has a limit: nobody waits, nothing is touched.
+        launcher::launch_all(&accounts, |_| to(1818)).unwrap();
+        check_with("without a limit nobody waits for a turn", client_settings::turn().is_none() && now() == "-1", now());
+        end_players();
+
+        // Words
+        for (typed, kept) in [("15 FPS", "15"), ("0", ""), ("", ""), ("240", "240")] { limit("100", typed); check(&format!("takes {typed:?} as a limit"), accounts::view(&one("100"))["fps"] == kept) }
+        for typed in ["-5", "abc", "10000", "1.5"] { refused(&format!("{typed} is no limit"), "whole number", accounts::edit_window(&strings(&["100"]), &json!({ "fps": typed }))) }
+
+        limit("100", "10");
+        limit("102", "60");
+        limit("103", "5");
+        launcher::launch_all(&accounts, |_| to(1818)).unwrap();
+        check_with("every account starts with its own limit", all_read(4) && read() == "100=10 101=-1 102=60 103=5", read());
+        check_with("then the file is like before", until(|| now() == "-1"), now());
+
+        // One of them saves its settings later on.
+        client_settings::tick();
+        fs::write(&file, text("10")).unwrap();
+        client_settings::tick();
+        check_with("the limit of one account does not stay for everyone", now() == "-1", now());
+        pause(20);
+        fs::write(&file, text("144")).unwrap();
+        client_settings::tick();
+        check_with("what a person picks in Roblox stays", now() == "144" && settings::get("General", "FpsBefore") == "144", now());
+        end_players();
+
+        // All at the same time, like Server sync and Auto Rejoin do
+        super::super::tools::together(&accounts, |account| launcher::again(account, &to(1818))).into_iter().collect::<Out<Vec<_>>>().unwrap();
+        check_with("also when they start at once", all_read(4) && read() == "100=10 101=144 102=60 103=5", read());
+        check_with("and the picked one is back", until(|| now() == "144"), now());
+        end_players();
+
+        // With the limit from the settings
+        set("General", "UnlockFPS", "true");
+        set("General", "MaxFPSValue", "200");
+        launcher::launch_all(&accounts[..2], |_| to(1818)).unwrap();
+        check_with("the others get the limit from the settings", all_read(2) && read() == "100=10 101=200" && until(|| now() == "200"), format!("{}, then {}", read(), now()));
+        end_players();
+        set("General", "UnlockFPS", "false");
+        launcher::launch(&accounts[1], &to(1818), true).unwrap();
+        check_with("turned off, the picked one counts again", all_read(1) && read() == "101=144" && until(|| now() == "144"), format!("{}, then {}", read(), now()));
+        end_players();
+
+        // Closed right after its start
+        launcher::launch(&accounts[0], &to(1818), true).unwrap();
+        until(|| !players::all().is_empty());
+        end_players();
+        let watch = Instant::now();
+        launcher::launch(&accounts[1], &to(1818), true).unwrap();
+        check_with("one that closes at once does not hold up the next", watch.elapsed().as_secs() < 6 && all_read(1) && read() == "101=144", format!("{:?}, {}", watch.elapsed(), read()));
+        end_players();
+
+        // Some people lock their settings that way.
+        let lock_file = |on: bool| { let mut rights = fs::metadata(&file).unwrap().permissions(); rights.set_readonly(on); fs::set_permissions(&file, rights).unwrap() };
+        lock_file(true);
+        launcher::launch(&accounts[0], &to(1818), true).unwrap();
+        check_with("leaves a locked file alone and starts anyway", until(|| players::all().len() == 1) && now() == "144" && !file.with_extension("caliburn").exists(), now());
+        end_players();
+        lock_file(false);
+
+        // A start that fails gives the turn back.
+        { let mut roblox = roblox(); let new = roblox.new_cookie(); roblox.people[0].cookie = new; }
+        check("a failed start does not block the others", launcher::launch(&accounts[0], &to(1818), true).is_err() && now() == "144" && client_settings::turn().is_some());
+
+        for id in ["100", "102", "103"] { limit(id, "0") }
+        client_settings::apply().unwrap();
+        check_with("without limits everything is as it was", now() == "144" && settings::get("General", "FpsBefore").is_empty() && client_settings::turn().is_none(), now());
+        pretend::RATES.store(false, Ordering::Relaxed);
     }
 
     fn favorites() -> Vec<Value> { places::view()["favorites"].items().to_vec() }
@@ -1717,6 +1804,65 @@ mod checks {
         check("turned off, everyone is forgotten", !closed(101));
     }
 
+    /// The close timer. The time is moved, so nobody waits for an hour.
+    pub fn closing_time() {
+        let accounts = fresh(&["One", "Two", "Three", "Four"]);
+        for person in &mut roblox().people { person.presence = 1 }
+        relaunch_after("5", "100,101,102,103");
+        for (name, value) in [("Enabled", "true"), ("Wait", "3"), ("Tries", "5")] { set("Rejoin", name, value) }
+        accounts::edit_window(&accounts::all().iter().map(|account| account.id()).collect::<Vec<_>>(), &json!({ "rejoin": true })).unwrap();
+        for account in &accounts { pretend::start(&pretend::player(), &format!("roblox-player:1+browsertrackerid:{}", account.tracker()), false).unwrap(); }
+        let open: Vec<_> = accounts.iter().enumerate().map(|(index, account)| playing(account, index + 1)).collect();
+        let timing = |seconds: f64, done: &dyn Fn() -> bool| watch_for(seconds, || { closing::tick(); done() });
+        let last = || events("timer").pop().unwrap_or_default();
+        let hour = 3_600_000;
+
+        check("needs a time that is still to come", call("timer.set", &json!({ "at": now() - 1000 })).is_err() && call("timer.set", &json!({ "at": now() + 25 * hour })).is_err() && closing::checks::left().is_none());
+        call("timer.set", &json!({ "at": now() + hour, "ids": ["100", "101"], "off": false })).unwrap();
+        check("the window is told", last()["ids"] == json!(["100", "101"]) && last()["soon"] == false && last()["off"] == false);
+        check("nothing happens before its time", !timing(1.0, &|| open.iter().any(|player| player.gone()) || last()["soon"] == true));
+        call("timer.stop", &json!({})).unwrap();
+        check("it can be stopped", last().is_null() && closing::checks::left().is_none());
+
+        // A minute before the end
+        call("timer.set", &json!({ "at": now() + hour, "ids": ["100", "101"], "off": false })).unwrap();
+        closing::checks::pass(hour - 59_500);
+        check("says so a minute before", timing(1.0, &|| last()["soon"] == true) && closing::checks::left().is_some_and(|left| left.0 > 50_000 && left.2));
+        check("which is not the end yet", !timing(1.0, &|| open.iter().any(|player| player.gone())));
+
+        // One of the picked ones is on its way back at that moment.
+        write_log(&open[1], &[DROPPED]);
+        check("one of them lost its connection", timing(3.0, &|| live::coming_back(101)));
+        closing::checks::pass(58_500);
+        check("closes the picked ones", timing(12.0, &|| open[0].gone() && open[1].gone()));
+        check_with("and says how many", timing(3.0, &|| events("toast").iter().any(|event| event["title"] == "Close timer")), format!("{:?}", events("toast")));
+        check("the others stay open", !open[2].gone() && !open[3].gone() && last().is_null() && closing::checks::left().is_none());
+        let begun = started().len();
+        check_with("they are not joined or relaunched again", !timing(9.0, &|| started().len() > begun) && !live::coming_back(101), started().join("\n"));
+        check("the PC stays on", closing::checks::turned_off() == 0);
+
+        // Asleep over the end
+        call("timer.set", &json!({ "at": now() + hour, "ids": [], "off": true })).unwrap();
+        check("slept through it, there is still a minute, and the PC stays on", !closing::checks::look_at(now() + 3 * hour) && closing::checks::left().is_some_and(|left| left.0 > 3 * hour && !left.1 && left.2));
+        call("timer.set", &json!({ "at": now() + hour, "ids": [], "off": true })).unwrap();
+        check("awake again just before the end, there is a whole minute", !closing::checks::look_at(now() + hour - 20_000) && closing::checks::left().is_some_and(|left| left.0 > hour + 30_000 && left.1 && left.2));
+
+        // Everyone, while one is just starting
+        forget_events();
+        call("timer.set", &json!({ "at": now() + 1200, "ids": [], "off": true })).unwrap();
+        check("a short one says so right away", timing(0.7, &|| last()["soon"] == true));
+        let late = accounts[0].clone();
+        std::thread::spawn(move || launcher::launch(&late, &to(1818), true));
+        check("closes everyone, also one that is just starting", timing(15.0, &|| closing::checks::turned_off() == 1) && players::every().is_empty());
+        let begun = started().len();
+        check("then turns the PC off, once", !timing(7.0, &|| started().len() > begun || closing::checks::turned_off() > 1));
+        check("nobody is left", players::every().is_empty() && begun == 1);
+
+        launcher::launch(&accounts[1], &to(1818), true).unwrap();
+        check("one that is started by hand stays open", until_window(&accounts[1]).window().is_some() && !timing(2.0, &|| players::of(&accounts[1]).is_empty()));
+        for name in ["AutoRelaunch"] { set("AccountControl", name, "false") }
+    }
+
     /// A hidden desktop has no window in front and nobody uses it, so it is said here: the window in front, how long ago the last input was, and whether it was in that window.
     fn person(front: u32, quiet: u32, over: bool) {
         static INPUT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
@@ -2438,7 +2584,7 @@ mod checks {
         const NAMES: &str = "answer start.settings start.accounts start.ready settings.set settings.prompts settings.startup settings.folder settings.log settings.clientFile theme.save theme.reset theme.import themes.list themes.look themes.create themes.folder update.check update.install uninstall link link.roblox \
             accounts.unlock accounts.startOver accounts.useBackup accounts.protect accounts.import accounts.addCookies accounts.edit accounts.remove accounts.move accounts.renameGroup accounts.sort accounts.clearSaved accounts.check accounts.presence \
             accounts.fields accounts.setField accounts.dump accounts.copy copy faces browsers browsers.pick browsers.stop browsers.reinstall browsers.manual browsers.manualLink login login.again login.bulk login.stop login.custom browse \
-            launch launch.cancel launch.app players players.windows players.closeAll multi.fix version version.set control.sources control.join watcher.logs watcher.handle places.search places.get places.universe places.inside places.forget \
+            launch launch.cancel launch.app players players.windows players.closeAll timer.set timer.stop multi.fix version version.set control.sources control.join watcher.logs watcher.handle places.search places.get places.universe places.inside places.forget \
             favorites.add favorites.rename favorites.check favorites.remove servers.list servers.find servers.stop servers.regions store.set store.photo me.info me.privacy me.setPrivacy me.pin me.password me.email me.displayName me.signOutOthers \
             me.friend me.block me.unblockAll me.enterCode me.confirmCode clipboard.code outfits outfits.get avatar.get avatar.wear avatar.buy log
             instances instances.do instances.grid instances.join afk.now discord.set discord.test discord.report accounts.window accounts.undoRemove accounts.undos me.private me.setPrivate \
@@ -2469,7 +2615,7 @@ mod checks {
         accounts::save_now();
         let door = ok("start.accounts", json!({}));
         check_with("start.accounts", keys(&door) == "state problem backup password accounts groups tags" && door["state"] == "ready" && door["accounts"].items().len() == 2, &door);
-        check_with("what the window sees of an account", keys(&door["accounts"][0]) == "id user alias desc group fav used aging state expired launching presence hasPassword savedPlace savedJob keepCookie limit noAfk rejoin tags startAway minimize random", &door["accounts"][0]);
+        check_with("what the window sees of an account", keys(&door["accounts"][0]) == "id user alias desc group fav used aging state expired launching presence hasPassword savedPlace savedJob keepCookie limit fps noAfk rejoin tags startAway minimize random", &door["accounts"][0]);
 
         ok("settings.set", json!({ "section": "General", "name": "HideUsernames", "value": true }));
         check("a switch can be sent as true", settings::on("General", "HideUsernames"));

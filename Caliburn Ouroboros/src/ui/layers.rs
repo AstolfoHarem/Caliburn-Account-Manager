@@ -275,16 +275,7 @@ impl Dialog {
     pub fn warn(self, text: impl Into<String>) -> Dialog { let text = text.into(); self.part(move |_, col, _| warn_box(col, "alert", &text)) }
     /// Names in small round boxes
     pub fn names(self, names: Vec<String>) -> Dialog {
-        self.part(move |_, col, _| {
-            let (mut x, mut y) = (col.x, col.y);
-            for name in &names {
-                let w = badge_width(col.ui.painter(), name).min(col.w);
-                if x + w > col.x + col.w && x > col.x { x = col.x; y += 26.0 }
-                badge(col.ui.painter(), pos2(x, y), name, "", col.w);
-                x += w + 6.0;
-            }
-            col.y = y + 20.0 + col.gap
-        })
+        self.part(move |_, col, _| names_in(col, &names))
     }
     pub fn field(mut self, f: Field) -> Dialog {
         self.form.values.insert(f.name.into(), f.value.clone());
@@ -306,7 +297,17 @@ impl Dialog {
         })
     }
 }
-fn col_label(col: &mut Col, label: &str) { let c = pal(); let r = at(col.x, col.y, col.w, 18.0); label_text(col.ui.painter(), r, label, 13.0); col.y += 24.0; _ = c }
+pub fn names_in(col: &mut Col, names: &[String]) {
+    let (mut x, mut y) = (col.x, col.y);
+    for name in names {
+        let w = badge_width(col.ui.painter(), name).min(col.w);
+        if x + w > col.x + col.w && x > col.x { x = col.x; y += 26.0 }
+        badge(col.ui.painter(), pos2(x, y), name, "", col.w);
+        x += w + 6.0;
+    }
+    col.y = y + 20.0 + col.gap
+}
+pub fn col_label(col: &mut Col, label: &str) { let c = pal(); let r = at(col.x, col.y, col.w, 18.0); label_text(col.ui.painter(), r, label, 13.0); col.y += 24.0; _ = c }
 /// The text above or next to a control, with its own background when the theme has one.
 pub fn label_text(p: &egui::Painter, r: Rect, text: &str, size: f32) {
     let c = pal();

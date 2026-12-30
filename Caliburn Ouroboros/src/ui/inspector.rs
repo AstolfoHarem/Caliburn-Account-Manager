@@ -4,11 +4,13 @@ use egui::{CursorIcon, Id, Rect, Sense, Ui, Vec2, pos2, vec2};
 use serde_json::{Value, json};
 use std::{rc::Rc, sync::LazyLock};
 
-pub const MODES: [(&str, &str); 4] = [("Place", "pin"), ("Job ID", "link"), ("Private server", "lock"), ("Username", "user")];
+pub const MODES: [(&str, &str); 5] = [("Place", "pin"), ("Job ID", "link"), ("Private server", "lock"), ("Username", "user"), ("Saved game", "bookmark")];
 pub const PLACE: usize = 0;
 pub const JOB: usize = 1;
 pub const PRIVATE: usize = 2;
 pub const FOLLOW: usize = 3;
+/// Every account goes to the game that is saved for it.
+pub const SAVED: usize = 4;
 const BOX: Drop = Drop { radius: 11.0, size: 14.0, color: None };
 
 /// A line with a switch at its end. Says when it was clicked.
@@ -24,6 +26,9 @@ pub fn place_in(text: &str) -> String {
     FIND.captures(text).and_then(|c| (1..4).find_map(|i| c.get(i))).map(|m| m.as_str().to_owned()).unwrap_or_default()
 }
 
+/// How to join a server that is saved like this.
+fn way_to(job: &str) -> usize { if job.is_empty() { PLACE } else if super::servers::is_private(job) { PRIVATE } else { JOB } }
+
 impl App {
     /// Content comes in from the side it lies on.
     pub fn swap(&mut self, right: bool) { self.swap_way = if right { 1.0 } else { -1.0 }; motion::start(Id::new("swap")) }
@@ -38,7 +43,14 @@ impl App {
         let Some(a) = self.current().filter(|a| !a.saved_place.is_empty()) else { return };
         self.place = a.saved_place.clone();
         self.target = a.saved_job.clone();
-        self.join_by = if a.saved_job.is_empty() { PLACE } else if super::servers::is_private(&a.saved_job) { PRIVATE } else { JOB }
+        if self.join_by != SAVED { self.join_by = way_to(&a.saved_job) }
+    }
+    /// The game that is saved for an account, by its name when it is known.
+    pub fn saved_name(&self, a: &Account) -> Option<String> {
+        if a.saved_place.is_empty() { return None }
+        if let Some(server) = Some(&a.saved_job).filter(|job| !job.is_empty()).and_then(|job| self.saved_server(job)) { return Some(own(&server.name)) }
+        let own_name = self.games_of(&a.id).iter().find(|g| g.place == a.saved_place).map(|g| g.name.clone());
+        Some(own_name.unwrap_or_else(|| self.game_name(&a.saved_place))).filter(|name| !name.is_empty()).map(|name| own(&name)).or_else(|| Some(format!("Place {}", a.saved_place)))
     }
     pub fn game_name(&self, place: &str) -> String {
         let id = place_in(place);
@@ -118,11 +130,12 @@ impl App {
         let stopped = a.expired && n == 0;
         let room = Rect::from_min_max(r.min - vec2(6.0, 0.0), pos2(r.right() + 6.0, r.bottom() - 46.0));
         Col::scroll(ui, room.expand2(vec2(6.0, 0.0)), Id::new("launch"), vec2(12.0, 0.0), 10.0, |col| {
+            if self.on("General", "JoinSaved") != (self.join_by == SAVED) { self.put("General", "JoinSaved", self.join_by == SAVED) }
             let c = pal();
             let label = |col: &mut Col, text: &str| { label_text(col.ui.painter(), at(col.x, col.y, col.w, 18.0), text, 13.0); col.y += 24.0 };
 
             label(col, "Game");
-            let name = self.game_name(&self.place);
+            let name = if self.join_by == SAVED { String::new() } else { self.game_name(&self.place) };
             let r = col.next(37.0);
             self.dd(col.ui, r, Id::new("games"), "game", if name.is_empty() { "Pick a game".into() } else { own(&name) }.as_str(), BOX, games_menu);
 
@@ -138,7 +151,7 @@ impl App {
             }) });
 
             let mut go = false;
-            if self.join_by != FOLLOW {
+            if self.join_by == SAVED { self.saved_games(col) } else if self.join_by != FOLLOW {
                 label(col, "Place ID");
                 let r = col.next(37.0);
                 let mut text = self.place.clone();
@@ -159,7 +172,7 @@ impl App {
                     else { let all = self.targets(); self.save_place(all) }
                 }
             }
-            if self.join_by == PRIVATE { self.private_box(col) } else if self.join_by != PLACE {
+            if self.join_by == PRIVATE { self.private_box(col) } else if matches!(self.join_by, JOB | FOLLOW) {
                 label(col, if self.join_by == FOLLOW { "Username" } else { "Job ID" });
                 let r = col.next(37.0);
                 let mut text = self.target.clone();
@@ -182,7 +195,7 @@ impl App {
             } else {
                 let all = self.targets();
                 for (own, text) in [(&RANDOM, "Random server"), (&MINIMIZE, "Auto Minimize"), (&REJOIN, "Auto Rejoin")] {
-                    if own.name == RANDOM.name && self.join_by != PLACE { continue }
+                    if own.name == RANDOM.name && !matches!(self.join_by, PLACE | SAVED) { continue }
                     let on = !all.is_empty() && all.iter().all(|a| self.does(own, a));
                     if switch_line(col, text, own.name, on) { self.set_own(own, App::ids(&all), !on) }
                 }
@@ -205,6 +218,24 @@ impl App {
         if stop.show(ui, Rect::from_min_max(pos2(left.right() + 9.0, y), r.max), Id::new("close roblox")) { let all = self.targets(); self.players("close", all) }
     }
 
+    /// Where each of the picked accounts goes.
+    fn saved_games(&mut self, col: &mut Col) {
+        let c = pal();
+        for a in self.targets() {
+            let r = col.next(38.0);
+            if !r.intersects(col.ui.clip_rect()) { continue }
+            let p = col.ui.painter().clone();
+            let face = self.face(&a);
+            avatar(&p, at(r.left() + 2.0, r.center().y - 15.0, 30.0, 30.0), face);
+            let line = Rect::from_min_max(pos2(r.left() + 42.0, r.top()), r.max);
+            text_in(&p, Rect::from_min_size(line.min, vec2(line.width(), 20.0)), &own(&self.name(&a)), outfit(14.0, 560), c.text);
+            let game = self.saved_name(&a);
+            let (icon, color) = if game.is_some() { (MODES[way_to(&a.saved_job)].1, c.dim) } else { ("alert", c.warn) };
+            mark(&p, pos2(line.left() + 7.0, r.top() + 28.0), if icon == "pin" { "game" } else { icon }, 13.0, color);
+            text_in(&p, Rect::from_min_max(pos2(line.left() + 19.0, r.top() + 19.0), r.max), game.as_deref().unwrap_or("Nothing saved"), outfit(12.0, 450), color);
+        }
+    }
+
     fn favorite_place(&mut self) {
         let id = place_in(&self.place);
         if let Some(saved) = self.favorites.iter().find(|p| p.place.to_string() == id && p.server.is_empty()) {
@@ -223,22 +254,29 @@ impl App {
         let expired = accounts.iter().filter(|a| a.expired).count();
         let ready: Vec<_> = accounts.into_iter().filter(|a| !a.expired).collect();
         if ready.is_empty() { return self.bad("Log in again first") }
+        // Whoever has no game of its own stays, the others go.
+        let count = ready.len();
+        let ready: Vec<_> = if self.join_by == SAVED { ready.into_iter().filter(|a| !a.saved_place.is_empty()).collect() } else { ready };
+        if ready.is_empty() { return self.bad("Nothing saved") }
+        let without = (count > ready.len()).then(|| format!("{} without a saved game will be skipped.", plural(count - ready.len(), "account")));
         let follow = self.join_by == FOLLOW;
         let focus = |app: &App, name: &str| app.ctx.memory_mut(|m| m.request_focus(Id::new(name)));
         if follow && self.target.is_empty() { focus(self, "target"); return self.bad("Enter a username") }
-        if !follow && self.place.is_empty() && !(self.join_by == PRIVATE && !self.target.is_empty()) && !ready.iter().all(|a| !a.saved_place.is_empty()) { focus(self, "place"); return self.bad("Enter a Place ID") }
+        if !follow && self.join_by != SAVED && self.place.is_empty() && !(self.join_by == PRIVATE && !self.target.is_empty()) && !ready.iter().all(|a| !a.saved_place.is_empty()) { focus(self, "place"); return self.bad("Enter a Place ID") }
 
         if ready.len() > 1 && self.on("General", "ConfirmBatch") {
-            let game = self.game_name(&self.place);
+            let game = if self.join_by == SAVED { "Saved game".into() } else { self.game_name(&self.place) };
             let mut d = Dialog::new(format!("Join with {} accounts", ready.len()), if game.is_empty() { "Launch".into() } else { game }).names(ready.iter().map(|a| self.shown(a)).collect());
             if expired > 0 { d = d.text(format!("{} will be skipped.", plural(expired, "expired account"))) }
+            if let Some(without) = without { d = d.text(without) }
             return self.confirm(d, "Join", move |app| app.launch(ready))
         }
+        if let Some(without) = without { self.toast(Toast::new("info", without)) }
         self.launch(ready)
     }
     fn launch(&mut self, ready: Vec<Rc<Account>>) {
         let follow = self.join_by == FOLLOW;
-        let args = json!({"ids": ready.iter().map(|a| &a.id).collect::<Vec<_>>(), "place": if follow { "" } else { &self.place }, "job": self.job(), "follow": if follow { &self.target } else { "" }});
+        let args = json!({"ids": ready.iter().map(|a| &a.id).collect::<Vec<_>>(), "place": if follow || self.join_by == SAVED { "" } else { &self.place }, "job": self.job(), "follow": if follow { &self.target } else { "" }});
         self.call("launch", args, |app, v| app.report_launch(&v))
     }
     pub fn report_launch(&mut self, v: &Value) {
@@ -335,7 +373,7 @@ impl App {
         let mut o = vec![Opt::title(one.as_ref().map(|a| own(&self.name(a))).unwrap_or_else(|| plural(all.len(), "account"))), Opt::new("Join server", "play").fill().run(with(|app, a| app.join(Some(a))))];
         if running { o.extend([Opt::new("Show window", "maximize").run(with(|app, a| app.players("show", a))), Opt::new("Minimize window", "minus").run(with(|app, a| app.players("minimize", a))), Opt::new("Close Roblox", "stop").run(with(|app, a| app.players("close", a)))]) }
         else { o.push(Opt::new("Open Roblox app", "phone").run(with(|app, a| app.tell("launch.app", json!({"ids": a.iter().map(|a| &a.id).collect::<Vec<_>>()}))))) }
-        o.extend([Opt::line(), Opt::new("Copy", "copy").sub(self.copy_kinds()), Opt::new("Browser", "globe").sub(browser_kinds()), Opt::new("Avatar", "shirt").run(|app| app.open_avatars()), Opt::new("Friends", "users").run(|app| app.friends_tool()), Opt::new("Compare items", "compare").run(|app| app.open_items()), Opt::new("Private servers", "game").run(|app| app.private_servers()), Opt::new("Window settings", "shrink").run(with(|app, a| app.window_settings(a)))]);
+        o.extend([Opt::line(), Opt::new("Copy", "copy").sub(self.copy_kinds()), Opt::new("Browser", "globe").sub(browser_kinds()), Opt::new("Avatar", "shirt").run(|app| app.open_avatars()), Opt::new("Friends", "users").run(|app| app.friends_tool()), Opt::new("Compare items", "compare").run(|app| app.open_items()), Opt::new("Private servers", "game").run(|app| app.private_servers()), Opt::new("Window settings", "shrink").run(with(|app, a| app.window_settings(a))), Opt::new("Close timer", "clock").run(with(|app, a| app.close_timer(Some(a))))]);
         if one.is_some() { o.push(Opt::new("Quick Log In", "phone").run(|app| app.tool_clicked("Quick Log In"))) }
         o.push(Opt::line());
         if one.is_some() { o.push(Opt::new("Edit", "edit").run(|app| app.edit_account())) } else { o.push(Opt::new("Description", "note").run(with(|app, a| app.describe_many(a)))) }
@@ -346,7 +384,7 @@ impl App {
     }
 
     pub fn save_place(&mut self, accounts: Vec<Rc<Account>>) {
-        if self.place.is_empty() { return self.bad("Enter a Place ID first") }
+        if self.place.is_empty() || self.join_by == SAVED { return self.bad("Enter a Place ID first") }
         let Some(first) = accounts.first() else { return self.bad("Pick an account first") };
         let done = if accounts.len() > 1 { format!("Saved for {} accounts", accounts.len()) } else { format!("Saved for {}", self.name(first)) };
         self.call_ok("accounts.edit", json!({"ids": accounts.iter().map(|a| &a.id).collect::<Vec<_>>(), "values": {"savedPlace": self.place, "savedJob": self.job()}}), done)

@@ -622,6 +622,10 @@ Open Roblox app	Abrir app de Roblox
 Save current game	Guardar juego actual
 Enter a Place ID first	Primero escribe un Place ID
 No account has a saved game	Ninguna cuenta tiene un juego guardado
+Saved game	Juego guardado
+Nothing saved	Nada guardado
+FPS limit counts from the next start	El límite de FPS cuenta desde el próximo inicio
+Enter a whole number	Escribe un número entero
 Saved games cleared	Juegos guardados borrados
 Home page	Página de inicio
 Join group	Unirse a grupo
@@ -1039,6 +1043,7 @@ Stopped. {n} started	Detenido. Iniciado: {n}
 {n} started	Iniciado: {n}
 Close {n} windows	Cerrar {n} ventanas
 Forget the saved game of {t}?	¿Olvidar el juego guardado de {t}?
+{t} without a saved game will be skipped.	Se omitirá: {t} sin juego guardado.
 Enter {t}	Completa: {t}
 Updated to {}	Actualizado a {}
 Same server as {}	Mismo servidor que {}
@@ -1189,3 +1194,20 @@ This name can't be used	Este nombre no se puede usar
 This theme already exists	Este tema ya existe
 This theme is gone	Este tema ya no existe
 Create	Crear
+Timer	Temporizador
+Close timer	Temporizador de cierre
+Close Roblox later	Cerrar Roblox más tarde
+Close in	Cerrar en
+Close at	Cerrar a las
+Closes in {t}	Se cierra en {t}
+Closes at {}	Se cierra a las {}
+Roblox closes at {}, then the PC turns off	Roblox se cierra a las {} y luego se apaga el PC
+Roblox closes at {}	Roblox se cierra a las {}
+Turn off PC	Apagar PC
+Stop timer	Detener temporizador
+Close timer stopped	Temporizador detenido
+Pick a time	Elige una hora
+Pick a time in the next 24 hours	Elige una hora en las próximas 24 horas
+Replaces the timer at {}	Reemplaza el temporizador de las {}
+The PC could not be turned off	No se pudo apagar el PC
+{n} h	{n} h

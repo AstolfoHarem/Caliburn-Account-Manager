@@ -622,6 +622,10 @@ Open Roblox app	Abrir app do Roblox
 Save current game	Salvar jogo atual
 Enter a Place ID first	Digite um Place ID primeiro
 No account has a saved game	Nenhuma conta tem um jogo salvo
+Saved game	Jogo salvo
+Nothing saved	Nada salvo
+FPS limit counts from the next start	O limite de FPS vale a partir do próximo início
+Enter a whole number	Digite um número inteiro
 Saved games cleared	Jogos salvos foram limpos
 Home page	Página inicial
 Join group	Entrar no grupo
@@ -1039,6 +1043,7 @@ Stopped. {n} started	Parado. Iniciado: {n}
 {n} started	Iniciado: {n}
 Close {n} windows	Fechar {n} janelas
 Forget the saved game of {t}?	Esquecer o jogo salvo de {t}?
+{t} without a saved game will be skipped.	O app vai pular {t} sem jogo salvo.
 Enter {t}	Preencha: {t}
 Updated to {}	Atualizado para {}
 Same server as {}	Mesmo servidor que {}
@@ -1189,3 +1194,20 @@ This name can't be used	Este nome não pode ser usado
 This theme already exists	Este tema já existe
 This theme is gone	Este tema não existe mais
 Create	Criar
+Timer	Timer
+Close timer	Timer de fechamento
+Close Roblox later	Fechar o Roblox mais tarde
+Close in	Fechar em
+Close at	Fechar às
+Closes in {t}	Fecha em {t}
+Closes at {}	Fecha às {}
+Roblox closes at {}, then the PC turns off	O Roblox fecha às {} e depois o PC desliga
+Roblox closes at {}	O Roblox fecha às {}
+Turn off PC	Desligar PC
+Stop timer	Parar timer
+Close timer stopped	Timer parado
+Pick a time	Escolha um horário
+Pick a time in the next 24 hours	Escolha um horário nas próximas 24 horas
+Replaces the timer at {}	Substitui o timer das {}
+The PC could not be turned off	Não foi possível desligar o PC
+{n} h	{n} h

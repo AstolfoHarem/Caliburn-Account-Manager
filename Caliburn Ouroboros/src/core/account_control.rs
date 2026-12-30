@@ -331,8 +331,10 @@ fn follow() -> Out {
     let Some(last) = last else { keep(&server); status(&format!("Following {}", source.username())); return Ok(()) };
     if last.place == server.place && same_text(&last.job.unwrap_or_default(), server.job.as_deref().unwrap_or_default()) { return Ok(()) }
 
-    let targets = targets("SyncTargets", Some(&source));
+    let mut targets = targets("SyncTargets", Some(&source));
     if targets.is_empty() { keep(&server); status("No accounts are picked to follow"); return Ok(()) }
+    targets.retain(|account| !lock(&ENDED).contains(&account.user_id));
+    if targets.is_empty() { keep(&server); return Ok(()) }
 
     let Some(_one) = JOINING.try_enter() else { return Ok(()) };
 
@@ -360,7 +362,15 @@ static GONE: Mutex<Option<HashMap<i64, Gone>>> = Mutex::new(None);
 pub static CLOSED: Mutex<Option<HashMap<i64, Instant>>> = Mutex::new(None);
 
 pub fn stay_closed(players: &[Arc<Player>]) { for player in players { if let Some(account) = player.account() { lock(&CLOSED).get_or_insert_default().insert(account.user_id, Instant::now()); } } }
-pub fn wanted(user: i64) { if let Some(closed) = lock(&CLOSED).as_mut() { closed.remove(&user); } }
+/// Closed by the timer: these also do not follow anyone until they are started again.
+static ENDED: Mutex<Vec<i64>> = Mutex::new(vec![]);
+pub fn leave_closed(users: &HashSet<i64>) {
+    lock(&CLOSED).get_or_insert_default().extend(users.iter().map(|user| (*user, Instant::now())));
+    let mut ended = lock(&ENDED);
+    for user in users { if !ended.contains(user) { ended.push(*user) } }
+}
+
+pub fn wanted(user: i64) { if let Some(closed) = lock(&CLOSED).as_mut() { closed.remove(&user); } lock(&ENDED).retain(|ended| *ended != user) }
 
 fn tell(text: &str) {
     { let mut last = lock(&LAST_RELAUNCH); if *last == text { return } *last = text.into(); }
@@ -448,6 +458,9 @@ fn relaunch(accounts: &[Login]) -> Out {
 
     for account in accounts {
         if !on("AutoRelaunch") { return Ok(()) }
+        // Closed on purpose in the meantime
+        let stays = || lock(&CLOSED).as_ref().is_some_and(|closed| closed.contains_key(&account.user_id));
+        if stays() { continue }
 
         let mut elsewhere = in_game(&found, account);
         if !elsewhere {
@@ -466,6 +479,7 @@ fn relaunch(accounts: &[Login]) -> Out {
         if elsewhere { continue }
 
         if started > 0 { std::thread::sleep(Duration::from_secs_f64(settings::number("General", "AccountJoinDelay", 0.0, 3600.0))) }
+        if stays() { continue }
         match launcher::launch(account, &destination, true) { Ok(()) => started += 1, Err(Fail::Problem(text)) => { log::warn(&text); note(account, &|gone| gone.trouble = text.clone()) } Err(error) => return Err(error) }
     }
 

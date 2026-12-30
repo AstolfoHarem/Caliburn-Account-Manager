@@ -13,7 +13,7 @@ use windows::Win32::System::Ole::CF_UNICODETEXT;
 use windows::Win32::System::Registry::*;
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::*;
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+use windows::Win32::UI::WindowsAndMessaging::{FLASHW_STOP, FLASHW_TIMERNOFG, FLASHW_TRAY, FLASHWINFO, FlashWindowEx, SW_SHOWNORMAL};
 use windows::core::{HRESULT, HSTRING, Interface, PCWSTR};
 
 // Starting
@@ -90,6 +90,12 @@ static OWNER: AtomicIsize = AtomicIsize::new(0);
 /// The window that dialogs belong to. It takes no clicks while one is open.
 pub fn set_owner(window: isize) { OWNER.store(window, Ordering::Relaxed) }
 pub fn owner() -> isize { OWNER.load(Ordering::Relaxed) }
+/// The button in the taskbar blinks until the window is in front.
+pub fn flash(on: bool) {
+    if owner() == 0 { return }
+    let how = FLASHWINFO { cbSize: size_of::<FLASHWINFO>() as u32, hwnd: HWND(owner() as _), dwFlags: if on { FLASHW_TRAY | FLASHW_TIMERNOFG } else { FLASHW_STOP }, uCount: 0, dwTimeout: 0 };
+    unsafe { _ = FlashWindowEx(&how) }
+}
 
 /// Lets the user pick a file. The filters are names with their patterns. Closing the dialog counts as stopping.
 pub fn pick(title: &'static str, filters: &'static [(&'static str, &'static str)]) -> Out<PathBuf> {

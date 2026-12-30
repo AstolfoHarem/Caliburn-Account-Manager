@@ -365,6 +365,10 @@ pub static STARTED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 pub static LEAVE: Mutex<Option<u32>> = Mutex::new(None);
 /// The next stand-ins start in full screen.
 pub static FULL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The next stand-ins read the frame rate when they start, and write their settings back like Roblox.
+pub static RATES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The frame rate a stand-in started with, next to the program.
+fn rate_of(id: u32) -> PathBuf { std::env::current_exe().unwrap_or_default().with_file_name(format!("rate-{id}.txt")) }
 
 pub fn folder() -> PathBuf { lock(&FOLDER).clone().unwrap_or_default() }
 
@@ -409,6 +413,7 @@ pub fn start_in(folder: &Path, name: &str, arguments: &str, holds_lock: bool) ->
     command.raw_arg(arguments).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(NO_CONSOLE).env("PRETEND_ROBLOX", "1");
     if holds_lock { command.env("PRETEND_LOCK", format!("{}_singletonMutex", player())); }
     if FULL.load(std::sync::atomic::Ordering::Relaxed) { command.env("PRETEND_FULL", "1"); }
+    if RATES.load(std::sync::atomic::Ordering::Relaxed) && let Some(file) = client_settings::roblox_settings() { command.env("PRETEND_RATES", file); }
     if let Some(leave) = *lock(&LEAVE) { command.env("PRETEND_LEAVE", leave.to_string()); }
     command.spawn()
 }
@@ -439,6 +444,18 @@ fn silence() -> windows::core::Result<windows::Win32::Media::Audio::IAudioClient
 
 /// A small window that stands in for a game.
 fn play() {
+    if let Ok(file) = std::env::var("PRETEND_RATES") {
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            let Ok(read) = std::fs::read_to_string(&file) else { return };
+            let rate = regex!(r#"FramerateCap">(-?\d+)<"#).captures(&read).map(|found| found[1].to_string()).unwrap_or_default();
+            let _ = std::fs::write(rate_of(std::process::id()), rate);
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            let whole = format!("{file}.{}", std::process::id());
+            let _ = std::fs::write(&whole, read).and_then(|()| std::fs::rename(&whole, &file));
+        });
+    }
+
     use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::Graphics::Gdi::CreateSolidBrush;
     use windows::Win32::System::Threading::CreateMutexW;

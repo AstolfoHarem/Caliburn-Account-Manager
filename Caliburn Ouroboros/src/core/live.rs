@@ -9,7 +9,7 @@ use super::tools::{Json, lock, now, pause};
 use super::watcher::Follower;
 use super::{Fail, Out, afk, discord, history, in_use, launcher, log, places, power, problem, servers, settings, stage, ui};
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -272,6 +272,12 @@ static WORKING: AtomicBool = AtomicBool::new(false);
 /// Whether this account is on its way back into a game.
 pub fn coming_back(user: i64) -> bool { lock(&AGAIN).as_ref().and_then(|all| all.get(&user)).is_some_and(|again| again.good.is_none()) }
 
+/// These accounts are not brought back.
+pub fn leave_out(users: &HashSet<i64>) {
+    let known = { let mut all = lock(&AGAIN); let all = all.get_or_insert_default(); let before = all.len(); all.retain(|user, _| !users.contains(user)); before != all.len() };
+    if known { status("") }
+}
+
 /// How an account is called outside of the list.
 pub fn shown(account: &Account) -> String { let (user, alias) = account.read(|data| (data.username.clone(), data.alias.trim().to_string())); if !alias.is_empty() { alias } else if settings::on("General", "HideUsernames") { "An account".into() } else { user } }
 fn status(text: &str) { ui::push("control", json!({ "rejoin": text })) }
@@ -395,6 +401,8 @@ fn rejoin(user: i64) -> Out<Step> {
         player.wait(5000);
     }
 
+    // It may have been told to stay closed in the meantime.
+    if lock(&AGAIN).as_ref().is_none_or(|all| !all.contains_key(&user)) { return Ok(Step::Stop(String::new())) }
     launcher::again(&account, &target)?;
     settle(&account, old, before, aside);
     Ok(Step::Started)
