@@ -268,7 +268,7 @@ impl App {
         }
 
         // The dots that fade in and out over the whole header
-        let field = Rect::from_min_max(pos2(band.left() - 3.0, y - 107.0), pos2(x - 7.0 + 900.0, y + 55.0));
+        let field = Rect::from_min_max(pos2(band.left() - 3.0, y - 107.0), pos2((x - 7.0 + 900.0).max(band.right() + 28.0), y + 55.0));
         let tone = rgba(0xed679d62);
         let veil = NONE;
         dots_in(&p.with_clip_rect(band.intersect(field).intersect(p.clip_rect())), Rect::from_min_max(band.min, band.max + vec2(0.0, 40.0)), radius, field, 6.0, 116.0, &[(0.37, veil), (0.47, fade(tone, 0.4)), (0.53, veil), (0.89, veil), (0.98, tone)]);
@@ -312,8 +312,8 @@ impl App {
         for (name, alpha) in [("Background-Light", 1.0 - c.night), ("Background-Dark", c.night)] {
             if alpha <= 0.0 { continue }
             for (t, size, part, [zoom, x, y]) in arts(name) {
-                // Without a size it fills everything. Faces are mostly in the upper half.
-                let w = r.width() * zoom.filter(|zoom| *zoom >= 10.0).map_or_else(|| (r.height() / size.y * size.x / r.width()).max(1.0), |zoom| zoom / 100.0);
+                // It always fills everything. Faces are mostly in the upper half.
+                let w = (r.width() * zoom.unwrap_or(100.0).max(100.0) / 100.0).max(r.height() / size.y * size.x);
                 let h = w * size.y / size.x;
                 let white = Color32::from_white_alpha((alpha * part * 255.0) as u8);
                 let (x, y) = (x.unwrap_or(50.0) / 100.0, y.unwrap_or(30.0) / 100.0);

@@ -3,7 +3,7 @@ use super::http::{self, Ask};
 use super::shell::{self, Program};
 use super::tools::{Json, lock, pause};
 use super::setup::PROGRAM;
-use super::{Fail, Out, log, paths, players, problem, signature, ui};
+use super::{Fail, Out, log, packs, paths, players, problem, signature, ui};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -134,7 +134,9 @@ pub fn copy_over(source: &Path, target: &Path) -> Out {
     if !target.join(PROGRAM).is_file() { return problem("The folder to update was not found") }
 
     for from in files(source)? {
-        let to = target.join(from.strip_prefix(source).unwrap_or(&from));
+        let name = from.strip_prefix(source).unwrap_or(&from);
+        if packs::stays(target, name) { continue }
+        let to = target.join(name);
         if let Some(folder) = to.parent() { fs::create_dir_all(folder)? }
 
         for attempt in 0.. {

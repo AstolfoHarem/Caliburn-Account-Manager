@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.2.1
+
+- Three more themes in Settings > Look: Giselle, Juuzou and Makima, each with a light and a dark side. Astolfo is still the one you start with
+- An update does not touch a theme you changed. Removing the app also removes the themes that came with it, but not the ones you made or changed
+- The background of a theme always fills the window
+- Fixed: the edge of the picture at the top could be seen in Settings, Account control and wide windows
+
 ## 5.2.0
 
 - Themes in Settings > Look: a theme changes the colors and every picture, from the background to the taskbar icon, with a light and a dark side. The look so far is the theme Astolfo

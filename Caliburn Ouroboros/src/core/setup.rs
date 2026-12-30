@@ -1,7 +1,7 @@
 //! Installing and removing the app. The installer is the program itself with its other files packed behind it.
 use super::program::TITLE;
 use super::tools::pause;
-use super::{Fail, Out, engine, paths, players, problem, program, shell, updater};
+use super::{Fail, Out, engine, packs, paths, players, problem, program, shell, updater};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -146,6 +146,7 @@ pub fn install(package: &Package, wish: &Wish, places: &Places, step: &dyn Fn(f3
     let all = files.iter().map(|file| file.1.len()).sum::<usize>().max(1);
     let mut done = 0;
     for (name, bytes) in &files {
+        if packs::stays(&wish.folder, Path::new(name)) { done += bytes.len(); continue }
         let to = wish.folder.join(name);
         if let Some(folder) = to.parent() { fs::create_dir_all(folder).map_err(refused)? }
 
@@ -197,7 +198,7 @@ fn note_version(places: &Places, size: u64) -> Out {
 pub fn refresh(places: &Places, app: &Path) -> Out {
     let same = |one: &Path, two: &Path| plain(one) == plain(two);
     if !installed(places).is_some_and(|folder| same(&folder, app)) || shell::user_text(&places.key, "DisplayVersion").as_deref() == Some(updater::version()) { return Ok(()) }
-    note_version(places, fs::metadata(app.join(PROGRAM))?.len())?;
+    note_version(places, fs::metadata(app.join(PROGRAM))?.len() + packs::size())?;
     add_uninstallers(places, app)
 }
 
@@ -247,6 +248,7 @@ pub fn remove(folder: &Path, everything: bool, places: &Places, step: &dyn Fn(f3
 
     let drop_file = |name: &str| { let file = folder.join(name); if file.is_file() { let _ = patient(|| fs::remove_file(&file)); } };
     for name in FILES { drop_file(name) }
+    packs::remove_ours(folder);
     if everything { for name in SAVED { drop_file(name); for copy in COPIES { drop_file(&format!("{name}{copy}")) } } }
     step(0.5);
     if everything {

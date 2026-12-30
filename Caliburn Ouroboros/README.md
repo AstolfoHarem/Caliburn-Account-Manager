@@ -36,7 +36,7 @@ cargo build --release
 
 The app is `target\release\caliburn-ouroboros.exe`. `cargo test` runs the quick checks with made-up accounts. A debug build started with `--demo` opens the app with made-up data.
 
-The installer is the program with a zip of its other files (`LICENSE`, `README.txt`, `Licenses`) behind it. A debug build makes it:
+The installer is the program with a zip of its other files (`LICENSE`, `README.txt`, `Licenses`, `Themes`) behind it. A debug build makes it:
 
 ```powershell
 cargo run -- --pack target\release\caliburn-ouroboros.exe files.zip Setup.exe
@@ -45,7 +45,7 @@ cargo run -- --pack target\release\caliburn-ouroboros.exe files.zip Setup.exe
 - `src/core`: accounts, files, Roblox, launching, Multi Roblox
 - `src/browsers`: the browsers for logging in
 - `src/ui`: windows, animations, sounds
-- `themes/Astolfo`: the theme that is part of the program. `src/core/packs.rs` reads themes, `src/ui/tones.rs` works out their colors
+- `themes`: Astolfo is part of the program. The other folders go into a folder `Themes` next to it. `src/core/packs.rs` reads themes, `src/ui/tones.rs` works out their colors
 - `assets/lang`: the languages. One text per line: English, a tab, the translation. `src/ui/lang.rs` explains the placeholders, and `cargo test ui::lang` checks the files
 
 An update is only installed with a file `<name of the zip>.sig` next to the zip in the release. It is made with a private key that is not in this repository. If you publish your own version, put your own public key into `src/core/signature.rs`.
@@ -56,4 +56,4 @@ Contains code from Roblox Account Manager, Copyright © ic3 2023, changed in 202
 
 Licensed under the GNU GPL v3.0, see [LICENSE](LICENSE). The fonts have their own licenses: [Outfit](assets/outfit.txt) and [Exo 2](assets/exo-2.txt).
 
-The character shown is Astolfo from Fate, which belongs to TYPE-MOON. This is a fan project. It is not connected to TYPE-MOON or Roblox Corporation.
+The characters shown are Astolfo from Fate (TYPE-MOON), Giselle Gewelle from Bleach (Tite Kubo), Juuzou Suzuya from Tokyo Ghoul (Sui Ishida) and Makima from Chainsaw Man (Tatsuki Fujimoto). They belong to their owners. This is a fan project. It is not connected to them or to Roblox Corporation.

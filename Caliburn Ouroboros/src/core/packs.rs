@@ -1,4 +1,4 @@
-//! Themes: a folder in `Themes` each, with pictures and a `theme.ini` for the colors. Astolfo is also inside the program, so there is always one.
+//! Themes: a folder in `Themes` each, with pictures and a `theme.ini` for the colors. Astolfo is also inside the program, so there is always one. The others come next to it.
 use super::ini::Ini;
 use super::tools::lock;
 use super::{Out, paths, problem, settings};
@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 pub const FIRST: &str = "Astolfo";
 const COLORS: &str = "theme.ini";
+const FOLDER: &str = "Themes";
 const KINDS: [&str; 5] = ["png", "jpg", "jpeg", "webp", "gif"];
 /// A bigger file is not opened, a bigger picture is not read.
 const LARGEST: u64 = 40 << 20;
@@ -22,10 +23,24 @@ macro_rules! art { ($($name:literal)*) => { [$(($name, include_bytes!(concat!(".
 /// The pictures of a theme, and how they look in Astolfo.
 pub static ART: [(&str, &[u8]); 10] = art!("Background-Light" "Background-Dark" "Banner-Light" "Banner-Dark" "Loading-Light" "Loading-Dark" "Chibi" "Face" "Spark" "Icon");
 
+/// A theme that comes with the app: its name, how big each picture is, and its `theme.ini`. The pictures themselves are not part of the program.
+type Ours = (&'static str, [(&'static str, usize); 10], &'static str);
+macro_rules! ours {
+    ($theme:literal) => { ours!($theme "Background-Light" "Background-Dark" "Banner-Light" "Banner-Dark" "Loading-Light" "Loading-Dark" "Chibi" "Face" "Spark" "Icon") };
+    ($theme:literal $($art:literal)+) => { ($theme, [$((concat!($art, ".png"), include_bytes!(concat!("../../themes/", $theme, "/", $art, ".png")).len())),+], include_str!(concat!("../../themes/", $theme, "/theme.ini"))) };
+}
+pub static OURS: [Ours; 4] = [ours!("Astolfo"), ours!("Giselle"), ours!("Juuzou"), ours!("Makima")];
+
 /// The colors a theme can set. The window works out the ones that are missing.
 pub const NAMES: [&str; 14] = ["Accent", "Background", "Panel", "Field", "Text", "Faded", "Button", "ButtonText", "Header", "HeaderEnd", "HeaderText", "Good", "Warning", "Bad"];
 
-pub fn folder(name: &str) -> PathBuf { paths::themes().join(name) }
+/// Where a theme is. When nothing can be saved next to the program, the themes that came with it are still there.
+pub fn folder(name: &str) -> PathBuf {
+    let own = paths::themes().join(name);
+    let beside = beside().map(|folder| folder.join(name));
+    match beside { Some(beside) if !own.is_dir() && beside.is_dir() => beside, _ => own }
+}
+fn beside() -> Option<PathBuf> { let folder = paths::app().join(FOLDER); (folder != paths::themes()).then_some(folder) }
 
 /// A name that is one plain folder and nothing else.
 fn plain(name: &str) -> bool {
@@ -36,9 +51,10 @@ fn plain(name: &str) -> bool {
 
 /// The themes in the folder, Astolfo first.
 pub fn list() -> Vec<String> {
-    let mut names: Vec<String> = fs::read_dir(paths::themes()).into_iter().flatten().flatten().filter(|entry| entry.path().is_dir()).filter_map(|entry| entry.file_name().into_string().ok())
+    let mut names: Vec<String> = [Some(paths::themes()), beside()].into_iter().flatten().flat_map(fs::read_dir).flatten().flatten().filter(|entry| entry.path().is_dir()).filter_map(|entry| entry.file_name().into_string().ok())
         .filter(|name| plain(name) && !name.eq_ignore_ascii_case(FIRST) && is_theme(name)).take(300).collect();
     names.sort_by_key(|name| name.to_lowercase());
+    names.dedup_by_key(|name| name.to_lowercase());
     names.insert(0, FIRST.into());
     names
 }
@@ -101,16 +117,17 @@ fn odd(name: &str) -> Vec<String> {
     names
 }
 
-/// A file of Astolfo that is still the one from inside the program. Then nothing has to be read, and writing the folder changes nothing.
-fn untouched(file: &Path, size: u64) -> bool {
+/// A file that is still the one that came with the app. For Astolfo nothing has to be read then, and writing the folder changes nothing.
+fn untouched(theme: &str, file: &Path, size: u64) -> bool {
     let name = paths::file_name(file);
-    if name.eq_ignore_ascii_case(COLORS) { return size < 1 << 20 && paths::read_text(file).is_ok_and(|text| lines(&text) == lines(EXAMPLE)) }
-    ART.iter().any(|(art, bytes)| bytes.len() as u64 == size && name.strip_suffix(".png") == Some(art))
+    let Some((_, pictures, colors)) = OURS.iter().find(|ours| ours.0.eq_ignore_ascii_case(theme)) else { return false };
+    if name.eq_ignore_ascii_case(COLORS) { return size < 1 << 20 && paths::read_text(file).is_ok_and(|text| lines(&text) == lines(colors)) }
+    pictures.iter().any(|(picture, wanted)| *wanted as u64 == size && name == *picture)
 }
 fn stamp(name: &str) -> String {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let mut hash = DefaultHasher::new();
-    let mut files: Vec<_> = fs::read_dir(folder(name)).into_iter().flatten().flatten().take(500).filter_map(|entry| { let about = entry.metadata().ok()?; Some((entry.file_name(), about.len(), about.modified().ok())) }).filter(|(file, size, _)| name != FIRST || !untouched(&folder(name).join(file), *size)).collect();
+    let mut files: Vec<_> = fs::read_dir(folder(name)).into_iter().flatten().flatten().take(500).filter_map(|entry| { let about = entry.metadata().ok()?; Some((entry.file_name(), about.len(), about.modified().ok())) }).filter(|(file, size, _)| name != FIRST || !untouched(FIRST, &folder(name).join(file), *size)).collect();
     files.sort();
     files.hash(&mut hash);
     format!("{name} {:x}", hash.finish())
@@ -161,7 +178,7 @@ fn find(name: &str, art: &str) -> Option<PathBuf> {
     if name == FIRST {
         let file = file(name, art).or_else(|| file(name, side(art)?.0))?;
         let size = fs::metadata(&file).ok()?.len();
-        return (!untouched(&file, size)).then_some(file)
+        return (!untouched(FIRST, &file, size)).then_some(file)
     }
     const WIDE: [&str; 3] = ["Background", "Loading", "Banner"];
     let wide = |kinds: [&'static str; 3], one: &str| {
@@ -294,11 +311,31 @@ fn template(name: &str) -> String {
 
 /// Puts Astolfo into the folder, as an example to copy. Files that are there stay as they are.
 pub fn prepare() -> Out {
-    let folder = folder(FIRST);
+    let folder = paths::themes().join(FIRST);
     if folder.is_dir() { return Ok(()) }
     fs::create_dir_all(&folder)?;
     for (art, bytes) in ART { paths::write_safely(&folder.join(format!("{art}.png")), bytes)? }
     paths::write_safely(&folder.join(COLORS), lines(EXAMPLE).as_bytes())
+}
+
+/// For installing and updating: whether a file belongs to a theme that somebody changed or made. Such a theme stays as it is.
+pub fn stays(app: &Path, file: &Path) -> bool {
+    let parts: Vec<String> = file.iter().map(|part| part.to_string_lossy().into_owned()).collect();
+    let [top, theme, _] = &parts[..] else { return false };
+    top.eq_ignore_ascii_case(FOLDER) && fs::read_dir(app.join(top).join(theme)).into_iter().flatten().flatten().any(|entry| !entry.metadata().is_ok_and(|about| about.is_file() && untouched(theme, &entry.path(), about.len())))
+}
+/// How much room the themes need that come next to the program.
+pub fn size() -> u64 { OURS[1..].iter().flat_map(|ours| ours.1).map(|picture| picture.1 as u64).sum() }
+/// For removing the app: deletes the themes that came with it. Changed files stay.
+pub fn remove_ours(app: &Path) {
+    let themes = app.join(FOLDER);
+    for (theme, ..) in OURS {
+        let folder = themes.join(theme);
+        for entry in fs::read_dir(&folder).into_iter().flatten().flatten() { if entry.metadata().is_ok_and(|about| about.is_file() && untouched(theme, &entry.path(), about.len())) { let _ = fs::remove_file(entry.path()); } }
+        // Only works when nothing is left inside.
+        let _ = fs::remove_dir(&folder);
+    }
+    let _ = fs::remove_dir(&themes);
 }
 
 /// A new theme with its folder. The pictures are up to the person.

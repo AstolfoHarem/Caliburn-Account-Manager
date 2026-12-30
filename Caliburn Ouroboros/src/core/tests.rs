@@ -1815,6 +1815,31 @@ mod checks {
         packs::prepare().unwrap();
         check("a deleted Astolfo comes back", files() == 11);
 
+        // The other themes that come with the app
+        let sources = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("themes");
+        let bring = |theme: &str| for entry in fs::read_dir(sources.join(theme)).unwrap().flatten() { write(theme, &entry.file_name().to_string_lossy(), &fs::read(entry.path()).unwrap()) };
+        let whole = |theme: &str| ART.iter().all(|art| picture(theme, art.0).is_some_and(|found| found.1 == (theme == FIRST) && found.0.width() > 60));
+        for (theme, ..) in &packs::OURS[1..] {
+            bring(theme);
+            let look = packs::view(theme);
+            check_with("a theme that comes with the app has every picture", whole(theme) && look["odd"] == json!([]), theme);
+            check_with("and every color for light and dark", ["light", "dark"].iter().all(|side| packs::NAMES.iter().all(|name| inner::has(&look, side, name).len() == 6)), &look);
+            check_with("it is ours until something in it changes", !packs::stays(&paths::data(), std::path::Path::new(&format!(r"Themes\{theme}\Face.png"))), theme);
+        }
+        check_with("Astolfo stays the first one and the one that is used", names() == "Astolfo, Giselle, Juuzou, Makima" && packs::chosen() == FIRST, names());
+        for (theme, ..) in &packs::OURS[1..] { paths::delete_folder(&at(theme, "")).unwrap() }
+        // Saved data is somewhere else than the program
+        let next = paths::app().join("Themes");
+        fs::create_dir_all(next.join("Beside")).unwrap();
+        fs::write(next.join("Beside").join("theme.ini"), "Accent=445566").unwrap();
+        let found = names();
+        let seen = packs::view("Beside")["light"]["Accent"] == "445566";
+        write("Beside", "theme.ini", b"Accent=778899");
+        let mine = packs::view("Beside")["light"]["Accent"] == "778899" && names() == found;
+        paths::delete_folder(&next).unwrap();
+        paths::delete_folder(&at("Beside", "")).unwrap();
+        check_with("themes next to the program count too, the saved one goes first", found == "Astolfo, Beside" && seen && mine, found);
+
         // A theme with one background and one figure
         write("Red", "Background.png", &png(1200, 700, RED));
         write("Red", "chibi.PNG", &png(100, 180, [0, 0, 0, 0]));
@@ -2182,8 +2207,23 @@ mod checks {
         refused("does not touch other folders", "not found", updater::replace(&pretend::folder().join("other").to_string_lossy(), u32::MAX, "x"));
         check("saved data is not part of the app", !paths::app().join("AccountData.json").exists());
 
+        // Themes come with it. One that somebody made or changed stays as it is.
+        let sources = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("themes");
+        for theme in ["Giselle", "Juuzou", "Makima"] {
+            for (folder, wanted) in [(&source, true), (&target, theme != "Makima")] {
+                fs::create_dir_all(folder.join("Themes").join(theme)).unwrap();
+                if wanted { for file in ["Face.png", "theme.ini"] { fs::copy(sources.join(theme).join(file), folder.join("Themes").join(theme).join(file)).unwrap(); } }
+            }
+        }
+        fs::remove_file(target.join(r"Themes\Giselle\Face.png")).unwrap();
+        fs::write(target.join(r"Themes\Juuzou\theme.ini"), "Accent=112233").unwrap();
+        fs::remove_file(target.join(r"Themes\Juuzou\Face.png")).unwrap();
+
         updater::copy_over(&source, &target).unwrap();
         let read = |name: &str| fs::read_to_string(target.join(name)).unwrap();
+        let there = |name: &str| target.join("Themes").join(name).is_file();
+        check("brings the themes", there(r"Giselle\Face.png") && there(r"Makima\Face.png") && there(r"Makima\theme.ini"));
+        check("leaves a changed one alone", read(r"Themes\Juuzou\theme.ini") == "Accent=112233" && !there(r"Juuzou\Face.png"));
         check("copies over the old version and keeps saved data", read(PROGRAM) == "new" && read("Tools\\x.txt") == "tool" && read("AccountData.json") == "mine");
 
         // A release on the pretend GitHub.
@@ -2249,7 +2289,8 @@ mod checks {
             zip.finish().unwrap().into_inner()
         };
         let own = vec![7u8; 3_000_000];
-        let made = setup::pack(&own, &zip(&[("LICENSE", "free"), ("Licenses/CefSharp.txt", "other")]));
+        let colors = |theme: &str| packs::OURS.iter().find(|ours| ours.0 == theme).unwrap().2;
+        let made = setup::pack(&own, &zip(&[("LICENSE", "free"), ("Licenses/CefSharp.txt", "other"), ("Themes/Makima/theme.ini", colors("Makima")), ("Themes/Juuzou/theme.ini", colors("Juuzou"))]));
         let file = base.join("Setup.exe");
         fs::write(&file, &made).unwrap();
         let package = setup::package(&file).unwrap();
@@ -2284,13 +2325,16 @@ mod checks {
         let uninstaller = |link: &std::path::Path| shell::read_shortcut(link).is_ok_and(|(program, arguments)| program == folder.join(PROGRAM) && arguments == "--uninstall");
         let (in_folder, in_menu) = (folder.join("Uninstall.lnk"), places.menu.join("Uninstall Caliburn Account Manager.lnk"));
         check("an uninstaller is in the folder and in the start menu", uninstaller(&in_folder) && uninstaller(&in_menu));
-        check("Windows lists it with its version and how to remove it", entry("DisplayVersion") == updater::version() && entry("InstallLocation") == folder.to_string_lossy() && entry("UninstallString") == format!("\"{}\" --uninstall", folder.join(PROGRAM).display()) && shell::user_number(&places.key, "NoModify") == Some(1) && shell::user_number(&places.key, "EstimatedSize") == Some(2929));
+        check("Windows lists it with its version and how to remove it", entry("DisplayVersion") == updater::version() && entry("InstallLocation") == folder.to_string_lossy() && entry("UninstallString") == format!("\"{}\" --uninstall", folder.join(PROGRAM).display()) && shell::user_number(&places.key, "NoModify") == Some(1) && shell::user_number(&places.key, "EstimatedSize") == Some(2930));
         check("the next installer finds the folder", setup::installed(&places) == Some(folder.clone()) && setup::usual_folder(&places) == folder && setup::own_folder(&folder) == folder);
 
         // Again, with saved data and other wishes
         fs::write(folder.join("AccountData.json"), "mine").unwrap();
         fs::write(folder.join("LICENSE"), "old").unwrap();
+        check("writes the themes", read(r"Themes\Makima\theme.ini") == colors("Makima") && read(r"Themes\Juuzou\theme.ini") == colors("Juuzou"));
+        fs::write(folder.join(r"Themes\Makima\theme.ini"), "Accent=FF0000").unwrap();
         setup::install(&package, &wish(true, false), &places, &|_| {}).unwrap();
+        check("a changed theme stays as it is", read(r"Themes\Makima\theme.ini") == "Accent=FF0000");
         check("installing again updates and keeps the accounts", read("LICENSE") == "free" && read("AccountData.json") == "mine");
         check("a shortcut that is not wanted any more goes", link(&places.menu).is_file() && !link(&places.desktop).exists());
         shell::shortcut(&link(&places.desktop), &base.join("Other").join(PROGRAM), "", "x").unwrap();
@@ -2346,6 +2390,7 @@ mod checks {
         shell::set_user_text(r"Software\CaliburnTestsNothingHere", "Caliburn Account Manager", Some(&format!("\"{}\"", base.join("Other").join(PROGRAM).display()))).unwrap();
         let gone = setup::remove(&folder, false, &places, &|_| {}).unwrap();
         check("removing keeps the accounts and settings", !gone && !folder.join(PROGRAM).exists() && !folder.join("LICENSE").exists() && !folder.join("Licenses").exists() && read("AccountData.json") == "mine" && read("RAMSettings.ini") != "" && folder.join(r"GameData\Photos\a.png").is_file() && folder.join(r"Themes\Red\theme.ini").is_file());
+        check("themes that came with it go, changed ones stay", !folder.join(r"Themes\Juuzou").exists() && read(r"Themes\Makima\theme.ini") == "Accent=FF0000");
         check("the shortcut and the entry in Windows are gone", !link(&places.menu).exists() && link(&places.desktop).is_file() && !in_menu.exists() && !in_folder.exists() && setup::installed(&places).is_none() && entry("DisplayName").is_empty());
         check("another copy still starts with Windows", engine::runs_at_startup());
 

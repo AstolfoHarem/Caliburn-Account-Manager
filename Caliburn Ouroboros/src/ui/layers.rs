@@ -184,7 +184,10 @@ pub fn banner(p: &egui::Painter, box_: Rect, fill: Rect, height: f32, right: f32
             let place = at(box_.right() - right - w, box_.top() + (box_.height() - h) * y, w, h);
             let wide = box_.width();
             let white = Color32::from_white_alpha((alpha * part * 255.0) as u8);
-            picture_mask(p, fill, radius, t, place, 90.0, &[(left_fade[0], NONE), (left_fade[1], white), (1.0 - right_fade[0] / wide, white), (1.0 - right_fade[1] / wide, NONE)]);
+            // In a wide window the picture begins further right. Its edge, which can have a frame, is not shown.
+            let start = left_fade[0].max((place.left() + w * 0.01 - fill.left()) / fill.width());
+            let full = left_fade[1].max(start + 0.12);
+            picture_mask(p, fill, radius, t, place, 90.0, &[(start, NONE), (full, white), (1.0 - right_fade[0] / wide, white), (1.0 - right_fade[1] / wide, NONE)]);
         }
     }
 }
