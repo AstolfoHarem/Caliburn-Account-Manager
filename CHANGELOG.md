@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 5.4.3
 
 - Fewer requests to Roblox:
   - The server list pauses while another tab is shown, and stops when the page is left through Ctrl+K
