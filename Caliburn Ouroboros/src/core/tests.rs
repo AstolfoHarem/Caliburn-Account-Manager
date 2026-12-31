@@ -33,7 +33,7 @@ static QUESTIONS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static BEFORE_ALL: extern "C" fn() = { extern "C" fn before() { if pretend::played() { std::process::exit(0) } } before };
 
 macro_rules! groups { ($($name:ident)*) => { $(#[test] fn $name() { run(stringify!($name), checks::$name) })* } }
-groups! { joined_outside same_second own_joins asked_windows synced_windows play_time closing_time staying_closed themes keeping_minimized small_windows trying_forever frozen_windows outage long_logs minimizing files logins listing groups_and_tags looking_back friends_and_items backups destinations launching frame_rates games_and_servers saved storage people watching several_windows one_copy control relaunching relaunching_windows no_freeze sound_after_muting fewer_requests names_and_limits coming_back stopping_to_come_back messages undoing own_desktop updates installing requests pictures_and_photos network formats at_once }
+groups! { joined_outside left_alone left_in_menu own_again no_freeze_outside same_second own_joins asked_windows synced_windows play_time closing_time staying_closed themes keeping_minimized small_windows trying_forever frozen_windows outage long_logs minimizing files logins listing groups_and_tags looking_back friends_and_items backups destinations launching frame_rates games_and_servers saved storage people watching several_windows one_copy control relaunching relaunching_windows no_freeze sound_after_muting fewer_requests names_and_limits coming_back stopping_to_come_back messages undoing own_desktop updates installing requests pictures_and_photos network formats at_once }
 
 // These need more than this program: the .NET version, a hidden desktop, or the internet. Started by hand with --ignored.
 macro_rules! by_hand { ($($name:ident)*) => { $(#[test] #[ignore] fn $name() { run(stringify!($name), by_hand::$name) })* } }
@@ -2966,6 +2966,129 @@ mod checks {
         END.store(true, Ordering::Relaxed);
         pause(300);
         set("AntiAfk", "Enabled", "false");
+    }
+
+    /// The question about a Roblox from outside, the list of accounts and its changes all lock the same things.
+    pub fn no_freeze_outside() {
+        let accounts = fresh(&["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"]);
+        live::tick(&[]);
+        let window = from_website(801);
+        joins_now(&window, &accounts[0], 1);
+        check("it is in its game", ticking(12.0, || live::phase_of(window.id) == Some(live::Phase::Playing)));
+
+        static LOOKS: [AtomicUsize; 3] = [const { AtomicUsize::new(0) }; 3];
+        static END: AtomicBool = AtomicBool::new(false);
+        fn again(which: usize, work: impl Fn(usize) + Send + 'static) { std::thread::spawn(move || while !END.load(Ordering::Relaxed) { work(LOOKS[which].fetch_add(1, Ordering::Relaxed)); std::thread::sleep(Duration::from_micros(200)) }); }
+        let found = players::all();
+        again(0, move |round| { window.ask_again(); outside::tick(&found); outside::answer(&[window.id], round % 2 == 0, false); });
+        again(1, |_| { accounts::views(); });
+        again(2, |_| { accounts::changed(100); accounts::send_changes() });
+        pause(5000);
+        let before = LOOKS.each_ref().map(|look| look.load(Ordering::Relaxed));
+        let goes_on = until_for(3.0, || LOOKS.iter().zip(before).all(|(look, before)| look.load(Ordering::Relaxed) > before + 5));
+        if !goes_on { println!("  FAIL the question and the list wait for each other, after {before:?} rounds"); end_players(); std::process::exit(1) }
+        check_with("the question and the list never wait for each other", before.iter().all(|count| *count > 50), format!("{before:?}"));
+        END.store(true, Ordering::Relaxed);
+        pause(300);
+    }
+
+    /// Whose start it was.
+    fn has_started(account: &Login) -> bool { let ticket = format!("TICKET{}", account.id()); started().iter().any(|start| start.contains(&ticket)) }
+    const TO_THE_MENU: [&str; 2] = ["[FLog::Network] Sending disconnect with reason: 285", "[FLog::SingleSurfaceApp] returnToLuaApp: ... App has been initialized, returning from game."];
+
+    /// What runs by itself takes nobody out of a Roblox that was opened without this app, until somebody says yes.
+    pub fn left_alone() {
+        let accounts = fresh(&["Source", "Own", "Other"]);
+        for person in &mut roblox().people { person.presence = 1 }
+        set("General", "EnableMultiRbx", "true");
+        multi_roblox::update();
+        live::tick(&[]);
+        launcher::launch(&accounts[0], &to(1818), true).unwrap();
+        let source = until_window(&accounts[0]);
+        joins_now(&source, &accounts[0], 1);
+        let own = from_website(801);
+        joins_now(&own, &accounts[1], 5);
+        let plays = |player: &Player| live::phase_of(player.id) == Some(live::Phase::Playing);
+        check("both play", ticking(12.0, || plays(&source) && plays(&own)));
+        outside::answer(&[own.id], false, false);
+
+        for (name, value) in [("SyncSource", "100"), ("SyncTargets", "101,102"), ("PersistenceFollow", "true")] { set("AccountControl", name, value) }
+        check("one is followed", watch_for(6.0, || events("control").iter().any(|event| event["status"] == "Following Source")));
+        joins_now(&source, &accounts[0], 2);
+        check("only who is not in a window of their own goes along", watch_for(8.0, || has_started(&accounts[2])) && !watch_for(2.5, || has_started(&accounts[1])));
+        outside::answer(&[own.id], true, false);
+        joins_now(&source, &accounts[0], 3);
+        check("after a yes it goes along too", watch_for(8.0, || has_started(&accounts[1])));
+        set("AccountControl", "PersistenceFollow", "false");
+        // Three were sent, next to the first two. Otherwise the last one would only open after everything here is over.
+        check("all of them open", until_for(12.0, || { let all = players::all(); all.len() == 5 && windows(&all) }));
+    }
+
+    /// In the menu an account is out of its game, but its window is still open.
+    pub fn left_in_menu() {
+        let accounts = fresh(&["Own", "Other"]);
+        for person in &mut roblox().people { person.presence = 1 }
+        live::tick(&[]);
+        let own = from_website(801);
+        joins_now(&own, &accounts[0], 1);
+        check("it is in its game", ticking(12.0, || live::phase_of(own.id) == Some(live::Phase::Playing)));
+        outside::answer(&[own.id], false, false);
+        write_log(&own, &TO_THE_MENU);
+        relaunch_after("5", "100,101");
+        check("relaunching leaves it in its menu", watch_for(12.0, || has_started(&accounts[1])) && !watch_for(4.0, || has_started(&accounts[0])) && !own.gone());
+        own.close();
+        check("and starts the account once it is closed", watch_for(12.0, || has_started(&accounts[0])));
+        set("AccountControl", "AutoRelaunch", "false");
+        account_control::tick(&[]);
+        for account in &accounts { until_window(account); }
+    }
+
+    /// A game somebody joined without this app stays their own when Auto Rejoin brings it back.
+    pub fn own_again() {
+        let accounts = fresh(&["Own"]);
+        let account = &accounts[0];
+        let plays = |id: u32| live::phase_of(id) == Some(live::Phase::Playing);
+        let entries = || call("history", &json!({})).unwrap().items().len();
+        let marked = || accounts::saved()[0]["Fields"]["OwnGame"] == "true";
+        accounts::edit_window(&strings(&["100"]), &json!({ "rejoin": true })).unwrap();
+        history::clear().unwrap();
+        live::tick(&[]);
+
+        set("Rejoin", "Wait", "5");
+        let window = from_website(801);
+        joins_now(&window, account, 1);
+        check("it is in its game", ticking(12.0, || plays(window.id)));
+        outside::answer(&[window.id], true, false);
+        write_log(&window, &[DROPPED]);
+        check("it is about to come back", ticking(8.0, || live::coming_back(100)));
+        outside::answer(&[window.id], false, false);
+        check("a no stops that too", !live::coming_back(100) && !ticking(7.0, || !started().is_empty()) && !window.gone());
+        window.close();
+        ticking(2.0, || false);
+
+        set("Rejoin", "Wait", "2");
+        let window = from_website(802);
+        joins_now(&window, account, 2);
+        check("another one", ticking(12.0, || plays(window.id)));
+        outside::answer(&[window.id], true, false);
+        write_log(&window, &[DROPPED]);
+        let new = || players::of(account).into_iter().find(|player| player.id != window.id && player.window().is_some());
+        check("Auto Rejoin brings it back", ticking(16.0, || !started().is_empty() && new().is_some()));
+        let id = new().unwrap().id;
+        joins_now(&new().unwrap(), account, 2);
+        check("into its game", ticking(12.0, || plays(id)) && !new().unwrap().noted() && marked());
+
+        // The app is closed and opened again while it runs.
+        players::forget();
+        live::forget();
+        outside::forget();
+        let now = || players::all().into_iter().find(|player| player.id == id).unwrap();
+        check("a new copy of the app knows the game", ticking(12.0, || plays(id) && now().account().is_some()));
+        check_with("and it is still their own", !now().noted() && now().obeys() && live::lines().is_empty() && entries() == 0, format!("noted {}, {} lines, {} entries", now().noted(), live::lines().len(), entries()));
+        now().close();
+        ticking(2.0, || false);
+        launcher::launch(account, &to(1818), true).unwrap();
+        check("started here it counts again", until_window(account).noted() && !marked());
     }
 
     /// Windows gives a program the sound it had the last time.

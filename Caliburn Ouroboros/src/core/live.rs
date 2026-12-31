@@ -209,7 +209,7 @@ pub fn tick(players: &[Arc<Player>]) {
         let windows = windows.get_or_insert_default();
 
         for player in players {
-            windows.entry(player.id).or_insert_with(|| { afk::repair(player); if player.started_for().is_some_and(|account| !lock(&BY_HAND).contains(&account.user_id)) { player.note() } if !first { news.push((player.clone(), News::Opened, Destination::default())) } Live::new(player.clone(), first) });
+            windows.entry(player.id).or_insert_with(|| { afk::repair(player); if player.started_for().is_some_and(|account| !own_game(&account)) { player.note() } if !first { news.push((player.clone(), News::Opened, Destination::default())) } Live::new(player.clone(), first) });
         }
 
         let until = reading_time();
@@ -343,10 +343,11 @@ pub fn synced(player: &Arc<Player>, whole: bool) {
 struct Again { goal: Destination, tries: u32, next: Option<Instant>, until: Option<Instant>, good: Option<Instant>, busy: bool, old: u32, reason: String }
 
 static AGAIN: Mutex<Option<HashMap<i64, Again>>> = Mutex::new(None);
-/// Accounts somebody put into a game without this app, and that Auto Rejoin brings back. That is still their own game.
-static BY_HAND: Mutex<Vec<i64>> = Mutex::new(vec![]);
+/// Accounts with this field were put into their game without this app, and Auto Rejoin brought them back. That is still their own game, also after the app was closed.
+const OWN_GAME: &str = "OwnGame";
+fn own_game(account: &Account) -> bool { !account.field(OWN_GAME).is_empty() }
 /// Now it is started with this app.
-pub fn started_here(account: &Account) { lock(&BY_HAND).retain(|user| *user != account.user_id) }
+pub fn started_here(account: &Account) { if own_game(account) { account.set_field(OWN_GAME, ""); accounts::save() } }
 static WORKING: AtomicBool = AtomicBool::new(false);
 /// There is no internet. Until then nobody tries it, and then one asks for all.
 static OFFLINE: Mutex<Option<Instant>> = Mutex::new(None);
@@ -367,7 +368,7 @@ fn status(text: &str) { ui::push("control", json!({ "rejoin": text })) }
 fn lost(player: &Player, account: &Login, loss: &Loss, server: Destination) {
     let idle = loss.code == 278 && afk::enabled() && afk::only_rejoins() && afk::takes(Some(account));
     let wanted = (on("Enabled") && !account.field(COMES_BACK).is_empty() || idle) && loss.can_return() && server.place > 0 && player.obeys();
-    if player.noted() { lock(&BY_HAND).retain(|user| *user != account.user_id) } else if wanted { let mut all = lock(&BY_HAND); if !all.contains(&account.user_id) { all.push(account.user_id) } }
+    if player.noted() { started_here(account) } else if wanted && !own_game(account) { account.set_field(OWN_GAME, "true"); accounts::save() }
     if player.noted() { discord::tell(discord::Kind::Lost, account, if wanted { format!("{}. Joining again", loss.text) } else { loss.text.clone() }) }
 
     let mut all = lock(&AGAIN);
@@ -394,7 +395,7 @@ fn give_up(account: &Login, reason: &str) {
     log::warn(&format!("{} is not brought back anymore: {reason}", account.username()));
     status(&format!("{name}: {reason}"));
     ui::toast("bad", &format!("{name}: {reason}"), Some("Rejoin stopped"));
-    if lock(&BY_HAND).contains(&account.user_id) { return }
+    if own_game(account) { return }
     history::failed(account, reason);
     discord::tell(discord::Kind::Failed, account, format!("Could not join again. {reason}"));
 }

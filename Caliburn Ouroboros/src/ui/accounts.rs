@@ -45,7 +45,14 @@ fn grid(r: Rect, pad: f32, gap: f32, room: f32) -> Grid {
 impl App {
     pub fn sort_by(&self) -> &'static str { let s = self.setting("General", "Sort"); SORTS.iter().find(|x| x.0 == s).map_or("manual", |x| x.0) }
     /// The status moves aside when a row has a Sync button.
-    fn sync_room(&self) -> f32 { motion::soft(Id::new("sync room"), if motion::running(Id::new("synced"), 0.92) || self.accounts.iter().any(|a| a.unsynced && a.running()) { 38.0 } else { 0.0 }) }
+    pub fn sync_room(&self) -> f32 {
+        // Every call is another step, so it moves only once in a picture, not once for every row.
+        let (time, room) = self.sync_room.get();
+        if time == motion::now() { return room }
+        let room = motion::soft(Id::new("sync room"), if motion::running(Id::new("synced"), 0.92) || self.accounts.iter().any(|a| a.unsynced && a.running()) { 38.0 } else { 0.0 });
+        self.sync_room.set((motion::now(), room));
+        room
+    }
     fn grouped(&self) -> bool { self.on("General", "ShowGroups") && self.group.is_empty() && self.sort_by() == "manual" }
 
     pub fn find_in(&self, a: &Account) -> Option<Hit> {

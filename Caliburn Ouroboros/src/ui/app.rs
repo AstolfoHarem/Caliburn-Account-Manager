@@ -2,7 +2,7 @@
 use super::{control::ControlView, lang, layers::{Dialog, Layer, Toast}, loading::Loading, menu::OpenMenu, motion, paint::{self, Pal}, servers::{AvatarView, ServerView}, settings::SettingsView, sound, storage::Store, tones::{self, Tones}, window::{Mode, Window}};
 use egui::{Context, Id, Rect, TextureHandle, TextureId, Vec2, vec2};
 use serde_json::{Value, json};
-use std::{collections::{HashMap, HashSet}, rc::Rc, sync::{Arc, Mutex, mpsc}, time::{SystemTime, UNIX_EPOCH}};
+use std::{cell::Cell, collections::{HashMap, HashSet}, rc::Rc, sync::{Arc, Mutex, mpsc}, time::{SystemTime, UNIX_EPOCH}};
 
 /// A switch of every account, with a main one for all of them. The main one is only shown as on while an account is picked for it.
 pub struct Own { pub main: (&'static str, &'static str), pub name: &'static str, pub of: fn(&Account) -> bool, /// The pages to pick accounts on, in Account control and in the settings. Without one the main switch picks everyone.
@@ -146,7 +146,7 @@ pub struct App {
     pub menu: Option<OpenMenu>, pub layers: Vec<Layer>, pub dialog: Option<Dialog>, pub toasts: Vec<Toast>, pub toast_count: u64,
     pub loading: Option<Loading>, pub servers: ServerView, pub avatars: AvatarView, pub friends: super::friends::FriendView, pub items: super::items::ItemView, pub proxies: super::proxies::ProxyView, pub find: super::find::FindView, pub icons: Icons, pub control: ControlView, /// New questions about Roblox that was opened without the app
     pub outside: Option<Value>, /// When somebody last pressed Sync
-    pub synced: f64, pub set: SettingsView, pub store: Store,
+    pub synced: f64, /** When the room for the Sync button moved last, and how much it is */ pub sync_room: Cell<(f64, f32)>, pub set: SettingsView, pub store: Store,
     pub look_from: (Pal, Tones), pub look_to: (Pal, Tones), pub look_key: String, pub inputs: HashMap<Id, String>,
     remember_at: f64, had_focus: bool, saved_bounds: Option<[i32; 4]>, /** The screens changed, until when it adapts */ screens: f64, pub dropped: Arc<Mutex<Vec<super::drop::Dropped>>>, pub shots: Vec<(f64, String)>, pub steps: Vec<(f64, String)>, pub swap_way: f32, pub keep_count: u64,
 }
@@ -201,7 +201,7 @@ impl App {
             search: String::new(), undos: 0, facts: HashMap::new(), news: 1, drag: None, fresh: String::new(), rows_top: false, show_row: String::new(),
             drawn: (0.0, std::time::Instant::now()),
             shell: Rect::NOTHING, open: false, pill: false, leaving: false, exiting: false, menu: None, layers: vec![], dialog: None, toasts: vec![], toast_count: 0,
-            loading: None, servers: Default::default(), avatars: Default::default(), friends: Default::default(), items: Default::default(), proxies: Default::default(), find: Default::default(), icons: Default::default(), control: Default::default(), outside: None, synced: -9.0, set: Default::default(), store: Default::default(),
+            loading: None, servers: Default::default(), avatars: Default::default(), friends: Default::default(), items: Default::default(), proxies: Default::default(), find: Default::default(), icons: Default::default(), control: Default::default(), outside: None, synced: -9.0, sync_room: Cell::new((-1.0, 0.0)), set: Default::default(), store: Default::default(),
             look_from: (Pal::day(), tones::NONE), look_to: (Pal::day(), tones::NONE), look_key: String::new(), inputs: HashMap::new(), remember_at: 0.0, had_focus: false, saved_bounds: None, screens: 0.0, dropped: Default::default(), shots: vec![], steps: vec![], swap_way: 1.0, keep_count: 0,
         }
     }
@@ -640,6 +640,31 @@ mod check {
     }
     fn settle(app: &mut App) { let from = Instant::now(); while !app.waiting.is_empty() && from.elapsed() < Duration::from_secs(5) { app.receive(); std::thread::sleep(Duration::from_millis(3)) } }
     fn count(asked: &Asked, op: &str) -> usize { asked.lock().unwrap().iter().filter(|x| x.0 == op).count() }
+
+    /// The rows make room for the Sync button at the same speed, no matter how many there are.
+    #[test]
+    fn room_for_sync() {
+        let took = |rows: usize| {
+            let (mut app, _) = app(|_, _, _| Ok(Value::Null));
+            let ctx = app.ctx.clone();
+            let mut there = None;
+            for picture in 0..200 {
+                app.accounts = vec![Account::read(&json!({"id": "1", "state": "running", "unsynced": picture >= 100}))];
+                let input = egui::RawInput { time: Some(picture as f64 / 60.0), ..Default::default() };
+                ctx.run_ui(input, |_| {
+                    motion::begin(&ctx, false, false, 0.0);
+                    let rooms: Vec<f32> = (0..rows).map(|_| app.sync_room()).collect();
+                    assert!(rooms.iter().all(|room| *room == rooms[0]), "all rows stand below each other");
+                    if picture >= 100 && there.is_none() && rooms[0] > 37.0 { there = Some(picture - 100) }
+                    motion::end(&ctx)
+                }).textures_delta.clear();
+            }
+            there
+        };
+        let one = took(1);
+        assert!(one.is_some_and(|pictures| pictures >= 8), "{one:?}");
+        assert_eq!(took(12), one);
+    }
 
     /// Slow answers to an older question do not replace the newer one.
     #[test]

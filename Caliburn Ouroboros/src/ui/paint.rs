@@ -2,7 +2,7 @@
 pub use super::lang::{own, tr};
 pub use super::tones::{is_day, rgb, rgba, sign, signa, steady};
 use egui::{Color32, Context, FontFamily, FontId, Galley, Mesh, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, TextureHandle, TextureId, TextureOptions, Vec2, epaint::Vertex, pos2, vec2};
-use std::{cell::RefCell, collections::HashMap, sync::Arc};
+use std::{cell::RefCell, collections::HashMap, sync::{Arc, Mutex}};
 
 /// A color that is the same in every theme.
 pub const fn raw(c: u32) -> Color32 { Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8) }
@@ -125,8 +125,17 @@ pub fn more_fonts(ctx: &Context) {
         ctx.request_repaint()
     })
 }
-/// A font file of Windows. It is only mapped, so parts that are never used take no memory.
+/// A font file of Windows. Every one is only opened once and stays for as long as the app runs, because every card on the screen has its own letters.
 fn windows_font(name: &str) -> Option<&'static [u8]> {
+    static OPEN: Mutex<Vec<(String, &'static [u8])>> = Mutex::new(vec![]);
+    let mut open = crate::core::tools::lock(&OPEN);
+    if let Some(known) = open.iter().find(|known| known.0 == name) { return Some(known.1) }
+    let font = map_font(name)?;
+    open.push((name.into(), font));
+    Some(font)
+}
+/// It is only mapped, so parts that are never used take no memory.
+fn map_font(name: &str) -> Option<&'static [u8]> {
     use std::os::windows::io::AsRawHandle;
     use windows::Win32::{Foundation::HANDLE, System::Memory::{CreateFileMappingW, FILE_MAP_READ, MapViewOfFile, PAGE_READONLY}};
     let file = std::fs::File::open(format!("{}\\Fonts\\{name}", std::env::var("WINDIR").unwrap_or("C:\\Windows".into()))).ok()?;
@@ -665,3 +674,7 @@ fn squash(shape: &mut Shape, place: &impl Fn(Pos2) -> Pos2, size: f32, atlas: [u
         _ => {}
     }
 }
+
+#[cfg(test)]
+#[test]
+fn a_font_is_only_opened_once() { assert!(std::ptr::eq(windows_font("segoeui.ttf").expect("Windows has it"), windows_font("segoeui.ttf").unwrap())) }

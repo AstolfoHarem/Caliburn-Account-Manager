@@ -352,6 +352,9 @@ impl Player {
 struct Known { players: HashMap<u32, Arc<Player>>, helpers: HashSet<u32> }
 
 static KNOWN: Mutex<Option<Known>> = Mutex::new(None);
+/// As if the app had just been started.
+#[cfg(test)]
+pub fn forget() { *lock(&KNOWN) = None }
 
 /// Every Roblox that plays or is about to. One that only sits in the tray is left out.
 pub fn all() -> Vec<Arc<Player>> { let mut players = every(); players.retain(|player| !player.tray || player.shown()); players }

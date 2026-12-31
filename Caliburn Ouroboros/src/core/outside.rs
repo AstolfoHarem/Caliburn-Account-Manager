@@ -47,11 +47,13 @@ pub fn tick(players: &[Arc<Player>]) {
     let mut now: Vec<i64> = players.iter().filter(|player| player.left_out()).map(|player| player.user()).filter(|user| *user != 0).collect();
     now.sort();
     now.dedup();
-    if now != *left {
-        let before = std::mem::replace(left, now);
-        for user in left.iter().filter(|user| !before.contains(user)).chain(before.iter().filter(|user| !left.contains(user))) { accounts::changed(*user) }
-    }
+    let before = std::mem::replace(left, now);
+    let changed: Vec<i64> = left.iter().filter(|user| !before.contains(user)).chain(before.iter().filter(|user| !left.contains(user))).copied().collect();
+    drop(state);
+    changed.into_iter().for_each(accounts::changed)
 }
+/// Whether an account is in a window the settings do not count for. Nothing that runs by itself may take it out of there.
+pub fn own(players: &[Arc<Player>], account: &Account) -> bool { players.iter().any(|player| !player.obeys() && player.belongs_to(account)) }
 /// Whether an account plays in a window that has a no.
 pub fn unsynced(account: &Account) -> bool { lock(&STATE).as_ref().is_some_and(|state| state.left.contains(&account.user_id)) }
 
@@ -68,7 +70,11 @@ pub fn answer(windows: &[u32], yes: bool, ignored: bool) -> usize {
         let before = player.obeys();
         player.answer(yes);
         // The rest goes back to normal by itself within a second.
-        if before && !yes { stage::let_go(player) }
+        if before && !yes {
+            stage::let_go(player);
+            // Also when it was just about to be brought back.
+            if let Some(account) = player.account() { live::leave_out(&HashSet::from([account.user_id])) }
+        }
         if !yes && player.stop_noting() {
             history::forget(player.id);
             lock(&STATE).get_or_insert_default().apart.insert(player.id);

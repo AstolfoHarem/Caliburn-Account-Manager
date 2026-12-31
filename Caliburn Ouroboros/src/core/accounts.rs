@@ -78,16 +78,22 @@ pub fn changed(user_id: i64) {
 }
 
 fn flush() {
-    let changed: Vec<_> = std::mem::take(&mut *lock(&CHANGED)).into_iter().filter_map(find_user).map(|account| view(&account)).collect();
+    // In a line of its own, so the list is free again before anything else is locked.
+    let changed = std::mem::take(&mut *lock(&CHANGED));
+    let changed: Vec<_> = changed.into_iter().filter_map(find_user).map(|account| view(&account)).collect();
     if !changed.is_empty() { ui::push("accounts", json!({ "changed": changed })) }
 }
+
+#[cfg(test)]
+pub fn send_changes() { flush() }
 
 pub fn push_all() { ui::push("accounts", json!({ "all": views(), "groups": groups(), "tags": tags() })) }
 pub fn views() -> Vec<Value> { all().iter().map(|account| view(account)).collect() }
 
 /// What the window gets to see. Cookies and passwords never leave this side.
 pub fn view(account: &Account) -> Value {
-    let (running, playing) = (launcher::running(account), super::account_control::playing(account));
+    // Everything that locks something of its own comes before the account is locked.
+    let (running, playing, unsynced) = (launcher::running(account), super::account_control::playing(account), super::outside::unsynced(account));
 
     account.read(|data| {
         let (known, unused) = (data.last_use.known(), data.last_use.days_ago());
@@ -105,7 +111,7 @@ pub fn view(account: &Account) -> Value {
             "expired": data.session == Session::Expired,
             "launching": data.launching,
             "presence": playing.as_ref().or(data.presence.as_ref()).map(|presence| json!({ "type": presence.kind as i32, "text": presence.text, "place": presence.place.map(|place| place.to_string()), "job": presence.job })),
-            "unsynced": super::outside::unsynced(account),
+            "unsynced": unsynced,
             "hasPassword": !data.password.is_empty(),
             "savedPlace": data.field(SAVED_PLACE),
             "savedJob": data.field(SAVED_JOB),

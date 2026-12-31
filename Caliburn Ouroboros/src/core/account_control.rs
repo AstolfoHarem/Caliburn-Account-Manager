@@ -6,7 +6,7 @@ use super::players::Player;
 use super::live::{self, Loss, Seen};
 use super::presence::{self, Kind, Presence};
 use super::tools::{Gate, lock, same_text};
-use super::{Fail, Out, afk, in_use, launcher, local, log, multi_roblox, paths, problem, settings, ui};
+use super::{Fail, Out, afk, in_use, launcher, local, log, multi_roblox, outside, paths, problem, settings, ui};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -253,7 +253,7 @@ pub fn tick(players: &[Arc<Player>]) {
         if !on("PersistenceFollow") { lock(&FOLLOWED).1 = None } else { alone("Follow", &FOLLOWING, follow) }
     }
 
-    look_who_is_gone();
+    look_who_is_gone(players);
 }
 
 fn due(which: usize, seconds: u64) -> bool {
@@ -348,7 +348,8 @@ fn follow() -> Out {
 
     let mut targets = targets("SyncTargets", Some(&source));
     if targets.is_empty() { keep(&server); status("No accounts are picked to follow"); return Ok(()) }
-    targets.retain(|account| !lock(&ENDED).contains(&account.user_id));
+    let open = super::players::all();
+    targets.retain(|account| !lock(&ENDED).contains(&account.user_id) && !outside::own(&open, account));
     if targets.is_empty() { keep(&server); return Ok(()) }
 
     let Some(_one) = JOINING.try_enter() else { return Ok(()) };
@@ -394,7 +395,7 @@ fn tell(text: &str) {
 
 /// Watches the windows of the picked accounts. Nothing is asked or started before an account is out of its game for a while:
 /// it may only change servers, and one that shuts down needs a moment before a new one takes its place.
-fn look_who_is_gone() {
+fn look_who_is_gone(players: &[Arc<Player>]) {
     if !on("AutoRelaunch") { *lock(&GONE) = None; *lock(&CLOSED) = None; lock(&LAST_RELAUNCH).clear(); return }
     if RELAUNCHING.load(Ordering::Acquire) { return }
     if place_in(&get("RelaunchPlaceId")).is_none() { return tell("Enter a Place ID to relaunch into") }
@@ -430,6 +431,8 @@ fn look_who_is_gone() {
                 // In a game again without this app
                 if inside && time.elapsed() > Duration::from_secs(10) { closed.remove(&account.user_id); } else { *entry = Gone::default(); shut = Some(account); continue }
             }
+            // It is open without this app, so it stays the way it is.
+            if !inside && outside::own(players, &account) { *entry = Gone::default(); loading = true; continue }
             if inside || back || account.expired() {
                 *entry = Gone { next: entry.next, ..Default::default() };
                 if !inside && !back { signed_out = Some(account) }
@@ -494,7 +497,7 @@ fn relaunch(accounts: &[Login]) -> Out {
         if elsewhere { continue }
 
         if started > 0 { std::thread::sleep(Duration::from_secs_f64(settings::number("General", "AccountJoinDelay", 0.0, 3600.0))) }
-        if stays() { continue }
+        if stays() || outside::own(&super::players::all(), account) { continue }
         match launcher::launch(account, &destination, true) { Ok(()) => started += 1, Err(Fail::Problem(text)) => { log::warn(&text); note(account, &|gone| gone.trouble = text.clone()) } Err(error) => return Err(error) }
     }
 

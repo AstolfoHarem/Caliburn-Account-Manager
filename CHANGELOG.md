@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.4.1
+
+- Fixed: the app could freeze in rare cases while Roblox opened without the app was running. Statuses, Anti-AFK and Auto Rejoin then stopped until a restart
+- Fixed: a game you joined without the app could get into History, Discord and screenshots when Auto Rejoin had brought it back and the app was restarted
+- Following an account and Auto Relaunch no longer touch a Roblox you opened yourself, unless you said Yes
+- No also stops an Auto Rejoin that is about to start
+- The rows slide smoothly again when the Sync button comes or goes
+- The notification no longer leaves memory behind
+
 ## 5.4.0
 
 - Roblox opened without the app, for example from the browser, is recognized: its account shows as Running, and you can close it from the app
