@@ -238,6 +238,8 @@ Sort list by name	Trier la liste par nom
 Sort by name	Trier par nom
 Your own order will be replaced.	Ton propre ordre sera remplacé.
 Select all	Tout sélectionner
+Select Group	Sélectionner le groupe
+Deselect Group	Désélectionner le groupe
 Clear saved games	Effacer les jeux enregistrés
 Import from another manager	Importer d'un autre gestionnaire
 Undo remove	Annuler le retrait
@@ -342,7 +344,7 @@ With efficiency mode	Avec le mode efficacité
 Window opacity	Opacité de la fenêtre
 Same server	Même serveur
 Delay	Délai
-Set for selected	Régler la sélection
+Edit selected	Modifier la sélection
 Start in background	Lancer en arrière-plan
 Channel settings > Integrations	Paramètres du salon > Intégrations
 Paste the link	Colle le lien
@@ -359,8 +361,7 @@ Every	Toutes les
 Send now	Envoyer maintenant
 None	Aucun
 All	Tous
-Use selected	Utiliser la sélection
-No accounts are selected in the list	Aucun compte n'est sélectionné dans la liste
+Selected in the list	Sélectionnés dans la liste
 Main account	Compte principal
 Pick an account	Choisir un compte
 In a server now	Dans un serveur en ce moment

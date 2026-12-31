@@ -362,7 +362,7 @@ pub fn merge(found: Vec<Login>) -> Out<(usize, usize)> {
         let mut list = lock(&LIST);
 
         for account in found {
-            let Some(existing) = list.iter().find(|existing| existing.user_id == account.user_id) else { list.push(account); added += 1; continue };
+            let Some(existing) = list.iter().find(|existing| existing.user_id == account.user_id) else { super::account_control::welcome(&account); list.push(account); added += 1; continue };
             let new = account.read(Clone::clone);
 
             updated += existing.edit(|data| {
@@ -421,6 +421,7 @@ pub fn add_account(cookie: &str, password: Option<&str>, json: Option<&str>) -> 
             });
             existing
         } else {
+            super::account_control::welcome(&account);
             let account = Arc::new(account);
             list.push(account.clone());
             account

@@ -2,14 +2,13 @@
 use super::{app::*, kit::*, layers::{Col, Layer, Sheet, Toast}, menu::{Menu, Opt, ROW}, motion, paint::*, servers::{Bar, table_back}, settings::{panel, panels, row, row_buttons, side_back}, sound};
 use egui::{Color32, CursorIcon, Id, Rect, Sense, Ui, Vec2, pos2, vec2};
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::{collections::{HashMap, HashSet}, rc::Rc};
 
 pub const TABS: [(&str, &str); 9] = [("Instances", "shrink"), ("History", "history"), ("Anti-AFK", "clock"), ("Auto Rejoin", "refresh"), ("Relaunch", "play"), ("Performance", "bolt"), ("Discord", "bell"), ("Server sync", "users"), ("Watcher", "eye")];
 pub const INSTANCES: usize = 0;
 pub const HISTORY: usize = 1;
 pub const REJOIN: usize = 3;
 pub const RELAUNCH: usize = 4;
-pub const PERFORMANCE: usize = 5;
 pub const DISCORD: usize = 6;
 pub const SYNC: usize = 7;
 pub const WATCHER: usize = 8;
@@ -19,7 +18,8 @@ pub struct ControlView {
     tab: usize, way: f32, pub status: String, pub relaunch: String, pub rejoin: String, pub afk: String, pub afk_waits: String, live: HashSet<String>,
     rows: Option<Vec<Window>>, /// When the open windows were asked for, and whether the answer is still on its way
     asked: f64, asking: bool, history: bool, /// What is still to do for Handle, and when that was asked
-    handle: String, handle_asked: f64,
+    handle: String, handle_asked: f64, marked: HashSet<String>, /// The group each list shows
+    only: HashMap<Who, String>,
 }
 
 /// An open Roblox window.
@@ -49,9 +49,12 @@ impl Window {
 }
 fn spent(seconds: i64) -> String { match seconds { 0..60 => "just joined".into(), 60..3600 => format!("{} min", seconds / 60), _ => format!("{} h {} min", seconds / 3600, seconds / 60 % 60) } }
 
+/// Shows what is selected in the main list. No group can be called that.
+const SELECTED: &str = "\n";
+
 /// Which accounts a list of accounts is about.
-#[derive(Clone, Copy, PartialEq, Debug, Hash)]
-enum Who { Sync, Relaunch, Afk, Rejoin }
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+enum Who { Sync, Relaunch, Afk, Rejoin, /** ticked on the page Performance, only to change several at once */ Marked }
 
 /// The setting with the accounts of a list.
 fn list_of(who: Who) -> &'static str { if who == Who::Relaunch { "RelaunchTargets" } else { "SyncTargets" } }
@@ -68,6 +71,7 @@ impl App {
     pub fn open_control(&mut self, tab: Option<usize>) {
         if let Some(tab) = tab { self.control.tab = tab }
         (self.control.asked, self.control.handle_asked) = (0.0, 0.0);
+        self.mark_selected();
         self.open_layer(Layer::Sheet(Sheet::Control));
         self.live_sources()
     }
@@ -76,7 +80,9 @@ impl App {
         let Some(own) = OWN.iter().find(|own| own.main == (section, name)) else { return };
         let Some((tab, page)) = own.pages.filter(|_| !self.accounts.is_empty()) else {
             let all: Vec<String> = self.accounts.iter().map(|a| a.id.clone()).collect();
-            return if all.is_empty() { self.bad("Pick an account first") } else { self.set_own(own, all, true) }
+            if let Some(later) = own.later { self.put(section, later, true); self.put(section, name, true) } else if all.is_empty() { return self.bad("Pick an account first") }
+            if !all.is_empty() { self.set_own(own, all, true) }
+            return
         };
         match self.top() {
             Some(Layer::Sheet(Sheet::Settings)) => self.open_settings(Some(page)),
@@ -285,25 +291,25 @@ impl App {
         });
         panel(self, col, "p2", |app, col| {
             let c = pal();
-            let mut bar = Bar::new(col.next(34.0));
-            if bar.end(col.ui, "limit selected", Btn::new("Set for selected", "check").small()) { let all = app.targets(); app.window_settings(all) }
-            text_in(col.ui.painter(), bar.room(), "Accounts", outfit(15.0, 670), c.rose);
+            let marked = app.picked(Who::Marked);
+            if app.list_head(col, "limits", Who::Marked, Some(Btn::new("Edit selected", "edit").small())) { let all = app.accounts.iter().filter(|a| marked.contains(&a.id)).cloned().collect(); app.window_settings(all) }
             col.y += 4.0;
             let mut r = col.next(20.0);
             // The names keep their room in a small window.
-            let tight = r.width() < 640.0;
+            let tight = r.width() < 700.0;
             let (limit, start, small) = if tight { (100.0, 80.0, 80.0) } else { (118.0, 126.0, 106.0) };
             // "Default" is a long word in some languages.
             let fps = (width(col.ui.painter(), "Default", outfit(13.5, 560)) + 82.0).clamp(118.0, if tight { 128.0 } else { 180.0 });
             // Room for the scroll bar
-            if app.accounts.len() > 8 { r.max.x -= 14.0 }
+            if app.shown_in(Who::Marked).len() > 8 { r.max.x -= 14.0 }
             let right = r.right();
             // How far the right side of each column is from the edge
             let (fps_at, start_at, small_at) = (limit + 10.0, limit + fps + 20.0, limit + fps + start + 26.0);
             for (text, end, wide) in [("CPU limit", 0.0, limit), ("FPS limit", fps_at, fps), ("Start in background", start_at, start), ("Auto Minimize", small_at, small)] {
                 text_mid(col.ui.painter(), Rect::from_min_max(pos2(r.right() - end - wide, r.top()), pos2(r.right() - end, r.bottom())), text, outfit(12.0, 450), c.dim)
             }
-            let all = app.accounts.clone();
+            let faces = r.width() - small_at - small > 150.0;
+            let all = app.shown_in(Who::Marked);
             let r = col.next((all.len() as f32 * 44.0).clamp(44.0, 352.0));
             Col::scroll(col.ui, r, Id::new("limits"), Vec2::ZERO, 0.0, |col| for a in &all {
                 let mut r = col.next(44.0);
@@ -311,9 +317,14 @@ impl App {
                 r.max.x = right;
                 let p = col.ui.painter().clone();
                 p.hline(r.x_range(), r.top(), (1.0, rgba(0xffe6f30f)));
-                let face = app.face(a);
-                avatar(&p, at(r.left(), r.center().y - 14.0, 28.0, 28.0), face);
-                text_in(&p, Rect::from_min_max(pos2(r.left() + 38.0, r.top()), pos2(r.right() - small_at - small - 8.0, r.bottom())), &own(&app.name(a)), outfit(14.0, 560), c.text);
+                // The name belongs to the tick.
+                let (room, key, on) = (Rect::from_min_max(r.min, pos2(r.right() - small_at - small - 8.0, r.bottom())), Id::new(("marked", &a.id)), marked.contains(&a.id));
+                let resp = col.ui.interact(room, key, Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+                hot(&resp);
+                moved(col.ui, pos2(r.left() + 8.5, r.center().y), press_scale(&resp, 1.0, 0.7), Vec2::ZERO, |ui| check_mark(ui.painter(), at(r.left(), r.center().y - 8.5, 17.0, 17.0), key, on));
+                if resp.clicked() { sound::play("switch", if on { 0.88 } else { 1.12 }); if !app.control.marked.remove(&a.id) { app.control.marked.insert(a.id.clone()); } }
+                if faces { let face = app.face(a); avatar(&p, at(r.left() + 27.0, r.center().y - 14.0, 28.0, 28.0), face) }
+                text_in(&p, Rect::from_min_max(pos2(r.left() + if faces { 65.0 } else { 27.0 }, r.top()), room.max), &own(&app.name(a)), outfit(14.0, 560), c.text);
                 let on = app.does(&MINIMIZE, a);
                 if toggle(col.ui, pos2(r.right() - small_at - small / 2.0, r.center().y), Id::new(("minimize", &a.id)), on) { app.set_own(&MINIMIZE, vec![a.id.clone()], !on) }
                 if toggle(col.ui, pos2(r.right() - start_at - start / 2.0, r.center().y), Id::new(("start away", &a.id)), a.start_away) { app.window_value(a, "startAway", json!(!a.start_away)) }
@@ -368,35 +379,70 @@ impl App {
         if let Some(i) = seg(col.ui, at(r.right() - w, r.center().y - 17.0, w, 34.0), Id::new(("pick", section, name)), &items, now, Tabs::Small) { self.put(section, name, choices[i].0) }
     }
 
+    /// What is selected in the list is also ticked on the page Performance when it opens.
+    pub fn mark_selected(&mut self) { if !matches!(self.top(), Some(Layer::Sheet(Sheet::Control | Sheet::Settings))) { self.control.marked = self.checked.clone(); self.control.only.clear() } }
     fn picked(&self, who: Who) -> HashSet<String> {
-        match who { Who::Sync | Who::Relaunch => self.setting("AccountControl", list_of(who)).split(',').filter(|x| !x.is_empty()).map(str::to_owned).collect(), Who::Afk => self.accounts.iter().filter(|a| !a.no_afk).map(|a| a.id.clone()).collect(), Who::Rejoin => self.accounts.iter().filter(|a| a.rejoin).map(|a| a.id.clone()).collect() }
+        match who { Who::Marked => self.control.marked.clone(), Who::Sync | Who::Relaunch => self.setting("AccountControl", list_of(who)).split(',').filter(|x| !x.is_empty()).map(str::to_owned).collect(), Who::Afk => self.accounts.iter().filter(|a| !a.no_afk).map(|a| a.id.clone()).collect(), Who::Rejoin => self.accounts.iter().filter(|a| a.rejoin).map(|a| a.id.clone()).collect() }
     }
     fn pick(&mut self, who: Who, ids: HashSet<String>) {
-        let name = match who { Who::Sync | Who::Relaunch => { let mut ids: Vec<String> = ids.into_iter().collect(); ids.sort(); return self.put("AccountControl", list_of(who), ids.join(",")) }, Who::Afk => "noAfk", Who::Rejoin => "rejoin" };
+        let name = match who { Who::Marked => { self.control.marked = ids; return } Who::Sync | Who::Relaunch => { let mut ids: Vec<String> = ids.into_iter().collect(); ids.sort(); return self.put("AccountControl", list_of(who), ids.join(",")) }, Who::Afk => "noAfk", Who::Rejoin => "rejoin" };
         let leaves = who == Who::Afk;
         let before = self.picked(who);
         let more = ids.difference(&before).next().is_some();
         for (value, changed) in [(leaves, before.difference(&ids).cloned().collect::<Vec<_>>()), (!leaves, ids.difference(&before).cloned().collect())] { if !changed.is_empty() { self.tell("accounts.window", json!({"ids": changed, "values": {name: value}})) } }
         if who == Who::Rejoin && more { self.put("Rejoin", "Enabled", true) }
     }
+    /// The head of a list of accounts. Picking works the same on every page. Returns whether the additional button was pressed.
+    fn list_head(&mut self, col: &mut Col, id: &'static str, who: Who, more: Option<Btn>) -> bool {
+        let (picked, shown) = (self.picked(who), self.shown_in(who));
+        let n = self.accounts.iter().filter(|a| picked.contains(&a.id)).count();
+        let mut bar = Bar::new(col.next(34.0));
+        // Above the ticks of the list
+        let left = bar.take_start(if who == Who::Marked { 18.0 } else { 28.0 });
+        let all = !shown.is_empty() && shown.iter().all(|a| picked.contains(&a.id));
+        if check(col.ui, at(left.right() - 18.0, left.center().y - 8.5, 17.0, 17.0), Id::new((id, "all")), all).on_hover_text(tr("Select all")).clicked() { sound::play("switch", if all { 0.88 } else { 1.12 }); self.pick_shown(who) }
+        let only = self.only(who);
+        let label = match only { "" => "All groups".to_owned(), SELECTED => "Selected in the list".to_owned(), name => own(&super::accounts::group_label(name)) };
+        let wide = if col.w < 600.0 { 178.0 } else { 214.0 };
+        self.dd(col.ui, bar.take_end(wide), Id::new((id, "groups")), "folder", &label, ROW, move |app| app.group_filter(who));
+        let hit = more.is_some_and(|b| bar.end(col.ui, (id, "more"), b.off(n == 0)));
+        let room = bar.room();
+        let x = text_in(col.ui.painter(), room, "Accounts", outfit(15.0, 670), pal().rose);
+        // Long words in a small window leave no room for the number.
+        let n = n.to_string();
+        if x + 8.0 + badge_width(col.ui.painter(), &n) <= room.right() { badge(col.ui.painter(), pos2(x + 8.0, room.center().y - 10.0), &n, "", 60.0); }
+        hit
+    }
+    /// The group a list shows, or nothing for everyone. Also when nobody is left in it.
+    fn only(&self, who: Who) -> &str { if self.accounts.iter().any(|a| self.fits(who, a)) { self.control.only.get(&who).map_or("", String::as_str) } else { "" } }
+    fn fits(&self, who: Who, a: &Account) -> bool { match self.control.only.get(&who).map_or("", String::as_str) { "" => true, SELECTED => self.checked.contains(&a.id), name => a.group == name } }
+    fn shown_in(&self, who: Who) -> Vec<Rc<Account>> { let all = self.only(who).is_empty(); self.accounts.iter().filter(|a| all || self.fits(who, a)).cloned().collect() }
+    /// Ticks everyone a list shows, or nobody of them when all of them are ticked.
+    fn pick_shown(&mut self, who: Who) {
+        let (mut next, shown) = (self.picked(who), self.shown_in(who));
+        let all = shown.iter().all(|a| next.contains(&a.id));
+        for a in shown { if all { next.remove(&a.id); } else { next.insert(a.id.clone()); } }
+        self.pick(who, next)
+    }
+    fn group_filter(&self, who: Who) -> Menu {
+        let mut options = vec![Opt::new("All groups", "folder").count(self.accounts.len())];
+        options.extend(self.group_names().into_iter().filter_map(|name| { let n = self.accounts.iter().filter(|a| a.group == name).count(); (n > 0).then(|| Opt::new(super::accounts::group_label(&name), "folder").mine().count(n).value(name)) }));
+        let selected = self.accounts.iter().filter(|a| self.checked.contains(&a.id)).count();
+        if selected > 0 { options.extend([Opt::line(), Opt::new("Selected in the list", "check").count(selected).value(SELECTED)]) }
+        Menu { width: 250.0, ..Menu::new(options, self.only(who), move |app, o| { app.control.only.insert(who, o.value.clone()); }) }
+    }
     /// The accounts that follow or are started again.
     fn target_list(&mut self, col: &mut Col, id: &'static str, who: Who) {
         panel(self, col, id, |app, col| {
             let c = pal();
             let picked = app.picked(who);
-            let mut bar = Bar::new(col.next(34.0));
-            if bar.end(col.ui, (id, "none"), Btn::new("None", "").small()) { app.pick(who, HashSet::new()) }
-            if bar.end(col.ui, (id, "all"), Btn::new("All", "").small()) { let all = app.accounts.iter().map(|a| a.id.clone()).collect(); app.pick(who, all) }
-            if bar.end(col.ui, (id, "checked"), Btn::new("Use selected", "check").small()) { if app.checked.is_empty() { app.bad("No accounts are selected in the list") } else { let all = app.checked.clone(); app.pick(who, all) } }
-            let room = bar.room();
-            let x = text_in(col.ui.painter(), room, "Accounts", outfit(15.0, 670), c.rose);
-            badge(col.ui.painter(), pos2(x + 8.0, room.center().y - 10.0), &app.accounts.iter().filter(|a| picked.contains(&a.id)).count().to_string(), "", 60.0);
+            app.list_head(col, id, who, None);
             col.y += 9.0;
             let n = ((col.w + 8.0) / 178.0).floor().max(1.0) as usize;
             let w = (col.w - 8.0 * (n as f32 - 1.0)) / n as f32;
-            let r = col.next((app.accounts.len().div_ceil(n) as f32 * 48.0 - 8.0).clamp(0.0, 210.0));
+            let all = app.shown_in(who);
+            let r = col.next((all.len().div_ceil(n) as f32 * 48.0 - 8.0).clamp(0.0, 210.0));
             col.y += 6.0;
-            let all = app.accounts.clone();
             Col::scroll(col.ui, r, Id::new(("targets", id)), Vec2::ZERO, 0.0, |inner| {
                 let (x0, y0) = (inner.x, inner.y);
                 for (i, a) in all.iter().enumerate() {
@@ -492,5 +538,73 @@ impl App {
                 app.call("watcher.handle", json!({"open": true}), move |app, _| if missing { app.toast(super::layers::Toast::new("info", "Unzip Handle into the folder that opened")) })
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{super::app::{check::{app, settle}, *}, *};
+
+    /// A right click on a group in the list
+    #[test]
+    fn selecting_a_group() {
+        let (mut app, _) = app(|_, _, _| Ok(Value::Null));
+        let account = |id: &str, group: &str, fav| Rc::new(Account { id: id.into(), group: group.into(), fav, ..Default::default() });
+        app.accounts = vec![account("1", "Farm", true), account("2", "Farm", false), account("3", "Default", false)];
+        app.checked = ["1".to_owned(), "3".to_owned()].into();
+        let click = |app: &mut App| { app.group_menu("Farm"); let shown = app.menu.take().unwrap().shown; assert_eq!(shown.len(), 1); shown[0].run.as_ref().unwrap()(app); shown[0].label.clone() };
+        let checked = |app: &App| { let mut ids: Vec<String> = app.checked.iter().cloned().collect(); ids.sort(); ids.join(",") };
+        assert_eq!((click(&mut app).as_str(), checked(&app).as_str()), ("Select Group", "1,2,3"), "the rest of the group too, others stay");
+        assert_eq!((click(&mut app).as_str(), checked(&app).as_str()), ("Deselect Group", "3"), "only this group");
+        app.closed.insert("Farm".into());
+        assert_eq!((click(&mut app).as_str(), checked(&app).as_str()), ("Select Group", "1,2,3"), "also when it is folded");
+        app.checked.clear();
+        app.stars = true;
+        assert_eq!((click(&mut app).as_str(), checked(&app).as_str()), ("Select Group", "1"), "nobody the list does not show");
+    }
+
+    /// The groups on every page with a list of accounts
+    #[test]
+    fn picking_by_group() {
+        let (mut app, asked) = app(|_, _, _| Ok(Value::Null));
+        let account = |id: &str, group: &str| Rc::new(Account { id: id.into(), group: group.into(), ..Default::default() });
+        app.accounts = vec![account("1", "Farm"), account("2", "Farm"), account("3", "Default")];
+        app.groups = vec!["Farm".into(), "Empty".into()];
+        app.settings = json!({"AccountControl": {"RelaunchTargets": "3"}});
+        let show = |app: &mut App, who: Who, label: &str| { let menu = app.group_filter(who); let entry = menu.options.iter().find(|o| o.label == label).unwrap(); menu.pick.as_ref().unwrap()(app, entry) };
+        let sorted = |app: &App, who: Who| { let mut ids: Vec<String> = app.picked(who).into_iter().collect(); ids.sort(); ids.join(",") };
+        let shown = |app: &App, who: Who| app.shown_in(who).iter().map(|a| a.id.clone()).collect::<Vec<_>>().join(",");
+
+        let mut names: Vec<_> = app.group_filter(Who::Marked).options.iter().map(|o| (o.label.clone(), o.count.unwrap())).collect();
+        names[1..].sort();
+        assert_eq!(names, [("All groups".into(), 3), ("Default".into(), 1), ("Farm".into(), 2)], "an empty group is left out");
+        assert_eq!(shown(&app, Who::Marked), "1,2,3");
+        show(&mut app, Who::Marked, "Farm");
+        assert_eq!((shown(&app, Who::Marked).as_str(), shown(&app, Who::Relaunch).as_str(), sorted(&app, Who::Marked).as_str()), ("1,2", "1,2,3", ""), "a group only changes what this list shows");
+        app.pick_shown(Who::Marked);
+        show(&mut app, Who::Marked, "Default");
+        app.pick_shown(Who::Marked);
+        assert_eq!(sorted(&app, Who::Marked), "1,2,3", "several groups after each other");
+        app.pick_shown(Who::Marked);
+        assert_eq!(sorted(&app, Who::Marked), "1,2", "only who is shown is taken out");
+
+        show(&mut app, Who::Relaunch, "Farm");
+        app.pick_shown(Who::Relaunch);
+        assert_eq!(sorted(&app, Who::Relaunch), "1,2,3", "who is not shown stays picked");
+        show(&mut app, Who::Rejoin, "Farm");
+        app.pick_shown(Who::Rejoin);
+        settle(&mut app);
+        assert!(asked.lock().unwrap().iter().any(|(op, a)| op == "accounts.window" && a["values"]["rejoin"] == true && a["ids"].as_array().unwrap().len() == 2), "everyone of the group");
+        app.accounts.remove(2);
+        assert_eq!((app.only(Who::Marked), shown(&app, Who::Marked).as_str()), ("", "1,2"), "everyone again when nobody is left in the group");
+
+        // What is selected in the list
+        app.checked = ["2".to_owned()].into();
+        app.open_control(Some(5));
+        assert_eq!((sorted(&app, Who::Marked).as_str(), app.only(Who::Relaunch)), ("2", ""), "it is ticked from the start, and everyone is shown");
+        show(&mut app, Who::Marked, "Selected in the list");
+        assert_eq!(shown(&app, Who::Marked), "2");
+        app.pick_shown(Who::Marked);
+        assert_eq!((sorted(&app, Who::Marked).as_str(), app.checked.len()), ("", 1), "ticks on a page do not change the list");
     }
 }

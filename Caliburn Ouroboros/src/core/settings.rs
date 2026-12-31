@@ -81,6 +81,7 @@ const DEFAULTS: &[(&str, &[(&str, &str)])] = &[
         ("AutoMinimize", "false"),
         ("MinimizeJoined", "false"), // for everyone, before 5.1.2
         ("MinimizePicked", "true"), // only for the accounts it was turned on for
+        ("MinimizeNew", "false"), // it was turned on for everyone, so for accounts that are added later too
         ("Opacity", "100"),
         ("AutoCloseExcess", "false"),
         ("MaximumInstances", "0"),

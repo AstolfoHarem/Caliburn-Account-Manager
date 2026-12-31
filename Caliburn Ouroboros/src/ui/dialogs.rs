@@ -293,6 +293,7 @@ impl App {
                 let picked = ids.clone();
                 let later = running && values.contains_key("fps");
                 let turned_on: Vec<&'static Own> = OWN.into_iter().filter(|own| values.get(own.name).is_some_and(|on| on == "true")).collect();
+                for own in OWN { if values.get(own.name).is_some_and(|on| on == "false") { app.not_everyone(own) } }
                 app.form_call("accounts.window", json!({"ids": ids, "values": values}), move |app, _| { for own in turned_on { app.resume(own, &picked) } app.ok(if later { FPS_LATER } else { "Saved" }) })
             });
         self.modal(d)

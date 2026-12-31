@@ -33,7 +33,7 @@ static QUESTIONS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static BEFORE_ALL: extern "C" fn() = { extern "C" fn before() { if pretend::played() { std::process::exit(0) } } before };
 
 macro_rules! groups { ($($name:ident)*) => { $(#[test] fn $name() { run(stringify!($name), checks::$name) })* } }
-groups! { joined_outside left_alone left_in_menu own_again no_freeze_outside same_second own_joins asked_windows synced_windows play_time closing_time staying_closed themes keeping_minimized small_windows trying_forever frozen_windows outage long_logs minimizing files logins listing groups_and_tags looking_back friends_and_items backups destinations launching frame_rates games_and_servers saved storage people watching several_windows one_copy control relaunching relaunching_windows no_freeze sound_after_muting fewer_requests names_and_limits coming_back stopping_to_come_back messages undoing own_desktop updates installing requests pictures_and_photos network formats at_once }
+groups! { sound_after_closing joined_outside left_alone left_in_menu own_again no_freeze_outside same_second own_joins asked_windows synced_windows play_time closing_time staying_closed themes keeping_minimized small_windows trying_forever frozen_windows outage long_logs minimizing files logins listing groups_and_tags looking_back friends_and_items backups destinations launching frame_rates games_and_servers saved storage people watching several_windows one_copy control relaunching relaunching_windows no_freeze sound_after_muting fewer_requests names_and_limits coming_back stopping_to_come_back messages undoing own_desktop updates installing requests pictures_and_photos network formats at_once }
 
 // These need more than this program: the .NET version, a hidden desktop, or the internet. Started by hand with --ignored.
 macro_rules! by_hand { ($($name:ident)*) => { $(#[test] #[ignore] fn $name() { run(stringify!($name), by_hand::$name) })* } }
@@ -1207,6 +1207,21 @@ mod checks {
         tick();
         check("the main switch is for everyone", !account_control::minimizes(&both[0]) && priority(&both[0]) == (0x20, 0));
         power::end(&both);
+
+        // A fresh PC: turned on before there is any account
+        fresh(&[]);
+        for name in ["MinimizePicked", "MinimizeNew"] { set("AccountControl", name, "true") }
+        let window = from_website(556);
+        window.answer(true);
+        check("it counts for a Roblox without an account", account_control::minimizes(&window));
+        window.close();
+        let mut join = |id: i64, name: &str| { let cookie = roblox().add(id, name).cookie.clone(); accounts::add(&cookie, None, None).unwrap(); };
+        join(100, "One");
+        join(101, "Two");
+        check("accounts that are added later get it", picked() == [true, true]);
+        set("AccountControl", "MinimizeNew", "false");
+        join(102, "Three");
+        check("not when it was picked for single ones", picked() == [true, true, false]);
     }
 
     pub fn coming_back() {
@@ -3091,6 +3106,62 @@ mod checks {
         check("started here it counts again", until_window(account).noted() && !marked());
     }
 
+    /// Without the app every Roblox has its sound, also the next one.
+    pub fn sound_after_closing() {
+        let accounts = fresh(&["One"]);
+        let open = || { let window = open_with(&accounts[0], "PRETEND_SOUND"); until_for(3.0, || power::is_muted(window.id).is_some()); window };
+        let first = open();
+        if power::is_muted(first.id).is_none() { return println!("       no sound device, muting was not checked") }
+        *lock(&players::SAID) = Some(0);
+        set("Performance", "MuteBackground", "true");
+
+        // The app closes in the middle of a round.
+        power::tick(&[first.clone()]);
+        check("mutes it in the background", power::is_muted(first.id) == Some(true));
+        power::end(&[first.clone()]);
+        power::tick(&[first.clone()]);
+        check("the round that was still going on does not mute it again", power::is_muted(first.id) == Some(false) && !settings::on("Performance", "Muted"));
+        first.close();
+        pause(1000);
+        let second = open();
+        check("and the next one has its sound", power::is_muted(second.id) == Some(false));
+
+        // One that was opened without the app, while another one is muted
+        power::forget();
+        power::tick(&[second.clone()]);
+        // Windows needs a few seconds to write that down.
+        pause(6000);
+        unsafe { std::env::set_var("PRETEND_SOUND", "1") }
+        let own = from_website(555);
+        unsafe { std::env::remove_var("PRETEND_SOUND") }
+        until_for(3.0, || power::is_muted(own.id).is_some());
+        check("Windows starts another one without sound", !own.obeys() && power::is_muted(own.id) == Some(true));
+        let look = || { pause(4100); power::tick(&[second.clone(), own.clone()]) };
+        look();
+        check("it gets its sound, and the other one stays quiet", power::is_muted(own.id) == Some(false) && power::is_muted(second.id) == Some(true));
+        power::mute_by_hand(own.id);
+        look();
+        check("whoever mutes it in Windows wants it that way", power::is_muted(own.id) == Some(true));
+        own.close();
+
+        // Closed while it was muted, and the app after it. Windows needs a few seconds.
+        second.close();
+        pause(1000);
+        power::tick(&[]);
+        power::end(&[]);
+        pause(6000);
+        let third = open();
+        check("one that was closed without sound does not pass that on", power::is_muted(third.id) == Some(false));
+
+        // Windows shuts down.
+        power::forget();
+        power::tick(&[third.clone()]);
+        check("muted once more", power::is_muted(third.id) == Some(true));
+        engine::windows_ends();
+        check("the sound is back before Windows shuts down, and it is still noted", power::is_muted(third.id) == Some(false) && settings::on("Performance", "Muted"));
+        *lock(&players::SAID) = None;
+    }
+
     /// Windows gives a program the sound it had the last time.
     pub fn sound_after_muting() {
         let accounts = fresh(&["One"]);
@@ -3118,6 +3189,7 @@ mod checks {
         second.close();
         pause(500);
         power::end(&[]);
+        power::forget();
         set("Performance", "MuteBackground", "false");
         let third = open_with(&accounts[0], "PRETEND_SOUND");
         until_for(3.0, || power::is_muted(third.id).is_some());

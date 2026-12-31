@@ -142,6 +142,7 @@ impl App {
 
     pub fn open_settings(&mut self, tab: Option<&str>) {
         if let Some(i) = tab.and_then(|t| TABS.iter().position(|x| x.0 == t)) { self.set.tab = i }
+        self.mark_selected();
         self.open_layer(Layer::Sheet(Sheet::Settings))
     }
     pub fn draw_settings(&mut self, ui: &mut Ui, r: Rect) {

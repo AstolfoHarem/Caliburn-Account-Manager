@@ -238,6 +238,8 @@ Sort list by name	Сортировать список по имени
 Sort by name	Сортировать по имени
 Your own order will be replaced.	Твой порядок будет заменён.
 Select all	Выбрать все
+Select Group	Выбрать группу
+Deselect Group	Снять выбор с группы
 Clear saved games	Очистить сохранённые игры
 Import from another manager	Импорт из другого менеджера
 Undo remove	Отменить удаление
@@ -342,7 +344,7 @@ With efficiency mode	С режимом эффективности
 Window opacity	Непрозрачность окна
 Same server	Тот же сервер
 Delay	Задержка
-Set for selected	Задать выбранным
+Edit selected	Изменить выбранные
 Start in background	Запуск в фоне
 Channel settings > Integrations	Настройки канала > Интеграция
 Paste the link	Вставь ссылку
@@ -359,8 +361,7 @@ Every	Каждые
 Send now	Отправить сейчас
 None	Нет
 All	Все
-Use selected	Взять выбранные
-No accounts are selected in the list	В списке не выбраны аккаунты
+Selected in the list	Выбранные в списке
 Main account	Главный аккаунт
 Pick an account	Выбери аккаунт
 In a server now	Сейчас на сервере

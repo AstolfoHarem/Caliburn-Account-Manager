@@ -6,10 +6,11 @@ use std::{cell::Cell, collections::{HashMap, HashSet}, rc::Rc, sync::{Arc, Mutex
 
 /// A switch of every account, with a main one for all of them. The main one is only shown as on while an account is picked for it.
 pub struct Own { pub main: (&'static str, &'static str), pub name: &'static str, pub of: fn(&Account) -> bool, /// The pages to pick accounts on, in Account control and in the settings. Without one the main switch picks everyone.
-    pub pages: Option<(usize, &'static str)> }
-pub static REJOIN: Own = Own { main: ("Rejoin", "Enabled"), name: "rejoin", of: |a| a.rejoin, pages: Some((super::control::REJOIN, "AFK")) };
-pub static MINIMIZE: Own = Own { main: ("AccountControl", "MinimizePicked"), name: "minimize", of: |a| a.minimize, pages: Some((super::control::PERFORMANCE, "Performance")) };
-pub static RANDOM: Own = Own { main: ("General", "ShufflePicked"), name: "random", of: |a| a.random, pages: None };
+    pub pages: Option<(usize, &'static str)>, /// The setting that turns it on for accounts that are added later. With one the main switch also works without any account.
+    pub later: Option<&'static str> }
+pub static REJOIN: Own = Own { main: ("Rejoin", "Enabled"), name: "rejoin", of: |a| a.rejoin, pages: Some((super::control::REJOIN, "AFK")), later: None };
+pub static MINIMIZE: Own = Own { main: ("AccountControl", "MinimizePicked"), name: "minimize", of: |a| a.minimize, pages: None, later: Some("MinimizeNew") };
+pub static RANDOM: Own = Own { main: ("General", "ShufflePicked"), name: "random", of: |a| a.random, pages: None, later: None };
 pub static OWN: [&Own; 3] = [&REJOIN, &MINIMIZE, &RANDOM];
 
 pub type Act = Box<dyn FnOnce(&mut App)>;
@@ -304,18 +305,20 @@ impl App {
     pub fn setting(&self, section: &str, name: &str) -> &str { self.settings[section][name].as_str().unwrap_or("") }
     pub fn on(&self, section: &str, name: &str) -> bool { self.setting(section, name).eq_ignore_ascii_case("true") && !self.nobody_picked(section, name) }
     /// Whether this is a main switch without an account.
-    pub fn nobody_picked(&self, section: &str, name: &str) -> bool { OWN.iter().any(|own| own.main == (section, name) && !self.accounts.iter().any(|a| (own.of)(a))) }
+    pub fn nobody_picked(&self, section: &str, name: &str) -> bool { OWN.iter().any(|own| own.main == (section, name) && !self.accounts.iter().any(|a| (own.of)(a)) && !(self.accounts.is_empty() && own.later.is_some_and(|later| self.setting(section, later) == "true"))) }
     /// Whether an account does this: it was picked for it, and the main switch is on.
     pub fn does(&self, own: &Own, a: &Account) -> bool { (own.of)(a) && self.on(own.main.0, own.main.1) }
     /// Turns the main switch on for accounts that were just picked. The ones from before were shown as off, so they stay off.
     pub fn resume(&mut self, own: &Own, ids: &[String]) {
         if self.on(own.main.0, own.main.1) { return }
         let others: Vec<String> = self.accounts.iter().filter(|a| (own.of)(a) && !ids.contains(&a.id)).map(|a| a.id.clone()).collect();
-        if !others.is_empty() { self.tell("accounts.window", json!({"ids": others, "values": {own.name: false}})) }
+        if !others.is_empty() { self.not_everyone(own); self.tell("accounts.window", json!({"ids": others, "values": {own.name: false}})) }
         self.put(own.main.0, own.main.1, true)
     }
+    /// Somebody was left out by hand. Accounts that are added later start without it again.
+    pub fn not_everyone(&mut self, own: &Own) { if let Some(later) = own.later { self.put(own.main.0, later, false) } }
     pub fn set_own(&mut self, own: &Own, ids: Vec<String>, on: bool) {
-        if on { self.resume(own, &ids) }
+        if on { self.resume(own, &ids) } else { self.not_everyone(own) }
         self.tell("accounts.window", json!({"ids": ids, "values": {own.name: on}}))
     }
     pub fn number(&self, section: &str, name: &str, default: f32) -> f32 { self.setting(section, name).trim().parse().unwrap_or(default) }
@@ -612,7 +615,7 @@ impl eframe::App for App {
 }
 
 #[cfg(test)]
-mod check {
+pub mod check {
     use super::*;
     use crate::ui::servers::is_private;
     use std::{sync::Mutex, time::{Duration, Instant}};
@@ -628,9 +631,9 @@ mod check {
         assert_eq!(names, ["", "2 Farm", "10 Trade", "99999999999999999999999 x", "Alt", "Alt 2", "alt 2", "Alt 2b", "Alt 10", "\u{dc}n\u{ef} 3"]);
     }
 
-    type Asked = Arc<Mutex<Vec<(String, Value)>>>;
+    pub type Asked = Arc<Mutex<Vec<(String, Value)>>>;
     /// The window without a screen, with answers from the test.
-    fn app(answer: impl Fn(usize, &str, &Value) -> Result<Value, String> + Send + Sync + 'static) -> (App, Asked) {
+    pub fn app(answer: impl Fn(usize, &str, &Value) -> Result<Value, String> + Send + Sync + 'static) -> (App, Asked) {
         let (tx, rx) = mpsc::channel();
         let asked: Asked = Default::default();
         let list = asked.clone();
@@ -638,7 +641,7 @@ mod check {
         let backend: Backend = Arc::new(move |op: &str, a: &Value| { let n = { let mut l = list.lock().unwrap(); l.push((op.to_owned(), a.clone())); l.iter().filter(|x| x.0 == op).count() }; answer(n, op, a) });
         (App::new(Context::default(), Window::new(Default::default()), backend, tx, rx), asked)
     }
-    fn settle(app: &mut App) { let from = Instant::now(); while !app.waiting.is_empty() && from.elapsed() < Duration::from_secs(5) { app.receive(); std::thread::sleep(Duration::from_millis(3)) } }
+    pub fn settle(app: &mut App) { let from = Instant::now(); while !app.waiting.is_empty() && from.elapsed() < Duration::from_secs(5) { app.receive(); std::thread::sleep(Duration::from_millis(3)) } }
     fn count(asked: &Asked, op: &str) -> usize { asked.lock().unwrap().iter().filter(|x| x.0 == op).count() }
 
     /// The rows make room for the Sync button at the same speed, no matter how many there are.
@@ -1043,11 +1046,34 @@ mod check {
         assert_eq!(shown(&app), (true, true, false), "and on again");
 
         app.toggle_setting(section, name);
+        if let Some(later) = own.later { app.settings[section][later] = json!("false") }
         app.last_call = 0;
         app.resume(own, &["2".into()]);
         assert_eq!((app.setting(section, name), app.last_call), ("true", 2), "the account from before is turned off, the main switch on");
         app.resume(own, &["2".into()]);
         assert_eq!(app.last_call, 2, "only once");
+
+        // A fresh PC without any account
+        let Some(later) = own.later else { return };
+        app.settings = json!({section: {name: "true", later: "false"}});
+        app.accounts = vec![];
+        assert!(!app.on(section, name));
+        app.toggle_setting(section, name);
+        assert_eq!((app.on(section, name), app.setting(section, later)), (true, "true"), "it can be turned on without an account");
+        app.toggle_setting(section, name);
+        assert!(!app.on(section, name), "and off");
+        app.toggle_setting(section, name);
+        picked(&mut app, [true, true]);
+        assert_eq!(shown(&app), (true, true, true));
+        app.set_own(own, vec!["1".into()], false);
+        assert_eq!(app.setting(section, later), "false", "somebody was left out, so new accounts start without it");
+
+        // Accounts are there, but it was never turned on.
+        app.settings = json!({section: {name: "true", later: "false"}});
+        picked(&mut app, [false, false]);
+        app.toggle_setting(section, name);
+        settle(&mut app);
+        assert_eq!((app.top(), app.setting(section, later)), (None, "true"), "nothing has to be picked first");
     }
 
     #[test]

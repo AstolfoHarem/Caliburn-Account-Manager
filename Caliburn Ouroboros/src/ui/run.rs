@@ -34,7 +34,7 @@ unsafe extern "system" fn hook(window: HWND, message: u32, w: WPARAM, l: LPARAM,
     if message == WM_SYSCOMMAND && w.0 as u32 & 0xfff0 == SC_MAXIMIZE { hook.news.send("maximize", serde_json::Value::Null); return LRESULT(0) }
     if message == hook.show && message != 0 { hook.news.send("reveal", serde_json::Value::Null); return LRESULT(0) }
     // Windows shuts down, restarts or signs out, and ends the app right after this.
-    if message == WM_ENDSESSION && w.0 != 0 { crate::core::log::info("Windows is closing"); crate::core::program::save() }
+    if message == WM_ENDSESSION && w.0 != 0 { crate::core::log::info("Windows is closing"); crate::core::program::save(); crate::core::engine::windows_ends() }
     // A closed laptop, another resolution, or awake again
     if message == WM_DISPLAYCHANGE || message == WM_POWERBROADCAST && w.0 as u32 == PBT_APMRESUMEAUTOMATIC { hook.news.send("screens", serde_json::Value::Null) }
     unsafe { DefSubclassProc(window, message, w, l) }

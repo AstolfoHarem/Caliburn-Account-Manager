@@ -238,6 +238,8 @@ Sort list by name	Liste nach Name sortieren
 Sort by name	Nach Name sortieren
 Your own order will be replaced.	Deine eigene Reihenfolge wird ersetzt.
 Select all	Alle auswählen
+Select Group	Gruppe auswählen
+Deselect Group	Gruppe abwählen
 Clear saved games	Gespeicherte Spiele leeren
 Import from another manager	Aus anderem Manager importieren
 Undo remove	Entfernen rückgängig
@@ -342,7 +344,7 @@ With efficiency mode	Mit Effizienzmodus
 Window opacity	Fensterdeckkraft
 Same server	Gleicher Server
 Delay	Wartezeit
-Set for selected	Für Auswahl setzen
+Edit selected	Auswahl bearbeiten
 Start in background	Im Hintergrund starten
 Channel settings > Integrations	Kanaleinstellungen > Integrationen
 Paste the link	Link einfügen
@@ -359,8 +361,7 @@ Every	Alle
 Send now	Jetzt senden
 None	Keine
 All	Alle
-Use selected	Auswahl nutzen
-No accounts are selected in the list	In der Liste sind keine Accounts ausgewählt
+Selected in the list	In der Liste ausgewählt
 Main account	Hauptaccount
 Pick an account	Account wählen
 In a server now	Gerade auf einem Server

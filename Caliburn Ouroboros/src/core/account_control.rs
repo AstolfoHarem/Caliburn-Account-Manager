@@ -277,8 +277,11 @@ pub fn minimizes(player: &Player) -> bool {
     let account = player.account();
     let picked = |account: &Account| !account.field(MINIMIZES).is_empty();
     if account.as_deref().is_some_and(picked) { return true }
-    player.outside() && !account.is_some_and(|account| accounts::has_own(&account)) && accounts::all().iter().any(|account| picked(account))
+    player.outside() && !account.is_some_and(|account| accounts::has_own(&account)) && { let all = accounts::all(); if all.is_empty() { on(FOR_NEW) } else { all.iter().any(|account| picked(account)) } }
 }
+/// On when it was turned on for everyone. Whoever is added later gets it too.
+const FOR_NEW: &str = "MinimizeNew";
+pub fn welcome(account: &Account) { if on(FOR_NEW) && !accounts::has_own(account) { account.edit(|data| data.set_field(MINIMIZES, "true")); } }
 
 /// Whether a Roblox is in its game. Without a log to read it takes a minute.
 pub fn joined(player: &Player) -> bool { match live::phase_of(player.id) { Some(live::Phase::Playing) => true, Some(live::Phase::Starting) | None => player.seconds() > 60.0, _ => false } }

@@ -51,7 +51,7 @@ impl Menu {
     }
 }
 
-pub struct OpenMenu { id: Id, menu: Menu, make: Option<Rc<dyn Fn(&App) -> Menu>>, anchor: Rect, point: bool, searching: bool, shown: Rc<Vec<Opt>>, side: Option<Side>, /// The keyboard is in the side menu
+pub struct OpenMenu { id: Id, menu: Menu, make: Option<Rc<dyn Fn(&App) -> Menu>>, anchor: Rect, point: bool, searching: bool, pub shown: Rc<Vec<Opt>>, side: Option<Side>, /// The keyboard is in the side menu
     inside: bool, /// The entry under the mouse, and since when
     wish: Option<(usize, f64)>, /// The keyboard was used last, so a mouse that only lies there opens nothing
     keys: bool, at: Option<usize>, find: String, typed: String, leaving: bool, scroll: bool, seen: u64, drawn: bool, rect: Rect, focus: bool }

@@ -3,11 +3,13 @@ use super::tools::{Stop, lock, pause};
 use super::{Fail, Out, account_control, accounts, afk, avatars, cleanup, discord, launcher, live, log, multi_roblox, paths, players, power, presence, settings, setup, shell, stage, ui, updater, watcher};
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{LazyLock, Mutex, TryLockError};
 use std::time::{Duration, Instant};
 
 static STOP: LazyLock<Stop> = LazyLock::new(Stop::default);
 static STARTED: AtomicBool = AtomicBool::new(false);
+/// Held while the windows are looked at.
+static TURN: Mutex<()> = Mutex::new(());
 
 /// Starts once the accounts are open.
 pub fn start() {
@@ -88,11 +90,22 @@ pub fn end() {
     if !STARTED.load(Ordering::Acquire) { return }
     let until = Instant::now() + Duration::from_secs(3);
     while (afk::pressing() || super::stage::peeking()) && Instant::now() < until { pause(20) }
+    // A round that is still going on would hide, mute or slow down again what is given back here.
+    let _turn = loop {
+        match TURN.try_lock() { Err(TryLockError::WouldBlock) if Instant::now() < until => pause(10), Ok(turn) => break Some(turn), Err(_) => break None }
+    };
 
     let players = players::all();
     power::end(&players);
     stage::end(&players);
     discord::end();
+}
+
+/// Windows shuts down and keeps in mind who is muted. The note about it stays, in case that comes too late.
+pub fn windows_ends() {
+    let muted = settings::on("Performance", "Muted");
+    power::end(&players::all());
+    if muted { settings::set("Performance", "Muted", "true") }
 }
 
 fn repeat(name: &'static str, time: fn() -> Duration, work: fn() -> Out) {
@@ -109,6 +122,8 @@ fn watch() {
 
     while !STOP.stopped() {
         super::closing::tick();
+        let turn = lock(&TURN);
+        if STOP.stopped() { return }
         let step = ui::guarded(|| {
             if Instant::now() >= next {
                 next = Instant::now() + Duration::from_secs(1);
@@ -130,6 +145,7 @@ fn watch() {
             Ok(())
         });
 
+        drop(turn);
         if let Err(error) = step { log::error("Watching Roblox", &error); next = Instant::now() + Duration::from_secs(5) }
         let wait = if watcher::running() { settings::number("Watcher", "ReadInterval", 50.0, 1000.0).min(250.0) as u64 } else { 500 };
         let _ = STOP.sleep(Duration::from_millis(wait));

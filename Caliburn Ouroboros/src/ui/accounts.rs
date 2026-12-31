@@ -121,6 +121,12 @@ impl App {
         for a in found { if all { self.checked.remove(&a.id); } else { self.checked.insert(a.id.clone()); } }
         sound::play("switch", if all { 0.88 } else { 1.12 })
     }
+    /// The menu of a group in the list. Only who the list shows is selected, also when the group is folded.
+    pub fn group_menu(&mut self, name: &str) {
+        let ids: Vec<String> = self.visible().iter().filter(|a| a.group == name).map(|a| a.id.clone()).collect();
+        let all = ids.iter().all(|id| self.checked.contains(id));
+        self.point_menu(vec![Opt::new(if all { "Deselect Group" } else { "Select Group" }, if all { "x" } else { "check" }).run(move |app| for id in &ids { if all { app.checked.remove(id); } else { app.checked.insert(id.clone()); } })])
+    }
     fn favorite(&mut self, id: &str) {
         let Some(a) = self.accounts.iter_mut().find(|a| a.id == id) else { return };
         let mut changed = (**a).clone();
@@ -537,6 +543,7 @@ impl App {
                         let x = text_in(p, Rect::from_min_max(pos2(b.right() + 8.0, r.top()), r.max), &own(&group_label(name)), outfit(12.5, 670), c.rose) + 8.0;
                         let x = text_in(p, Rect::from_min_max(pos2(x, r.top()), r.max), &count.to_string(), outfit(12.0, 430), rgb(0xb79fb4)) + 12.0;
                         rule(p, x..=r.right() - 9.0, r.center().y, false);
+                        if resp.secondary_clicked() && *count > 0 { self.group_menu(name) }
                         if resp.clicked() {
                             if *closed { self.closed.remove(name); } else { self.closed.insert(name.clone()); }
                             sound::play("fold", if *closed { 1.15 } else { 0.9 });

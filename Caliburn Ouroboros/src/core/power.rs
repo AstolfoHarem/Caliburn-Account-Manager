@@ -4,10 +4,11 @@ use super::players::{self, Handle, NAMED, Player};
 use super::tools::lock;
 use super::{Out, afk, log, settings};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use windows::Win32::Media::Audio::*;
-use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize};
+use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance, CoIncrementMTAUsage, CoTaskMemFree};
 use windows::Win32::System::JobObjects::*;
 use windows::Win32::System::Threading::*;
 use windows::core::Interface;
@@ -19,9 +20,16 @@ pub const LIMIT: &str = "CpuLimit";
 struct Applied { opened: bool, saving: bool, limit: f64, job: Option<Handle> }
 
 #[derive(Default)]
-struct State { windows: HashMap<u32, Applied>, quiet: Vec<u32>, next_sound: Option<Instant> }
+struct State { windows: HashMap<u32, Applied>, quiet: Vec<u32>, heard: Vec<u32>, kept: Vec<Quiet>, next_sound: Option<Instant> }
+
+/// A sound this app turned off. Windows remembers that for the next Roblox, also when this one is gone, and can only be told otherwise through the same sound. So the last one of each kind is kept.
+struct Quiet { kind: String, volume: ISimpleAudioVolume }
+// Only used by threads without a window. They share everything of this kind.
+unsafe impl Send for Quiet {}
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
+/// The app is closing. A round that was still going on must not mute or slow down anything again.
+static ENDED: AtomicBool = AtomicBool::new(false);
 
 fn on(name: &str) -> bool { settings::on("Performance", name) }
 
@@ -33,11 +41,13 @@ pub fn tick(players: &[Arc<Player>]) {
     if afk::pressing() || super::stage::peeking() { return }
     let front = players::in_front();
     let mut state = lock(&STATE);
+    if ENDED.load(Ordering::Acquire) { return }
     // Some may still be slowed down by a copy of the app that was ended before it could undo that. Nobody knows which, so all are set once.
     let first = state.is_none();
     let left = first && on("Saving");
-    let State { windows, quiet, next_sound } = state.get_or_insert_default();
+    let State { windows, quiet, heard, kept, next_sound } = state.get_or_insert_default();
     windows.retain(|id, _| players.iter().any(|player| player.id == *id));
+    heard.retain(|id| players.iter().any(|player| player.id == *id));
 
     for player in players {
         // The settings do not count for every window. One they stopped to count for goes back to normal here.
@@ -70,24 +80,29 @@ pub fn tick(players: &[Arc<Player>]) {
     let ours = on("Muted");
     if !on("MuteBackground") && !ours { return }
     let wanted: Vec<u32> = if on("MuteBackground") { players.iter().filter(|player| player.id != front && player.obeys()).map(|player| player.id).collect() } else { vec![] };
-    // One that was closed while it was muted keeps its place in the volume mixer for a moment. Windows gives the next Roblox the same sound, so it is turned on there too.
-    let closed: Vec<u32> = quiet.iter().copied().filter(|id| players.iter().all(|player| player.id != *id)).collect();
-    if players.is_empty() && closed.is_empty() { return }
+    if players.is_empty() && (on("MuteBackground") || kept.is_empty()) { return }
     if wanted == *quiet && next_sound.is_some_and(|next| Instant::now() < next) { return }
     *next_sound = Some(Instant::now() + Duration::from_secs(4));
     let before = std::mem::replace(quiet, wanted.clone());
 
     if !wanted.is_empty() { settings::set("Performance", "Muted", "true") }
-    // Whoever turned the sound of another one off in Windows wants it that way.
-    let all: Vec<u32> = players.iter().filter(|player| first || player.obeys() || before.contains(&player.id)).map(|player| player.id).chain(closed).collect();
-    let found = match mute(&all, &wanted) { Ok(found) => found, Err(error) => return log::warn(&format!("Muting: {error}")) };
-    // Only when a sound was really turned on again. Without any it waits for the next Roblox.
-    if found > 0 && wanted.is_empty() && !on("MuteBackground") { settings::set("Performance", "Muted", "false") }
+    // Whoever turned the sound of another one off in Windows wants it that way. Only a new one gets its sound once, because it starts muted when this app muted the one before.
+    let all: Vec<u32> = players.iter().filter(|player| player.obeys() || before.contains(&player.id) || ours && !heard.contains(&player.id)).map(|player| player.id).collect();
+    let mut found = vec![];
+    let done = mute(&all, &wanted, kept, &mut found);
+    for id in &found { if !heard.contains(id) { heard.push(*id) } }
+    if let Err(error) = done { return log::warn(&format!("Muting: {error}")) }
+    if !wanted.is_empty() || on("MuteBackground") { return }
+    turn_on(kept);
+    // Only when one that runs has its sound again. Without any it waits for the next Roblox.
+    if !found.is_empty() { settings::set("Performance", "Muted", "false") }
 }
 
 /// Everything goes back to normal when the app closes.
 pub fn end(players: &[Arc<Player>]) {
-    let Some(State { mut windows, quiet, .. }) = lock(&STATE).take() else { return };
+    let mut state = lock(&STATE);
+    ENDED.store(true, Ordering::Release);
+    let Some(State { mut windows, quiet, heard, mut kept, .. }) = state.take() else { return };
 
     for player in players {
         player.name(None);
@@ -97,7 +112,16 @@ pub fn end(players: &[Arc<Player>]) {
     }
 
     settings::set("Performance", "Saving", "false");
-    if on("Muted") && mute(&players.iter().filter(|player| player.obeys()).map(|player| player.id).chain(quiet).collect::<Vec<_>>(), &[]).is_ok_and(|found| found > 0) { settings::set("Performance", "Muted", "false") }
+    if !on("Muted") { return }
+    let all: Vec<u32> = players.iter().filter(|player| player.obeys() || !heard.contains(&player.id)).map(|player| player.id).chain(quiet).collect();
+    let done = std::thread::scope(|scope| scope.spawn(|| {
+        let mut found = vec![];
+        let done = mute(&all, &[], &mut kept, &mut found);
+        if let Err(error) = &done { log::warn(&format!("Turning the sound on again: {error}")) }
+        turn_on(&mut kept);
+        !found.is_empty() && done.is_ok()
+    }).join());
+    if done.unwrap_or(false) { settings::set("Performance", "Muted", "false") }
 }
 
 /// What is written on the window of an account.
@@ -150,39 +174,57 @@ fn hold_back(id: u32, percent: f64, job: &mut Option<Handle>) -> Out {
     }
 }
 
-/// Mutes these processes and turns the sound of the others on again, on every device that plays sound. Returns how many sounds there were.
-fn mute(all: &[u32], quiet: &[u32]) -> Out<usize> {
-    struct Com;
-    impl Drop for Com { fn drop(&mut self) { unsafe { CoUninitialize() } } }
+/// Mutes the quiet ones of these processes and turns the sound of the others on again, on every device that plays sound. Notes which ones had a sound. One that does not work does not stop the others.
+fn mute(all: &[u32], quiet: &[u32], kept: &mut Vec<Quiet>, found: &mut Vec<u32>) -> Out {
+    // What is kept has to stay usable between two rounds.
+    static SHARED: OnceLock<bool> = OnceLock::new();
+    let mut result = Ok(());
 
     unsafe {
-        let mut found = 0;
-        let _com = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok().then_some(Com);
+        SHARED.get_or_init(|| CoIncrementMTAUsage().is_ok());
         let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
         let devices = devices.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
 
         for device in 0..devices.GetCount()? {
-            let Ok(manager) = devices.Item(device).and_then(|device| device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None)) else { continue };
-            let sessions = manager.GetSessionEnumerator()?;
+            let Ok(sessions) = devices.Item(device).and_then(|device| device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None)).and_then(|manager| manager.GetSessionEnumerator()) else { continue };
 
-            for index in 0..sessions.GetCount()? {
-                let Ok(session) = sessions.GetSession(index) else { continue };
-                let Ok(id) = session.cast::<IAudioSessionControl2>().and_then(|session| session.GetProcessId()) else { continue };
+            for index in 0..sessions.GetCount().unwrap_or(0) {
+                let Ok(session) = sessions.GetSession(index).and_then(|session| session.cast::<IAudioSessionControl2>()) else { continue };
+                let Ok(id) = session.GetProcessId() else { continue };
                 if !all.contains(&id) { continue }
-                let volume: ISimpleAudioVolume = session.cast()?;
                 let wanted = quiet.contains(&id);
-                if volume.GetMute()?.as_bool() != wanted { volume.SetMute(wanted, std::ptr::null())? }
-                found += 1;
+                match switch(&session, wanted) { Ok(volume) => { if wanted { keep(&session, volume, kept) } found.push(id) } Err(error) => result = Err(error.into()) }
             }
         }
-        Ok(found)
+    }
+    result
+}
+
+unsafe fn switch(session: &IAudioSessionControl2, quiet: bool) -> windows::core::Result<ISimpleAudioVolume> {
+    unsafe {
+        let volume: ISimpleAudioVolume = session.cast()?;
+        if volume.GetMute()?.as_bool() != quiet { volume.SetMute(quiet, std::ptr::null())? }
+        Ok(volume)
     }
 }
+
+unsafe fn keep(session: &IAudioSessionControl2, volume: ISimpleAudioVolume, kept: &mut Vec<Quiet>) {
+    unsafe {
+        // The same for every Roblox of this version on this device
+        let Ok(name) = session.GetSessionIdentifier() else { return };
+        let kind = name.to_string().unwrap_or_default();
+        CoTaskMemFree(Some(name.0 as _));
+        match kept.iter_mut().find(|one| one.kind == kind) { Some(one) => one.volume = volume, None => kept.push(Quiet { kind, volume }) }
+    }
+}
+
+/// Turns on what was muted, also of a Roblox that is gone. Windows needs a few seconds to write that down.
+fn turn_on(kept: &mut Vec<Quiet>) { for one in kept.drain(..) { let _ = unsafe { one.volume.SetMute(false, std::ptr::null()) }; } }
 
 #[cfg(test)]
 pub fn is_muted(id: u32) -> Option<bool> {
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoIncrementMTAUsage();
         let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
         let manager: IAudioSessionManager2 = devices.GetDefaultAudioEndpoint(eRender, eConsole).ok()?.Activate(CLSCTX_ALL, None).ok()?;
         let sessions = manager.GetSessionEnumerator().ok()?;
@@ -194,6 +236,10 @@ pub fn is_muted(id: u32) -> Option<bool> {
     }
 }
 
+/// Somebody mutes it in the volume mixer of Windows.
+#[cfg(test)]
+pub fn mute_by_hand(id: u32) { mute(&[id], &[id], &mut vec![], &mut vec![]).unwrap() }
+
 /// As if the app had been ended without a chance to clean up.
 #[cfg(test)]
-pub fn forget() { *lock(&STATE) = None }
+pub fn forget() { *lock(&STATE) = None; ENDED.store(false, Ordering::Release) }

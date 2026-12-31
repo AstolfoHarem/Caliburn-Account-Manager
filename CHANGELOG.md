@@ -1,5 +1,13 @@
 # Changelog
 
+## 5.4.2
+
+- Right-click a group in the list to select or deselect everyone in it
+- Anti-AFK, Auto Rejoin, Relaunch, Server sync and Performance pick accounts the same way now: show one group, tick everyone shown with the checkbox next to Accounts, or tick them one by one
+- Performance: tick accounts right on the page and change them together with Edit selected
+- Fixed: Roblox stayed muted after the app was closed
+- Fixed: Auto Minimize could not be turned on before an account was picked. It now turns on for everyone, also for accounts you add later
+
 ## 5.4.1
 
 - Fixed: the app could freeze in rare cases while Roblox opened without the app was running. Statuses, Anti-AFK and Auto Rejoin then stopped until a restart

@@ -238,6 +238,8 @@ Sort list by name	Urutkan daftar menurut nama
 Sort by name	Urutkan menurut nama
 Your own order will be replaced.	Urutanmu sendiri akan diganti.
 Select all	Pilih semua
+Select Group	Pilih grup
+Deselect Group	Batal pilih grup
 Clear saved games	Hapus game tersimpan
 Import from another manager	Impor dari manajer lain
 Undo remove	Urungkan hapus
@@ -342,7 +344,7 @@ With efficiency mode	Dengan mode efisiensi
 Window opacity	Opasitas jendela
 Same server	Server yang sama
 Delay	Jeda
-Set for selected	Terapkan ke yang dipilih
+Edit selected	Edit yang dipilih
 Start in background	Mulai di latar belakang
 Channel settings > Integrations	Pengaturan channel > Integrasi
 Paste the link	Tempel link
@@ -359,8 +361,7 @@ Every	Setiap
 Send now	Kirim sekarang
 None	Tidak ada
 All	Semua
-Use selected	Gunakan yang dipilih
-No accounts are selected in the list	Tidak ada akun yang dipilih di daftar
+Selected in the list	Dipilih di daftar
 Main account	Akun utama
 Pick an account	Pilih akun
 In a server now	Sedang di server
