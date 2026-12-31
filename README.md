@@ -7,7 +7,7 @@
 **Run several Roblox accounts on one Windows PC, keep them in game, and see what each one is doing.**
 
 <!-- sDOWNLOAD -->
-[![Installer](https://img.shields.io/badge/Download-installer-ff6fa5?style=for-the-badge)](https://github.com/AstolfoHarem/Caliburn-Account-Manager/releases/download/v5.4.1/Caliburn-Account-Manager-Setup.exe) [![Zip](https://img.shields.io/badge/Download-zip-2b202c?style=for-the-badge)](https://github.com/AstolfoHarem/Caliburn-Account-Manager/releases/download/v5.4.1/Caliburn-Account-Manager.zip)
+[![Installer](https://img.shields.io/badge/Download-installer-ff6fa5?style=for-the-badge)](https://github.com/AstolfoHarem/Caliburn-Account-Manager/releases/download/v5.4.2/Caliburn-Account-Manager-Setup.exe) [![Zip](https://img.shields.io/badge/Download-zip-2b202c?style=for-the-badge)](https://github.com/AstolfoHarem/Caliburn-Account-Manager/releases/download/v5.4.2/Caliburn-Account-Manager.zip)
 <!-- eDOWNLOAD -->
 
 [![Version](https://img.shields.io/github/v/release/AstolfoHarem/Caliburn-Account-Manager?label=version&color=ff6fa5&labelColor=2b202c)](https://github.com/AstolfoHarem/Caliburn-Account-Manager/releases/latest)
