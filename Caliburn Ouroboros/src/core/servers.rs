@@ -6,7 +6,7 @@ use super::{Fail, Out, accounts, log, problem, settings, ui};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 use windows::Win32::NetworkManagement::IpHelper::{ICMP_ECHO_REPLY, IcmpCloseHandle, IcmpCreateFile, IcmpSendEcho};
 
@@ -32,6 +32,9 @@ struct Listed { place: i64, servers: Option<HashMap<String, Shared>> }
 
 static LISTED: Mutex<Listed> = Mutex::new(Listed { place: 0, servers: None });
 static CURRENT: Mutex<Option<Stop>> = Mutex::new(None);
+/// Whether the list waits before its next page, because nobody sees it.
+static HELD: Mutex<bool> = Mutex::new(false);
+static GO_ON: Condvar = Condvar::new();
 
 impl Server {
     fn read(item: &Value, kind: &'static str) -> Self {
@@ -56,7 +59,28 @@ impl Server {
     }
 }
 
-pub fn cancel() { if let Some(current) = lock(&CURRENT).as_ref() { current.stop() } }
+pub fn cancel() {
+    if let Some(current) = lock(&CURRENT).as_ref() { current.stop() }
+    wake();
+}
+
+/// The window shows something else than the list, or the list again.
+pub fn hold(yes: bool) {
+    *lock(&HELD) = yes;
+    if !yes { wake() }
+}
+#[cfg(test)]
+pub fn held() -> bool { *lock(&HELD) }
+
+/// Whoever waits has looked at everything before it sleeps, so nobody misses this.
+fn wake() { drop(lock(&HELD)); GO_ON.notify_all() }
+
+fn wait_for_window(stop: &Stop) -> Out {
+    let mut held = lock(&HELD);
+    while *held && !stop.stopped() { held = GO_ON.wait(held).unwrap_or_else(PoisonError::into_inner) }
+    drop(held);
+    stop.check()
+}
 
 fn begin() -> Stop {
     cancel();
@@ -100,6 +124,7 @@ pub fn list(place: i64, account: Option<&Account>) -> Out<Value> {
         let mut cursor = String::new();
 
         loop {
+            wait_for_window(&stop)?;
             let page = page(&format!("https://games.roblox.com/v1/games/{place}/private-servers?limit=100&sortOrder=Asc&cursor={}", escape(&cursor)), account, &stop)?;
             add(page["data"].items().iter().map(|item| {
                 let mut server = Server::read(item, "Private");
@@ -118,6 +143,7 @@ pub fn list(place: i64, account: Option<&Account>) -> Out<Value> {
         let mut cursor = String::new();
 
         loop {
+            wait_for_window(&stop)?;
             let page = page(&format!("https://games.roblox.com/v1/games/{place}/servers/Public?sortOrder=Asc&limit=100&cursor={}", escape(&cursor)), None, &stop)?;
             add(page["data"].items().iter().map(|item| Server::read(item, "Public")).collect());
             cursor = page["nextPageCursor"].words();

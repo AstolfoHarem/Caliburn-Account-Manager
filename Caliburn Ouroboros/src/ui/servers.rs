@@ -184,6 +184,8 @@ impl App {
         self.enter_tab()
     }
     fn enter_tab(&mut self) {
+        // A list that is still loading waits until it is shown again.
+        crate::core::servers::hold(self.servers.tab != SERVERS);
         match self.servers.tab {
             SERVERS if !self.servers.place.is_empty() && (self.servers.rows.is_empty() || self.servers.listed != self.servers.place.trim()) => self.load_servers(),
             GAMES if self.servers.games.is_none() => self.find_games(false),
@@ -191,10 +193,9 @@ impl App {
             _ => {}
         }
     }
-    pub fn close_servers(&mut self) {
-        if !self.servers.busy.is_empty() { self.tell("servers.stop", json!({})) }
-        self.close_layer(Layer::Sheet(Sheet::Servers))
-    }
+    pub fn close_servers(&mut self) { self.close_layer(Layer::Sheet(Sheet::Servers)) }
+    /// Whichever way it closes, nothing goes on loading for it.
+    pub fn leave_servers(&mut self) { if !self.servers.busy.is_empty() { self.tell("servers.stop", json!({})) } }
     /// The box that Ctrl F goes to.
     pub fn server_search(&self) -> &'static str { match self.servers.tab { SERVERS => "server player", GAMES => "game term", FAVORITES if self.servers.saved => "saved find", _ => "" } }
 
@@ -324,6 +325,7 @@ impl App {
         })
     }
     fn load_servers(&mut self) {
+        crate::core::servers::hold(false);
         if self.servers.place.trim().is_empty() { self.ctx.memory_mut(|m| m.request_focus(Id::new("server place"))); return self.bad("Enter a Place ID") }
         self.servers.rows.clear();
         self.servers.found.clear();

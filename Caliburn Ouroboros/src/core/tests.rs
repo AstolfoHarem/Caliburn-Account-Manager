@@ -811,12 +811,38 @@ mod checks {
         check("game details", place.name.as_deref() == Some("Thing 1818") && place.universe_id == 2818);
         check("an unknown game", places::get(404).unwrap().is_none());
 
+        roblox().seen.clear();
+        std::thread::scope(|threads| for _ in 0..6 { threads.spawn(|| check("everyone gets the answer", places::get(3003).unwrap().is_some_and(|place| place.name.as_deref() == Some("Thing 3003")))); });
+        check_with("several at once ask about a game once", asked("assets/3003/details") == 1 && asked("places/3003/universe") == 1 && asked("gameicons") == 1, seen());
+
         for place in 2001..=2010 { places::remember(place).unwrap() }
         places::remember(2005).unwrap();
         check_with("keeps the last 8 games, newest first", recent().len() == 8 && recent()[0]["placeId"] == 2005 && recent()[1]["placeId"] == 2010, Value::Array(recent()));
         check("finds a recent game by name", parse("thing 2005", "").unwrap().place == 2005);
         places::forget(2005).unwrap();
         check("forgets one", recent().len() == 7);
+
+        // Names and pictures from the last 24 hours are not asked for again after a restart.
+        let old = |place: i64, days: f64| json!({ "placeId": place, "universeId": 5, "name": format!("Saved {place}"), "icon": "https://tr.rbxcdn.com/saved", "looked": now() - (days * 86_400_000.0) as i64 });
+        let mut bare = old(4004, 0.9);
+        bare.as_object_mut().unwrap().remove("icon");
+        fs::write(paths::recent(), json!([old(4001, 0.9), old(4002, 1.1), old(4003, -3.0), bare, { "placeId": 4005, "universeId": 5, "name": "From an older version", "icon": "https://tr.rbxcdn.com/saved" }]).to_string()).unwrap();
+        places::load().unwrap();
+        roblox().seen.clear();
+        places::remember(4001).unwrap();
+        check_with("a game joined lately asks nothing", asked("") == 0 && recent()[0]["name"] == "Saved 4001" && recent()[0]["icon"] == "https://tr.rbxcdn.com/saved", seen());
+        let vip = places::add_favorite(4001, Some("https://www.roblox.com/games/4001/x?privateServerLinkCode=GOOD"), None, None).unwrap();
+        check("a private server of it still counts as never checked", vip.looked == 0 && vip.name.as_deref() == Some("Saved 4001 (VIP)"));
+        until(|| private_servers::checking().is_empty() && favorites().iter().any(|entry| entry["id"].as_str() == vip.id.as_deref() && entry["state"] == "active"));
+        for place in 4002..=4005 {
+            roblox().seen.clear();
+            places::remember(place).unwrap();
+            check_with("one that is old, not dated or without a picture is asked for", asked(&format!("assets/{place}/details")) == 1 && recent()[0]["name"].words() == format!("Thing {place}"), seen());
+            check_with("and dated", recent()[0]["looked"].whole().is_some_and(|time| (now() - time).abs() < 60_000), &recent()[0]);
+        }
+        fs::remove_file(paths::recent()).unwrap();
+        places::load().unwrap();
+        for favorite in favorites().iter().filter(|favorite| favorite["placeId"] == 4001) { places::remove_favorite(&favorite["id"].words()).unwrap() }
 
         let added = places::add_favorite(1818, None, None, None).unwrap();
         places::add_favorite(1818, Some("https://www.roblox.com/games/1818/x?privateServerLinkCode=1"), None, None).unwrap();
@@ -853,6 +879,22 @@ mod checks {
         pause(500);
         servers::cancel();
         check("can be stopped while waiting", slow.join().unwrap()["stopped"] == true);
+
+        // While the window shows something else
+        roblox().seen.clear();
+        servers::hold(true);
+        let hidden = std::thread::spawn(|| servers::list(1818, None).unwrap());
+        pause(400);
+        check_with("loads nothing while nobody sees the list", asked("") == 0 && !hidden.is_finished(), seen());
+        servers::hold(false);
+        let list = hidden.join().unwrap();
+        check_with("and goes on when it is shown again", list["count"] == 60 && list["stopped"] == false && asked("servers/Public") == 3, &list);
+        servers::hold(true);
+        let closed = std::thread::spawn(|| servers::list(1818, None).unwrap());
+        pause(200);
+        servers::cancel();
+        check("closing the page ends it at once", until_for(2.0, || closed.is_finished()) && closed.join().unwrap()["stopped"] == true);
+        servers::hold(false);
     }
 
     const PIXEL: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -1779,7 +1821,7 @@ mod checks {
         { let mut roblox = roblox(); let source = &mut roblox.people[0]; (source.presence, source.place, source.job) = (2, 1818, Some(server(1))); }
 
         let sent_to = |number: usize| started().len() == 2 && started().iter().all(|link| unescape(link).contains(&format!("gameId={}", server(number))));
-        check("lists who plays", account_control::sources().unwrap().items().len() == 1);
+        check("lists who plays", account_control::sources("").unwrap().items().len() == 1);
         let result = account_control::join_source().unwrap();
         check_with("sends the others", result["started"] == 2 && sent_to(1), &result);
 
@@ -3218,6 +3260,21 @@ mod checks {
     pub fn fewer_requests() {
         use std::io::Write;
         let accounts = fresh(&["Source", "Two", "Three"]);
+
+        // Who can be joined: one question for everyone, and one more for the picked one when it hides itself.
+        for (index, hides) in [(0, false), (1, true)] { let mut roblox = roblox(); let person = &mut roblox.people[index]; (person.presence, person.place, person.job, person.hides) = (2, 1818, Some(server(1)), hides); }
+        for account in &accounts { presence::of(account.user_id, Some(account)).unwrap(); }
+        roblox().seen.clear();
+        let live = |picked: &str| account_control::sources(picked).unwrap().items().iter().map(|row| row["id"].words()).collect::<Vec<_>>();
+        check_with("asks once for all accounts", live("") == ["100"] && asked("presence") == 1, seen());
+        check_with("the picked one is known already", live("100") == ["100"] && asked("presence") == 1, seen());
+        check_with("a picked one that hides itself is asked", live("101") == ["100", "101"] && asked("presence") == 2, seen());
+        check_with("one that plays nothing too, but only once", live("102").len() == 2 && live("102").len() == 2 && live("101").len() == 2 && asked("presence") == 3, seen());
+        for person in &mut roblox().people { (person.presence, person.place, person.job, person.hides) = (0, 0, None, false) }
+
+        // The version of Roblox
+        check_with("nobody has asked for the version yet", asked("client-version") == 0, seen());
+        check_with("it is asked for once, when somebody needs it", launcher::version() == "version-pretend" && launcher::version() == "version-pretend" && asked("client-version") == 1, seen());
 
         // Following an account that plays on this PC
         set("General", "EnableMultiRbx", "true");

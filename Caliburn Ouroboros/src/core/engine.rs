@@ -20,7 +20,6 @@ pub fn start() {
     repeat("Cookies", || Duration::from_secs(300), accounts::refresh_cookies);
 
     ui::background("Sessions", || if settings::on("General", "CheckSessions") { accounts::check_old_sessions(&STOP) } else { Ok(()) });
-    ui::background("Version", launcher::load_version);
     let started = std::time::SystemTime::now();
     ui::background("Login browsers", move || cleanup::after_crash(started));
     faces();

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Fewer requests to Roblox:
+  - The server list pauses while another tab is shown, and stops when the page is left through Ctrl+K
+  - Server sync asks once for all accounts, and once more for the main account when it hides its status
+  - Names and pictures of games under Recent are asked for once a day instead of after every start
+  - Several private servers of one game ask for its details only once
+  - The Roblox version is asked for when something needs it, not at every start
+
 ## 5.4.2
 
 - Right-click a group in the list to select or deselect everyone in it

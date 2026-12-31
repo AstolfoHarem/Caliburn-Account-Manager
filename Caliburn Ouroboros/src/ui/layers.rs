@@ -38,7 +38,7 @@ impl App {
     pub fn open_layer(&mut self, layer: Layer) {
         self.close_menu(true);
         if self.set.leaving.remove(&layer) { self.layers.retain(|l| *l != layer) }
-        if let Layer::Sheet(_) = layer { for old in self.layers.clone() { if matches!(old, Layer::Sheet(_)) && old != layer { self.layers.retain(|l| *l != old); self.set.leaving.remove(&old); if old == Layer::Sheet(Sheet::Proxies) { self.leave_proxies() } } } }
+        if let Layer::Sheet(_) = layer { for old in self.layers.clone() { if matches!(old, Layer::Sheet(_)) && old != layer { self.layers.retain(|l| *l != old); self.set.leaving.remove(&old); match old { Layer::Sheet(Sheet::Proxies) => self.leave_proxies(), Layer::Sheet(Sheet::Servers) => self.leave_servers(), _ => {} } } } }
         if self.layers.contains(&layer) { return }
         self.layers.push(layer);
         motion::start(in_id(layer));
@@ -50,6 +50,7 @@ impl App {
     }
     pub fn close_layer(&mut self, layer: Layer) {
         if !self.layers.contains(&layer) || !self.set.leaving.insert(layer) { return }
+        if layer == Layer::Sheet(Sheet::Servers) { self.leave_servers() }
         self.close_menu(true);
         motion::start(out_id(layer));
         sound::play("close", if layer == Layer::Popup { 1.15 } else { 1.0 });

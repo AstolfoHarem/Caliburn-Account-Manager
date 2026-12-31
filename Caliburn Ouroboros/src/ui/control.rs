@@ -92,7 +92,7 @@ impl App {
         self.bad("Pick an account first")
     }
     /// Which accounts can be joined right now, for the list of main accounts.
-    fn live_sources(&mut self) { if self.control.tab == SYNC { self.ask("control.sources", json!({}), |app, v| if let Ok(v) = v { app.control.live = list(&v).iter().map(|x| text(x, "id")).collect() }) } }
+    fn live_sources(&mut self) { if self.control.tab == SYNC { self.ask("control.sources", json!({"picked": self.setting("AccountControl", "SyncSource")}), |app, v| if let Ok(v) = v { app.control.live = list(&v).iter().map(|x| text(x, "id")).collect() }) } }
 
     /// Asks for the open windows every two seconds, only while they are shown.
     fn follow_windows(&mut self) {
@@ -478,7 +478,7 @@ impl App {
             let label = source.map_or("Pick an account".into(), |a| app.name(&a));
             app.dd(col.ui, at(r.right() - 260.0, r.center().y - 17.0, 260.0, 34.0), Id::new("sync source"), "user", &label, ROW, |app| {
                 let options = app.accounts.iter().map(|a| Opt::new(app.name(a), "user").note(if app.control.live.contains(&a.id) { "In a server now".into() } else if a.presence == 2 { if a.playing.is_empty() { "In game".into() } else { a.playing.clone() } } else { String::new() }).image(app.faces.get(&a.id).cloned().unwrap_or_default()).value(a.id.clone())).collect();
-                Menu { search: Some(true), ..Menu::new(options, app.setting("AccountControl", "SyncSource"), |app, o| app.put("AccountControl", "SyncSource", &o.value)) }
+                Menu { search: Some(true), ..Menu::new(options, app.setting("AccountControl", "SyncSource"), |app, o| { app.put("AccountControl", "SyncSource", &o.value); app.live_sources() }) }
             });
             app.toggle_row(col, "AccountControl", "PersistenceFollow", "Follow server changes", "")
         });

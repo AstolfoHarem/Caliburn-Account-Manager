@@ -32,6 +32,8 @@ pub struct Person {
     pub presence: i64,
     pub place: i64,
     pub job: Option<String>,
+    /// Others can't see that it plays.
+    pub hides: bool,
 }
 
 /// Answers the requests of the app the way Roblox does.
@@ -173,8 +175,10 @@ fn answer(url: &str, query: &str, body: &str, me: Option<usize>) -> Option<Answe
     if let Some(id) = asked.is(r"GET users.roblox.com/v1/users/(\d+)") { return Some(reply(json!({ "id": id, "created": (chrono::Utc::now() - chrono::Duration::days(100)).to_rfc3339() }))) }
 
     if is("POST presence.roblox.com/v1/presence/users") {
-        let found: Vec<_> = sent["userIds"].items().iter().filter_map(|id| people.iter().find(|person| Some(person.id) == id.whole())).map(|person| json!({
-            "userId": person.id, "userPresenceType": person.presence, "lastLocation": if person.presence == 2 { "Pretend Game" } else { "Website" },
+        let asks = me.map(|me| people[me].id);
+        let nobody = Person::default();
+        let found: Vec<_> = sent["userIds"].items().iter().filter_map(|id| people.iter().find(|person| Some(person.id) == id.whole())).map(|person| (person.id, if person.hides && asks != Some(person.id) { &nobody } else { person })).map(|(id, person)| json!({
+            "userId": id, "userPresenceType": person.presence, "lastLocation": if person.presence == 2 { "Pretend Game" } else { "Website" },
             "placeId": (person.place > 0).then_some(person.place), "gameId": person.job,
         })).collect();
         return Some(reply(json!({ "userPresences": found })));

@@ -427,7 +427,7 @@ fn launching(op: &str, a: &Arguments) -> Out<Value> {
         "version" => return Ok(launcher::version().into()),
         "version.set" => { let version = a.text("version"); launcher::set_version(&version); if version.is_empty() { launcher::load_version()? } }
 
-        "control.sources" => return account_control::sources(),
+        "control.sources" => return account_control::sources(&a.text("picked")),
         "control.join" => return account_control::join_source(),
 
         "watcher.logs" => return Ok(watcher::open_logs()?.into()),

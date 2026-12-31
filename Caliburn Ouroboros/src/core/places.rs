@@ -6,7 +6,7 @@ use super::{Fail, Out, log, paths, private_servers, problem, settings, ui};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Condvar, Mutex, PoisonError};
 
 #[derive(Clone, Debug, Default)]
 pub struct Place {
@@ -22,7 +22,7 @@ pub struct Place {
     pub id: Option<String>,
     /// What the last check of a private server found: active, inactive or invalid. Empty when it was never checked.
     pub state: Option<String>,
-    /// When that was, in milliseconds since 1970.
+    /// When that was, in milliseconds since 1970. For a recent game: when its name and picture were asked for.
     pub looked: i64,
     /// The link code behind a share link.
     pub code: Option<String>,
@@ -50,6 +50,11 @@ struct Lists { recent: Vec<Place>, favorites: Vec<Place> }
 
 static LISTS: Mutex<Lists> = Mutex::new(Lists { recent: Vec::new(), favorites: Vec::new() });
 static KNOWN: Mutex<Option<HashMap<i64, Place>>> = Mutex::new(None);
+/// The places somebody is asking about right now.
+static ASKING: Mutex<Vec<i64>> = Mutex::new(Vec::new());
+static ANSWERED: Condvar = Condvar::new();
+/// How long the saved name and picture of a recent game are good for.
+const DAY: i64 = 24 * 60 * 60 * 1000;
 
 // Files. Old ones keep the name inside "Details", new ones are flat; both can be read.
 
@@ -186,6 +191,7 @@ pub fn add_favorite(place_id: i64, server: Option<&str>, name: Option<&str>, cod
     let Some(place) = get(place_id)? else { return problem("Roblox does not know this game") };
     let server = server.map(|server| server.trim().to_string()).and_then(cut_off);
     let game = place.name.clone().unwrap_or_default();
+    let looked = if server.is_some() { 0 } else { place.looked };
 
     let favorite = Place {
         id: Some(short_id()),
@@ -193,6 +199,7 @@ pub fn add_favorite(place_id: i64, server: Option<&str>, name: Option<&str>, cod
         game: server.as_ref().map(|_| game),
         code: code.filter(|code| !code.is_empty()).map(str::to_string),
         server,
+        looked,
         ..place
     };
 
@@ -282,11 +289,40 @@ pub fn known(place_id: i64) -> Option<Place> {
     lists.recent.iter().chain(&lists.favorites).find(|place| place.place_id == place_id && place.universe_id > 0 && place.server.is_none()).cloned()
 }
 
+/// A recent game, when its name and picture were asked for in the last 24 hours.
+fn fresh(place_id: i64) -> Option<Place> {
+    let lists = lock(&LISTS);
+    let good = |place: &&Place| place.place_id == place_id && place.universe_id > 0 && (0..DAY).contains(&(now() - place.looked)) && (place.icon.is_some() || settings::on("General", "DisableImages"));
+    let Place { universe_id, name, icon, looked, .. } = lists.recent.iter().find(good)?.clone();
+    Some(Place { place_id, universe_id, name, icon, looked, ..Default::default() })
+}
+
+/// Lets one ask about a place. The others wait and find its answer.
+struct Turn(i64);
+
+impl Turn {
+    fn wait(place_id: i64) -> Turn {
+        let mut asking = lock(&ASKING);
+        while asking.contains(&place_id) { asking = ANSWERED.wait(asking).unwrap_or_else(PoisonError::into_inner) }
+        asking.push(place_id);
+        Turn(place_id)
+    }
+}
+
+impl Drop for Turn { fn drop(&mut self) { lock(&ASKING).retain(|place| *place != self.0); ANSWERED.notify_all() } }
+
 /// Name, icon and universe of a place. Nothing when Roblox does not know it.
 pub fn get(place_id: i64) -> Out<Option<Place>> {
     if place_id <= 0 { return Ok(None) }
+    let _turn = Turn::wait(place_id);
     if let Some(known) = lock(&KNOWN).as_ref().and_then(|known| known.get(&place_id)) { return Ok(Some(known.clone())) }
 
+    let place = match fresh(place_id) { None => ask(place_id)?, place => place };
+    if let Some(place) = &place { lock(&KNOWN).get_or_insert_default().insert(place_id, place.clone()); }
+    Ok(place)
+}
+
+fn ask(place_id: i64) -> Out<Option<Place>> {
     let failed = |_| Fail::Error("A request stopped".into());
     let (asset, universe, mut icons) = std::thread::scope(|threads| -> Out<_> {
         let universe = threads.spawn(|| universe(place_id));
@@ -300,9 +336,7 @@ pub fn get(place_id: i64) -> Out<Option<Place>> {
     if name.is_empty() && universe > 0 { name = universe_details(universe)?["name"].words() }
     if name.is_empty() { return Ok(None) }
 
-    let place = Place { place_id, universe_id: universe, name: Some(name), icon: icons.remove(&place_id), ..Default::default() };
-    lock(&KNOWN).get_or_insert_default().insert(place_id, place.clone());
-    Ok(Some(place))
+    Ok(Some(Place { place_id, universe_id: universe, name: Some(name), icon: icons.remove(&place_id), looked: now(), ..Default::default() }))
 }
 
 pub fn icons(places: &[i64]) -> Out<HashMap<i64, String>> {

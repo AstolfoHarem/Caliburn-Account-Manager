@@ -760,6 +760,21 @@ pub mod check {
         settle(&mut app);
         assert_eq!(count(&asked, "servers.list"), 2);
         assert_eq!(asked.lock().unwrap().iter().rfind(|x| x.0 == "servers.list").unwrap().1["place"], "22");
+        // On another tab a list that is not done waits, and it goes on when somebody looks again.
+        use crate::core::servers::held;
+        app.open_servers(Some(1));
+        assert!(held());
+        app.open_servers(None);
+        assert!(!held());
+        // However the page closes, nothing is loaded for it any more.
+        assert_eq!(count(&asked, "servers.stop"), 0);
+        for (i, close) in [App::close_servers, App::close_sheet, |app: &mut App| app.open_control(Some(0))].into_iter().enumerate() {
+            app.place = (33 + i).to_string();
+            app.open_servers(None);
+            close(&mut app);
+            settle(&mut app);
+            assert_eq!(count(&asked, "servers.stop"), i + 1);
+        }
     }
 
     #[test]

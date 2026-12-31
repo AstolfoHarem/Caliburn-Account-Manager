@@ -63,8 +63,8 @@ pub fn playing(account: &Account) -> Option<Presence> {
     Some(found)
 }
 
-/// Where accounts of this PC are playing. Their windows tell it right away, and so do their logs;
-/// only the others are asked about themselves, since their privacy settings may hide it from others.
+/// Where accounts of this PC are playing. Their windows tell it right away, and so do their logs.
+/// Roblox is asked once for all the others. A single one is asked about itself, since its privacy settings may hide it from others.
 pub fn find(accounts: &[Login]) -> Out<HashMap<i64, Presence>> {
     let (mut found, mut open) = (HashMap::new(), vec![]);
     for account in accounts { match here(account) { Some(Some(presence)) => { found.insert(account.user_id, presence); } Some(None) => {} None => open.push(account) } }
@@ -73,11 +73,10 @@ pub fn find(accounts: &[Login]) -> Out<HashMap<i64, Presence>> {
     found.extend(from_logs(&running));
     open.retain(|account| !found.contains_key(&account.user_id) && account.session() != Session::Expired);
 
-    // For a single one the second question is enough.
-    if open.len() > 1 { found.extend(presence::get(&open.iter().map(|account| account.user_id).collect::<Vec<_>>(), None)?.into_iter().filter(|(_, presence)| presence.joinable())) }
-
-    for account in open {
-        if !found.contains_key(&account.user_id) && let Some(own) = presence::of(account.user_id, Some(account))? { found.insert(account.user_id, own); }
+    match open[..] {
+        [] => {}
+        [account] => found.extend(presence::of(account.user_id, Some(account))?.map(|own| (account.user_id, own))),
+        _ => found.extend(presence::get(&open.iter().map(|account| account.user_id).collect::<Vec<_>>(), None)?),
     }
 
     Ok(found)
@@ -169,17 +168,21 @@ pub fn from_logs(users: &[i64]) -> HashMap<i64, Presence> {
 pub fn user_in(line: &str) -> Option<i64> { regex!(r"(?i)userid:(\d+)").captures(line)?[1].parse().ok() }
 
 /// The accounts that are in a server others could join. Going back and forth between the pages asks only once.
-pub fn sources() -> Out<Value> {
-    static LAST: Mutex<Option<(Instant, Value)>> = Mutex::new(None);
-    if let Some((time, view)) = &*lock(&LAST) && time.elapsed() < Duration::from_secs(20) { return Ok(view.clone()) }
+/// The picked one is also asked about itself when nobody else can see where it is.
+pub fn sources(picked: &str) -> Out<Value> {
+    struct Last { time: Instant, rows: Vec<Value>, asked: HashSet<String> }
+    static LAST: Mutex<Option<Last>> = Mutex::new(None);
 
-    let view = look_for_sources()?;
-    *lock(&LAST) = Some((Instant::now(), view.clone()));
-    Ok(view)
+    // Whoever comes second waits for the answer of the first.
+    let mut last = lock(&LAST);
+    if last.as_ref().is_none_or(|last| last.time.elapsed() >= Duration::from_secs(20)) { *last = None }
+    let last = match &mut *last { Some(last) => last, none => none.insert(Last { rows: look_for_sources(accounts::all())?, time: Instant::now(), asked: HashSet::new() }) };
+
+    if let Some(account) = accounts::find(picked) && !last.rows.iter().any(|row| row["id"] == picked) && last.asked.insert(picked.into()) { last.rows.extend(look_for_sources(vec![account])?) }
+    Ok(last.rows.clone().into())
 }
 
-fn look_for_sources() -> Out<Value> {
-    let mut accounts = accounts::all();
+fn look_for_sources(mut accounts: Vec<Login>) -> Out<Vec<Value>> {
     let found = find(&accounts)?;
     accounts.retain(|account| found.get(&account.user_id).is_some_and(Presence::joinable));
     accounts.sort_by(|one, other| local::compare(&one.username(), &other.username()));

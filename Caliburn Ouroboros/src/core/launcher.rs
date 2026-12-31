@@ -19,7 +19,14 @@ static RUNNING: Mutex<Vec<i64>> = Mutex::new(Vec::new());
 /// The installed Roblox version, or the one typed into the arguments window.
 static VERSION: Mutex<String> = Mutex::new(String::new());
 
-pub fn version() -> String { lock(&VERSION).clone() }
+/// Asks Roblox for the newest one the first time somebody needs it.
+pub fn version() -> String {
+    static ASKING: Mutex<()> = Mutex::new(());
+    let _one = lock(&ASKING);
+    let missing = lock(&VERSION).is_empty();
+    if missing && let Err(error) = load_version() { log::error("Roblox version", &error) }
+    lock(&VERSION).clone()
+}
 pub fn set_version(version: &str) { *lock(&VERSION) = version.into() }
 
 pub fn running(account: &Account) -> bool { lock(&RUNNING).contains(&account.user_id) }
