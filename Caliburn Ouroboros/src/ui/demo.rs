@@ -16,7 +16,7 @@ fn accounts() -> Vec<Value> {
     [("AstolfoRose", "Astolfo", "Main account, raids and events", "1 Main", "running", true, 2), ("RiderOfBlack", "Rider", "Trading and rare items", "1 Main", "running", true, 2), ("SakuraVault", "Sakura", "Stands and evolution items", "2 Storage", "idle", true, 1), ("LunaFarm_01", "Luna", "Daily quests and cash", "3 Farming", "expired", false, 0),
      ("MashiroVault", "Mashiro", "Spare arrows and discs", "2 Storage", "idle", false, 0), ("YukiFarm_02", "Yuki", "Leveling, second team", "3 Farming", "running", false, 2), ("KuroTrade", "", "Event skins and cosmetics", "4 Trading", "idle", false, 3), ("HanaArchive", "Hana", "Backup storage", "2 Storage", "unknown", false, 0),
      ("SoraQuest", "Sora", "", "1 Main", "idle", false, 0), ("ReiFarm_03", "Rei", "Boss drops", "3 Farming", "idle", false, 0), ("HaruVault", "Haru", "Accessories", "2 Storage", "idle", false, 0), ("RinSandbox", "Rin", "Testing", "Default", "idle", false, 0)]
-        .into_iter().enumerate().map(|(i, (user, alias, desc, group, state, fav, presence))| json!({"tags": ([vec!["Main", "Level 100+"], vec!["Trade"], vec![], vec![], vec!["Farm", "Level 100+", "Main", "Trade"]].get(i).cloned().unwrap_or_default()), "id": (1000 + i).to_string(), "user": user, "alias": alias, "desc": desc, "group": group, "fav": fav, "used": millis() - (i * i) as f64 * 3.1e7, "aging": if i > 9 { 0.5 } else { -1.0 }, "state": state, "expired": state == "expired", "launching": null, "presence": if presence > 0 { json!({"type": presence, "text": if presence == 2 { json!("A Universal Time") } else { Value::Null }}) } else { Value::Null }, "hasPassword": i < 3, "savedPlace": ([5130598377i64, 5130598377, 2753915549].get(i).map_or(String::new(), |place| place.to_string())), "savedJob": if i == 1 { vip("111") } else { String::new() }, "keepCookie": false, "limit": if i == 5 { "5" } else { "" }, "fps": if i == 5 { "15" } else { "" }, "noAfk": i == 0, "rejoin": i < 2, "startAway": i == 5})).collect()
+        .into_iter().enumerate().map(|(i, (user, alias, desc, group, state, fav, presence))| json!({"tags": ([vec!["Main", "Level 100+"], vec!["Trade"], vec![], vec![], vec!["Farm", "Level 100+", "Main", "Trade"]].get(i).cloned().unwrap_or_default()), "id": (1000 + i).to_string(), "user": user, "alias": alias, "desc": desc, "group": group, "fav": fav, "used": millis() - (i * i) as f64 * 3.1e7, "aging": if i > 9 { 0.5 } else { -1.0 }, "state": state, "expired": state == "expired", "launching": null, "presence": if presence > 0 { json!({"type": presence, "text": if presence == 2 { json!("A Universal Time") } else { Value::Null }}) } else { Value::Null }, "unsynced": i == 1, "hasPassword": i < 3, "savedPlace": ([5130598377i64, 5130598377, 2753915549].get(i).map_or(String::new(), |place| place.to_string())), "savedJob": if i == 1 { vip("111") } else { String::new() }, "keepCookie": false, "limit": if i == 5 { "5" } else { "" }, "fps": if i == 5 { "15" } else { "" }, "noAfk": i == 0, "rejoin": i < 2, "startAway": i == 5})).collect()
 }
 fn settings() -> Value {
     let mut v: Value = serde_json::from_str(r#"{"General":{"History":"true","CheckForUpdates":"true","AccountJoinDelay":"8","AsyncJoin":"false","EnableMultiRbx":"true","HideRbxAlert":"false","CloseTrayRoblox":"true","DisableAgingAlert":"false","DisableImages":"false","WindowNames":"true","HideUsernames":"false","SavePasswords":"true","ServerRegionFormat":"<city>, <countryCode>","MaxRecentGames":"8","ShufflePicked":"true","ShuffleChoosesLowestServer":"false","ShufflePageCount":"5","IPApiLink":"http://ip-api.com/json/<ip>","WindowScale":"1.0","ScaleFonts":"true","AutoCookieRefresh":"true","AutoCloseLastProcess":"true","ShowPresence":"true","PresenceUpdateRate":"5","CheckSessions":"true","ConfirmBatch":"true","UnlockFPS":"false","MaxFPSValue":"120","CustomClientSettings":"","SavedPlaceId":"5130598377","SavedJobId":"","SavedFollowUser":"","IsTeleport":"false","UseOldJoin":"false","Browser":"builtin","Stealth":"true","UseProxies":"false","ProxyTimeout":"3000","ProxyTestLimit":"10","NopechaKey":"","NopechaAutoSolve":"false","ShowGroups":"true","Sort":"manual"},
@@ -99,13 +99,15 @@ fn answer(state: &Mutex<Demo>, op: &str, a: &Value) -> Result<Value, String> {
         "accounts.window" => { for id in &ids { change(id, &|x| if let Some(o) = a["values"].as_object() { for (k, v) in o { x[k] = if matches!(k.as_str(), "limit" | "fps") && (v == "0" || v == "") { json!("") } else if matches!(k.as_str(), "limit" | "fps") { v.clone() } else { json!(v == true || v == "true") } } }) } Value::Null }
         "instances" => {
             let row = |i: i64, id: &str, state: &str, more: Value| { let mut v = json!({"window": 100 + i, "id": id, "memory": 812 + 260 * i, "open": 5000, "front": i == 0, "minimized": false, "away": false, "limit": null, "afk": null, "state": state, "cpu": 2.4 + i as f64 * 0.7}); for (k, x) in more.as_object().unwrap() { v[k] = x.clone() } v };
-            let mut windows = vec![row(0, "1000", "playing", json!({"game": "A Universal Time", "place": "5130598377", "job": "0b1c", "private": true, "playing": 4360})), row(1, "1001", "playing", json!({"game": "A Universal Time", "place": "5130598377", "job": "0b1c", "playing": 1500, "minimized": true, "afk": 12})), row(2, "1005", "playing", json!({"game": "Blox Fruits", "place": "2753915549", "job": "77aa", "playing": 9300, "away": true, "limit": 5.0, "afk": 3})),
+            let mut windows = vec![row(0, "1000", "playing", json!({"game": "A Universal Time", "place": "5130598377", "job": "0b1c", "private": true, "playing": 4360})), row(1, "1001", "playing", json!({"game": "A Universal Time", "place": "5130598377", "job": "0b1c", "playing": 1500, "minimized": true, "outside": true})), row(2, "1005", "playing", json!({"game": "Blox Fruits", "place": "2753915549", "job": "77aa", "playing": 9300, "away": true, "limit": 5.0, "afk": 3})),
                 row(3, "1002", "rejoining", json!({"next": 4, "tries": 2})), row(4, "1006", "lost", json!({"reason": "Lost the connection", "place": "2753915549", "job": "77aa"})), row(5, "1007", "joining", json!({"game": "Blade Ball"}))];
             if std::env::var("CALIBURN_NONE").is_ok() { windows.clear() }
             json!({"windows": windows, "afk": {"waits": ""}})
         }
         "instances.do" => json!(if list(&a["windows"]).is_empty() { 6 } else { list(&a["windows"]).len() }),
         "instances.grid" => json!(6),
+        "instances.sync" => { eprintln!("sync {a}"); for id in &ids { change(id, &|x| x["unsynced"] = json!(false)) } json!(1) }
+        "instances.follow" => { eprintln!("follow {a}"); json!(1) }
         "timer.set" => { push("timer", json!({"at": a["at"], "ids": a["ids"], "off": a["off"], "soon": a["at"].as_i64().unwrap_or(0) - crate::core::tools::now() <= 60_000})); Value::Null }
         "timer.stop" => { push("timer", Value::Null); Value::Null }
         "instances.join" => json!({"started": 1, "failed": []}),
@@ -242,6 +244,30 @@ pub fn play(list: &mut Vec<(f64, String)>, window: &super::window::Window, ctx: 
         "key" | "ctrl" => if let Some(key) = egui::Key::from_name(rest) { let modifiers = if word == "ctrl" { Modifiers::CTRL | Modifiers::COMMAND } else { Modifiers::NONE }; for pressed in [true, false] { input.events.push(Event::Key { key, physical_key: None, pressed, repeat: false, modifiers }) } }
         "size" => { let [x, y, ..] = window.bounds(); window.place([x, y, at.x as i32, at.y as i32], false) }
         "quit" => {}
+        // The card on the screen: `ask 1000,0` with accounts, `card file.png`, `yes`, `no`
+        "ask" => push("outside", json!(rest.split(',').enumerate().map(|(i, id)| json!({"window": 900 + i, "id": id.trim(), "other": id.trim() == "0", "at": 0})).collect::<Vec<_>>())),
+        // The same while the window is minimized: asks, clicks Yes and opens the window again.
+        "asleep" => {
+            use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
+            let (window, file) = (window.handle.0 as isize, rest.to_owned());
+            std::thread::spawn(move || {
+                let show = |how| unsafe { _ = ShowWindowAsync(HWND(window as _), how) };
+                show(SW_SHOWMINNOACTIVE);
+                wait(1200);
+                eprintln!("minimized {}", unsafe { IsIconic(HWND(window as _)).as_bool() });
+                push("outside", json!([{"window": 950, "id": "1002", "other": false, "at": 0}]));
+                wait(1800);
+                *super::notice::check::SHOT.lock().unwrap() = Some(file);
+                wait(200);
+                super::notice::check::mouse(true, &[0x0200, 0x0201, 0x0202]);
+                wait(1500);
+                eprintln!("opened again");
+                show(SW_SHOWNOACTIVATE)
+            });
+        }
+        "card" => *super::notice::check::SHOT.lock().unwrap() = Some(rest.into()),
+        "over" => super::notice::check::mouse(rest == "yes", &[0x0200]),
+        "yes" | "no" => super::notice::check::mouse(word == "yes", &[0x0200, 0x0201, 0x0202]),
         _ => eprintln!("unknown step {step}"),
     }
     if word == "quit" { ctx.send_viewport_cmd(egui::ViewportCommand::Close) }

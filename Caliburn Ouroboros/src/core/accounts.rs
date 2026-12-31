@@ -87,7 +87,7 @@ pub fn views() -> Vec<Value> { all().iter().map(|account| view(account)).collect
 
 /// What the window gets to see. Cookies and passwords never leave this side.
 pub fn view(account: &Account) -> Value {
-    let running = launcher::running(account);
+    let (running, playing) = (launcher::running(account), super::account_control::playing(account));
 
     account.read(|data| {
         let (known, unused) = (data.last_use.known(), data.last_use.days_ago());
@@ -104,7 +104,8 @@ pub fn view(account: &Account) -> Value {
             "state": if running { "running" } else { match data.session { Session::Expired => "expired", Session::Good => "idle", Session::Unknown => "unknown" } },
             "expired": data.session == Session::Expired,
             "launching": data.launching,
-            "presence": data.presence.as_ref().map(|presence| json!({ "type": presence.kind as i32, "text": presence.text, "place": presence.place.map(|place| place.to_string()), "job": presence.job })),
+            "presence": playing.as_ref().or(data.presence.as_ref()).map(|presence| json!({ "type": presence.kind as i32, "text": presence.text, "place": presence.place.map(|place| place.to_string()), "job": presence.job })),
+            "unsynced": super::outside::unsynced(account),
             "hasPassword": !data.password.is_empty(),
             "savedPlace": data.field(SAVED_PLACE),
             "savedJob": data.field(SAVED_JOB),
@@ -505,6 +506,9 @@ pub fn undos() -> usize { lock(&REMOVED).len() }
 
 /// The settings an account has for its window.
 pub const WINDOW: [(&str, &str); 7] = [("limit", super::power::LIMIT), ("fps", super::client_settings::FPS), ("noAfk", super::afk::LEFT_OUT), ("rejoin", super::live::COMES_BACK), ("startAway", super::stage::START_AWAY), ("minimize", super::account_control::MINIMIZES), ("random", super::launcher::RANDOM)];
+
+/// Whether an account has settings of its own for its window.
+pub fn has_own(account: &Account) -> bool { account.read(|data| WINDOW.iter().any(|(_, field)| !data.field(field).is_empty())) }
 
 pub fn edit_window(ids: &[String], values: &Value) -> Out {
     let limit = match values.get("limit").map(|limit| limit.words().trim().replace(['%', ','], "")) {

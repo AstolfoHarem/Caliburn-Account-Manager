@@ -107,7 +107,7 @@ struct Small {
 }
 static BOXES: Mutex<Option<HashMap<u32, Small>>> = Mutex::new(None);
 
-fn count(players: &[Arc<Player>]) -> usize { players.iter().filter(|player| player.window().is_some() && !is_away(player)).count() }
+fn count(players: &[Arc<Player>]) -> usize { players.iter().filter(|player| player.obeys() && player.window().is_some() && !is_away(player)).count() }
 
 /// Makes a window small where it is. A minimized one is small when it opens. This does not wait for the window.
 pub fn shrink(player: &Player, players: &[Arc<Player>]) {
@@ -156,7 +156,7 @@ fn grew(now: (i32, i32), small: (i32, i32), dpi: u32) -> bool {
 fn keep_small(players: &[Arc<Player>], front: u32) {
     let count = count(players);
     lock(&BOXES).get_or_insert_default().retain(|id, small_one| {
-        let Some(player) = players.iter().find(|player| player.id == *id) else { return false };
+        let Some(player) = players.iter().find(|player| player.id == *id && player.obeys()) else { return false };
         let Some(window) = player.window() else { return true };
         if minimized(window) { small_one.touched = true; return true }
         if is_away(player) || small_one.since.elapsed() < Duration::from_secs(2) { return true }
@@ -309,7 +309,12 @@ pub fn show_through(window: HWND, alpha: u8) {
 pub fn fade(players: &[Arc<Player>], opacity: f64) {
     if afk::pressing() { return }
     let alpha = (opacity / 100.0 * 255.0).round() as u8;
-    for window in players.iter().filter_map(|player| player.window()) { if see_through(window).unwrap_or(255) != alpha && answers(window) { show_through(window, alpha) } }
+    for window in players.iter().filter(|player| player.obeys()).filter_map(|player| player.window()) { if see_through(window).unwrap_or(255) != alpha && answers(window) { show_through(window, alpha) } }
+}
+/// The settings do not count for this window anymore: it can be seen again. Small ones stay where they are.
+pub fn let_go(player: &Player) {
+    bring_back(player);
+    if let Some(window) = player.window() && see_through(window).is_some() && answers(window) { show_through(window, 255) }
 }
 pub fn opacity() -> f64 { settings::number("AccountControl", "Opacity", 20.0, 100.0) }
 
@@ -342,16 +347,17 @@ pub fn tick(players: &[Arc<Player>]) {
     // Roblox places its window itself in the beginning, so it is sent away a moment later.
     seen.started.retain(|id, _| players.iter().any(|player| player.id == *id));
     for player in players {
-        let since = seen.started.entry(player.id).or_insert_with(|| if first { None } else { Some(Instant::now()) });
+        let since = seen.started.entry(player.id).or_insert_with(|| if first && player.obeys() { None } else { Some(Instant::now()) });
         let Some(time) = since else { continue };
-        if player.window().is_none() { *time = Instant::now(); continue }
+        // Without an answer it stays where it is until there is one.
+        if player.window().is_none() || !player.obeys() { *time = Instant::now(); continue }
         if time.elapsed() < Duration::from_secs(3) { continue }
         *since = None;
         if player.account().is_some_and(|account| !account.field(START_AWAY).is_empty()) { send_away(player); seen.front = player.id; }
     }
 
     // The grid follows windows that come and go. A minimized one stays minimized, and has its place again when it is back.
-    let mut open: Vec<_> = players.iter().filter(|player| player.window().is_some() && !is_away(player)).cloned().collect();
+    let mut open: Vec<_> = players.iter().filter(|player| player.obeys() && player.window().is_some() && !is_away(player)).cloned().collect();
     let all = open.len();
     open.retain(|player| !player.is_minimized());
     if all != seen.open || open.len() > seen.seen { seen.moved = Some(Instant::now()) }
@@ -361,7 +367,7 @@ pub fn tick(players: &[Arc<Player>]) {
     let resized = RESIZED.swap(false, Ordering::Relaxed);
     // The one that was in use, or did not react, gets its place after that.
     lock(&FREE).retain(|(id, place)| {
-        let Some(window) = players.iter().find(|player| player.id == *id).and_then(|player| player.window()) else { return false };
+        let Some(window) = players.iter().find(|player| player.id == *id && player.obeys()).and_then(|player| player.window()) else { return false };
         if in_use::using(*id) || !answers(window) { return true }
         if open.iter().any(|player| player.id == *id) { put(*id, window, *place, false) }
         false
@@ -392,7 +398,7 @@ pub fn grid(players: &[Arc<Player>], beside: HWND) -> Out<usize> { arrange(playe
 
 /// Returns how many windows have a place. The one that is left out does not move, but its place stays free.
 fn arrange(players: &[Arc<Player>], beside: HWND, left_out: Option<u32>) -> Out<usize> {
-    let windows: Vec<(u32, HWND)> = players.iter().filter(|player| !is_away(player)).filter_map(|player| Some((player.id, player.window()?))).collect();
+    let windows: Vec<(u32, HWND)> = players.iter().filter(|player| player.obeys() && !is_away(player)).filter_map(|player| Some((player.id, player.window()?))).collect();
     if windows.is_empty() { return problem("There is no Roblox window to arrange") }
     let Some(room) = screen_of(beside) else { return problem("This screen could not be read") };
     let Places { size: (wide, high), step, columns, rows } = places(windows.len(), (room.right - room.left, room.bottom - room.top), dpi(beside), picked());

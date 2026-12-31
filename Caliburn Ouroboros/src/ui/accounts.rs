@@ -29,8 +29,9 @@ pub fn risen(ui: &mut Ui, r: Rect, t: f32, bouncy: bool, draw: impl FnOnce(&mut 
 }
 
 struct Grid { check: f32, face: f32, name: f32, name_w: f32, desc: f32, desc_w: f32, state: f32, star: f32 }
-fn grid(r: Rect, pad: f32, gap: f32) -> Grid {
-    let wide = r.width() - pad * 2.0 - 174.0 - gap * 5.0;
+/// `room` = for the Sync button.
+fn grid(r: Rect, pad: f32, gap: f32, room: f32) -> Grid {
+    let wide = r.width() - pad * 2.0 - 174.0 - gap * 5.0 - room;
     let name_w = (wide * 1.05 / 2.4).max(118.0).min(wide - 60.0);
     let desc_w = wide - name_w;
     let check = r.left() + pad;
@@ -38,11 +39,13 @@ fn grid(r: Rect, pad: f32, gap: f32) -> Grid {
     let name = face + 34.0 + gap;
     let desc = name + name_w + gap;
     let state = desc + desc_w + gap;
-    Grid { check, face, name, name_w, desc, desc_w, state, star: state + 96.0 + gap }
+    Grid { check, face, name, name_w, desc, desc_w, state, star: state + 96.0 + gap + room }
 }
 
 impl App {
     pub fn sort_by(&self) -> &'static str { let s = self.setting("General", "Sort"); SORTS.iter().find(|x| x.0 == s).map_or("manual", |x| x.0) }
+    /// The status moves aside when a row has a Sync button.
+    fn sync_room(&self) -> f32 { motion::soft(Id::new("sync room"), if motion::running(Id::new("synced"), 0.92) || self.accounts.iter().any(|a| a.unsynced && a.running()) { 38.0 } else { 0.0 }) }
     fn grouped(&self) -> bool { self.on("General", "ShowGroups") && self.group.is_empty() && self.sort_by() == "manual" }
 
     pub fn find_in(&self, a: &Account) -> Option<Hit> {
@@ -429,7 +432,7 @@ impl App {
             let head = at(r.left() + 1.0, y, r.width() - 2.0, 34.0);
             p.rect_filled(head, 0.0, rgba(0x0d08104f));
             for y in [head.top() + 0.5, head.bottom() - 0.5] { p.hline(head.x_range(), y, (1.0, rgba(0xffe6f314))); }
-            let g = grid(lines, pad, gap);
+            let g = grid(lines, pad, gap, self.sync_room());
             let all = !found.is_empty() && found.iter().all(|a| self.checked.contains(&a.id));
             if check(ui, at(g.check + 2.0, head.center().y - 8.0, 16.0, 16.0), Id::new("check all"), all).on_hover_text(tr("Select all")).clicked() { self.check_all() }
             for (x, w, text) in [(g.name, g.name_w, "Account"), (g.desc + 4.0, g.desc_w, "Description"), (g.state + 10.0, 96.0, "Status")] { text_in(&p, at(x, head.top(), w, 34.0), text, outfit(12.0, 540), c.dim); }
@@ -597,7 +600,7 @@ impl App {
         let active = a.id == self.active;
         let resp = ui.interact(r, id, Sense::click_and_drag()).on_hover_cursor(CursorIcon::PointingHand);
         hot(&resp);
-        let g = grid(r, pad, gap);
+        let g = grid(r, pad, gap, self.sync_room());
         // Over the buttons of the row it still counts as the row.
         let over = ui.rect_contains_pointer(r) && self.drag.is_none();
         let dragged = self.drag.as_ref().is_some_and(|d| d.on && d.ids.contains(&a.id));
@@ -672,17 +675,45 @@ impl App {
                     if resp.on_hover_text(tr("Close Roblox")).clicked() { sound::play("press", 1.0); self.players("close", vec![a.clone()]) }
                 }
             }
+            self.sync_button(ui, pos2(g.star - gap - 42.0, mid), a, id);
             if star(ui, at(g.star, mid - 13.0, 24.0, 26.0), id.with("star"), a.fav) { self.favorite(&a.id) }
         }));
 
         if resp.clicked() { self.choose_account(&a.id) }
-        if resp.double_clicked() { self.join(None) }
+        // The second click of two quick ones on Sync is not meant for the row.
+        if resp.double_clicked() && motion::now() - self.synced > 0.8 { self.join(None) }
         if resp.secondary_clicked() {
             if !self.checked.is_empty() && !self.checked.contains(&a.id) { self.checked.clear() }
             self.open_account(&a.id);
             self.account_menu()
         }
         if resp.is_pointer_button_down_on() && self.drag.is_none() && self.sort_by() == "manual" && ui.input(|i| i.pointer.primary_pressed()) && let Some(q) = resp.interact_pointer_pos() { self.drag = Some(Drag { id: a.id.clone(), from: q, on: false, ids: vec![], group: None, target: None }) }
+    }
+
+    /// Only for a Roblox that was opened without the app and got a no. It turns once, shows a check for a moment and goes away.
+    fn sync_button(&mut self, ui: &mut Ui, middle: Pos2, a: &Account, id: Id) {
+        const SECONDS: f32 = 1.0;
+        let out = id.with("synced");
+        let t = motion::part(out, SECONDS);
+        let open = a.unsynced && a.running();
+        if !open && t >= 1.0 { motion::put(id.with("sync size"), 0.4); return }
+
+        let c = pal();
+        let b = Rect::from_center_size(middle, Vec2::splat(27.0));
+        let resp = ui.interact(b, id.with("sync"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+        hot(&resp);
+        let over = motion::on(id.with("sync over"), resp.hovered());
+        let left = if t < 1.0 { ((1.0 - t) * 5.0).min(1.0) } else { 1.0 };
+        let grown = motion::spring_from(id.with("sync size"), 0.4, 1.0) * press_scale(&resp, 1.1, 0.86) * (0.5 + 0.5 * left);
+        faded(ui, left, |ui| moved(ui, middle, grown, Vec2::ZERO, |ui| {
+            let p = ui.painter();
+            p.rect_filled(b, 9.0, mix(rgb(0x2b1a28), c.wash, over));
+            border(p, b, 9.0, 1.0, mix(c.edge, c.pink, 0.45 + 0.55 * over));
+            let turned = (t * 2.2).min(1.0);
+            if t < 1.0 && turned >= 1.0 { Mark::new("check", 15.0 * (0.5 + 0.5 * motion::bounce((t * 2.2 - 1.0).min(1.0))), c.pink).thick(2.6).draw(p, middle) }
+            else { Mark::new("refresh", 14.5, c.pink).turn(if t < 1.0 { 40.0 + 320.0 * turned * (2.0 - turned) } else { 40.0 * over }).draw(p, middle) }
+        }));
+        if resp.on_hover_text(tr("Sync")).clicked() && open && t >= 1.0 { motion::start(out); motion::start(Id::new("synced")); sound::play("switch", 1.12); self.sync(a) }
     }
 
     /// The status of an account with its dot.

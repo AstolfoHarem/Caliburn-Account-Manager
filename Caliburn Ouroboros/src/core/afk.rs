@@ -75,7 +75,7 @@ fn age(state: &State, player: &Player) -> f64 { state.last.get(&player.id).map_o
 
 /// Minutes until the next press for this window.
 pub fn left(player: &Player) -> Option<f64> {
-    if !enabled() || only_rejoins() || !takes(player.account().as_deref()) { return None }
+    if !enabled() || only_rejoins() || !player.obeys() || !takes(player.account().as_deref()) { return None }
     lock(&STATE).as_ref().filter(|state| state.last.contains_key(&player.id)).map(|state| (minutes() - age(state, player)).max(0.0))
 }
 
@@ -103,7 +103,7 @@ pub fn tick(players: &[Arc<Player>]) {
     let front = players::in_front();
     if last != state.seen { state.seen = last; if let Some(time) = state.last.get_mut(&front) { *time = Instant::now() } }
 
-    let mut waiting: Vec<_> = players.iter().filter(|player| player.window().is_some() && takes(player.account().as_deref()) && live::could_be_kicked(player.id)).cloned().collect();
+    let mut waiting: Vec<_> = players.iter().filter(|player| player.obeys() && player.window().is_some() && takes(player.account().as_deref()) && live::could_be_kicked(player.id)).cloned().collect();
     let asked = ASKED.load(Ordering::Relaxed);
     let oldest = waiting.iter().map(|player| age(state, player)).fold(0.0, f64::max);
     if waiting.is_empty() { ASKED.store(false, Ordering::Relaxed); return tell(state, "") }

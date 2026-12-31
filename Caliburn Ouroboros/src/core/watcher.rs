@@ -48,9 +48,9 @@ pub fn tick(players: &[Arc<Player>]) {
 
 fn scan(state: &mut State, players: &[Arc<Player>]) {
     let focused = players::focused();
-    state.readers.retain(|id, _| players.iter().any(|player| player.id == *id));
+    state.readers.retain(|id, _| players.iter().any(|player| player.id == *id && player.obeys()));
 
-    for player in players {
+    for player in players.iter().filter(|player| player.obeys()) {
         let settled = player.seconds() > 30.0;
         if settled && on("SaveWindowPositions") { players::remember_position(player) }
 
@@ -95,10 +95,38 @@ pub fn open_handle() -> Out {
 // Logs
 
 /// The log of a window. Its name carries the time it was made, which is a few seconds after the window started.
-pub fn log_of(player: &Player) -> Option<PathBuf> { log_without(player, &[]) }
+pub fn log_of(player: &Player) -> Option<PathBuf> { log_without(player, &[], false) }
 
-/// The same, without the ones that turned out to be wrong.
-fn log_without(player: &Player, wrong: &[PathBuf]) -> Option<PathBuf> {
+/// Who wrote a log: a program that still runs, one that is gone, or Windows does not say.
+enum Writer { Running(u32), Gone, Hidden }
+
+/// Every line names the thread that wrote it, and the first one comes from the thread that lives as long as the program. So Windows knows whose log it is.
+fn writer(file: &Path) -> Writer {
+    use windows::Win32::Foundation::{ERROR_INVALID_PARAMETER, FILETIME};
+    use windows::Win32::System::Threading::{GetProcessIdOfThread, GetThreadTimes, OpenThread, THREAD_QUERY_LIMITED_INFORMATION};
+
+    let Some(first) = lines(file).next() else { return Writer::Gone };
+    let Some(found) = regex!(r"^(\d{4}-[\dT:.\-]+Z),[\d.]+,([0-9a-fA-F]{1,8}),").captures(&first) else { return Writer::Hidden };
+    let (Ok(written), Ok(id)) = (chrono::DateTime::parse_from_rfc3339(&found[1]), u32::from_str_radix(&found[2], 16)) else { return Writer::Hidden };
+
+    unsafe {
+        let thread = match OpenThread(THREAD_QUERY_LIMITED_INFORMATION, false, id) {
+            Ok(thread) => windows::core::Owned::new(thread),
+            Err(error) => return if error.code() == ERROR_INVALID_PARAMETER.to_hresult() { Writer::Gone } else { Writer::Hidden },
+        };
+        let mut times = [FILETIME::default(); 4];
+        let [made, ended, kernel, user] = &mut times;
+        if GetThreadTimes(*thread, made, ended, kernel, user).is_err() { return Writer::Hidden }
+
+        // The numbers are used again. A thread that is younger than the line did not write it.
+        let made = (u64::from(made.dwHighDateTime) << 32 | u64::from(made.dwLowDateTime)) as f64 / 1e7 - 11_644_473_600.0;
+        if made > written.timestamp_millis() as f64 / 1000.0 + 0.5 { return Writer::Gone }
+        match GetProcessIdOfThread(*thread) { 0 => Writer::Hidden, program => Writer::Running(program) }
+    }
+}
+
+/// The same, without the ones that turned out to be wrong. `sure`: only the log this window wrote for certain, as long as Windows can say it.
+fn log_without(player: &Player, wrong: &[PathBuf], sure: bool) -> Option<PathBuf> {
     let seconds = |time: SystemTime| time.duration_since(SystemTime::UNIX_EPOCH).map_or(0.0, |time| time.as_secs_f64());
     let started = seconds(player.started);
 
@@ -108,7 +136,17 @@ fn log_without(player: &Player, wrong: &[PathBuf]) -> Option<PathBuf> {
     }).collect();
     found.sort_by(|one, other| one.0.total_cmp(&other.0));
 
-    // Two windows opened at the same moment: read who joined instead of guessing.
+    // Each start also leaves a tiny log of a helper, and other windows may have opened at the same moment.
+    let any = !found.is_empty();
+    let mut own = None;
+    found.retain(|(_, file)| own.is_none() && match writer(file) {
+        Writer::Running(id) => { if id == player.id { own = Some(file.clone()) } false }
+        Writer::Gone => !sure,
+        Writer::Hidden => true,
+    });
+    if own.is_some() { return own }
+
+    // Without that, read who joined instead of guessing.
     if found.len() > 1 && let Some(account) = player.account()
         && let Some(own) = found.iter().find(|(_, file)| lines(file).find_map(|line| user_in(&line)) == Some(account.user_id))
     {
@@ -116,7 +154,7 @@ fn log_without(player: &Player, wrong: &[PathBuf]) -> Option<PathBuf> {
     }
 
     if !found.is_empty() { return Some(found.swap_remove(0).1) }
-    if handle_accepted() { ask_handle(player).filter(|file| !wrong.contains(file)) } else { None }
+    if handle_accepted() && !(sure && any) { ask_handle(player).filter(|file| !wrong.contains(file)) } else { None }
 }
 
 /// Seconds since 1970.
@@ -166,16 +204,20 @@ struct Found { looking: bool, file: Option<(File, PathBuf)> }
 pub struct Follower { player: Arc<Player>, found: Arc<Mutex<Found>>, file: Option<(File, PathBuf)>, rest: Vec<u8>, tries: u32, next_try: Instant, wrong: Vec<PathBuf> }
 
 const BLOCK: u64 = 256 * 1024;
+/// So many tries wait for the log that is this window's for certain. After that the best guess counts.
+pub static SURE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(20);
+fn sure() -> u32 { SURE.load(std::sync::atomic::Ordering::Relaxed) }
 
 impl Follower {
     pub fn new(player: Arc<Player>) -> Self { Follower { player, found: Default::default(), file: None, rest: vec![], tries: 0, next_try: Instant::now(), wrong: vec![] } }
     pub fn found(&self) -> bool { self.file.is_some() }
+    pub fn path(&self) -> Option<&Path> { self.file.as_ref().map(|(_, path)| path.as_path()) }
 
     /// The log belongs to another window. The next one is looked for right away.
     pub fn is_wrong(&mut self) {
         if let Some((_, path)) = self.file.take() { log::info(&format!("{} is not the log of Roblox {}", paths::file_name(&path), self.player.id)); self.wrong.push(path) }
         self.rest.clear();
-        (self.tries, self.next_try) = (0, Instant::now());
+        (self.tries, self.next_try) = (sure(), Instant::now());
     }
 
     /// The next lines, or nothing when there are none yet. A log can be many megabytes, so they come in blocks: ask until nothing is left.
@@ -195,14 +237,14 @@ impl Follower {
     }
 
     fn find(&mut self) {
-        if self.tries > 30 || Instant::now() < self.next_try || std::mem::replace(&mut lock(&self.found).looking, true) { return }
+        if self.tries > sure() + 20 || Instant::now() < self.next_try || std::mem::replace(&mut lock(&self.found).looking, true) { return }
         self.tries += 1;
         self.next_try = Instant::now() + Duration::from_millis(1500);
-        let (player, found, wrong) = (self.player.clone(), self.found.clone(), self.wrong.clone());
+        let (player, found, wrong, sure) = (self.player.clone(), self.found.clone(), self.wrong.clone(), self.tries <= sure());
 
         std::thread::spawn(move || {
             let look = || -> Out<Option<(File, PathBuf)>> {
-                let Some(file) = log_without(&player, &wrong) else { return Ok(None) };
+                let Some(file) = log_without(&player, &wrong, sure) else { return Ok(None) };
                 let open = open_log(&file)?;
                 log::info(&format!("Watching Roblox {} with {}", player.id, paths::file_name(&file)));
                 Ok(Some((open, file)))

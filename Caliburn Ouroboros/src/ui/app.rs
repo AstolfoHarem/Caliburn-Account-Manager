@@ -71,12 +71,13 @@ pub fn natural_key(text: &str) -> (Vec<(u64, String)>, String) {
 }
 
 #[derive(Clone, Default, PartialEq)]
-pub struct Account { pub id: String, pub user: String, pub alias: String, pub desc: String, pub group: String, pub fav: bool, pub tags: Vec<String>, pub used: f64, pub aging: f32, pub state: String, pub expired: bool, pub launching: String, pub presence: i64, pub playing: String, pub has_password: bool, pub limit: String, pub fps: String, pub no_afk: bool, pub rejoin: bool, pub start_away: bool, pub minimize: bool, pub random: bool, pub saved_place: String, pub saved_job: String, pub keep_cookie: bool }
+pub struct Account { pub id: String, pub user: String, pub alias: String, pub desc: String, pub group: String, pub fav: bool, pub tags: Vec<String>, pub used: f64, pub aging: f32, pub state: String, pub expired: bool, pub launching: String, pub presence: i64, pub playing: String, /// Its Roblox was opened without the app and got a no
+    pub unsynced: bool, pub has_password: bool, pub limit: String, pub fps: String, pub no_afk: bool, pub rejoin: bool, pub start_away: bool, pub minimize: bool, pub random: bool, pub saved_place: String, pub saved_job: String, pub keep_cookie: bool }
 impl Account {
     fn read(v: &Value) -> Rc<Account> {
         Rc::new(Account {
             id: text(v, "id"), user: text(v, "user"), alias: text(v, "alias"), desc: text(v, "desc"), group: text(v, "group"), fav: flag(v, "fav"), used: v["used"].as_f64().unwrap_or(0.0), aging: v["aging"].as_f64().unwrap_or(-1.0) as f32,
-            state: text(v, "state"), expired: flag(v, "expired"), launching: text(v, "launching"), presence: int(&v["presence"], "type"), playing: text(&v["presence"], "text"), has_password: flag(v, "hasPassword"), limit: text(v, "limit"), fps: text(v, "fps"), no_afk: flag(v, "noAfk"), rejoin: flag(v, "rejoin"), start_away: flag(v, "startAway"), minimize: flag(v, "minimize"), random: flag(v, "random"),
+            state: text(v, "state"), expired: flag(v, "expired"), launching: text(v, "launching"), presence: int(&v["presence"], "type"), playing: text(&v["presence"], "text"), unsynced: flag(v, "unsynced"), has_password: flag(v, "hasPassword"), limit: text(v, "limit"), fps: text(v, "fps"), no_afk: flag(v, "noAfk"), rejoin: flag(v, "rejoin"), start_away: flag(v, "startAway"), minimize: flag(v, "minimize"), random: flag(v, "random"),
             tags: list(&v["tags"]).iter().filter_map(|x| x.as_str().map(str::to_owned)).collect(), saved_place: text(v, "savedPlace"), saved_job: text(v, "savedJob"), keep_cookie: flag(v, "keepCookie"),
         })
     }
@@ -143,7 +144,9 @@ pub struct App {
     drawn: (f64, std::time::Instant),
     pub shell: Rect, pub open: bool, pub pill: bool, pub leaving: bool, pub exiting: bool,
     pub menu: Option<OpenMenu>, pub layers: Vec<Layer>, pub dialog: Option<Dialog>, pub toasts: Vec<Toast>, pub toast_count: u64,
-    pub loading: Option<Loading>, pub servers: ServerView, pub avatars: AvatarView, pub friends: super::friends::FriendView, pub items: super::items::ItemView, pub proxies: super::proxies::ProxyView, pub find: super::find::FindView, pub icons: Icons, pub control: ControlView, pub set: SettingsView, pub store: Store,
+    pub loading: Option<Loading>, pub servers: ServerView, pub avatars: AvatarView, pub friends: super::friends::FriendView, pub items: super::items::ItemView, pub proxies: super::proxies::ProxyView, pub find: super::find::FindView, pub icons: Icons, pub control: ControlView, /// New questions about Roblox that was opened without the app
+    pub outside: Option<Value>, /// When somebody last pressed Sync
+    pub synced: f64, pub set: SettingsView, pub store: Store,
     pub look_from: (Pal, Tones), pub look_to: (Pal, Tones), pub look_key: String, pub inputs: HashMap<Id, String>,
     remember_at: f64, had_focus: bool, saved_bounds: Option<[i32; 4]>, /** The screens changed, until when it adapts */ screens: f64, pub dropped: Arc<Mutex<Vec<super::drop::Dropped>>>, pub shots: Vec<(f64, String)>, pub steps: Vec<(f64, String)>, pub swap_way: f32, pub keep_count: u64,
 }
@@ -198,7 +201,7 @@ impl App {
             search: String::new(), undos: 0, facts: HashMap::new(), news: 1, drag: None, fresh: String::new(), rows_top: false, show_row: String::new(),
             drawn: (0.0, std::time::Instant::now()),
             shell: Rect::NOTHING, open: false, pill: false, leaving: false, exiting: false, menu: None, layers: vec![], dialog: None, toasts: vec![], toast_count: 0,
-            loading: None, servers: Default::default(), avatars: Default::default(), friends: Default::default(), items: Default::default(), proxies: Default::default(), find: Default::default(), icons: Default::default(), control: Default::default(), set: Default::default(), store: Default::default(),
+            loading: None, servers: Default::default(), avatars: Default::default(), friends: Default::default(), items: Default::default(), proxies: Default::default(), find: Default::default(), icons: Default::default(), control: Default::default(), outside: None, synced: -9.0, set: Default::default(), store: Default::default(),
             look_from: (Pal::day(), tones::NONE), look_to: (Pal::day(), tones::NONE), look_key: String::new(), inputs: HashMap::new(), remember_at: 0.0, had_focus: false, saved_bounds: None, screens: 0.0, dropped: Default::default(), shots: vec![], steps: vec![], swap_way: 1.0, keep_count: 0,
         }
     }
@@ -239,6 +242,7 @@ impl App {
                 }
             }
         }
+        self.ask_outside();
         let now = motion::now();
         while let Some(i) = self.timers.iter().position(|t| t.0 <= now) { let (_, act) = self.timers.remove(i); act(self) }
         if let Some(next) = self.timers.iter().map(|t| t.0).min_by(f64::total_cmp) { self.ctx.request_repaint_after_secs((next - now).max(0.0) as f32) }
@@ -256,6 +260,8 @@ impl App {
             "control" => for (key, place) in [("status", &mut self.control.status), ("relaunch", &mut self.control.relaunch), ("rejoin", &mut self.control.rejoin), ("afk", &mut self.control.afk), ("afkWaits", &mut self.control.afk_waits)] { if let Some(now) = data[key].as_str() { *place = now.to_owned() } },
             "toast" => { let kind = match text(&data, "kind").as_str() { "ok" => "ok", "warn" => "warn", "bad" => "bad", _ => "info" }; self.toast(Toast::new(kind, text(&data, "text")).title(text(&data, "title"))) }
             "history" => self.history_news(&data),
+            "outside" => self.outside_news(data),
+            "answered" => self.answered(&data),
             "timer" => self.timer_news(&data),
             "prompt" => self.question(data),
             "progress" => self.progress(&data),

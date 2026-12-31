@@ -3,11 +3,11 @@ use super::account::{Account, SAVED_JOB, SAVED_PLACE};
 use super::accounts::{self, Login, State};
 use super::destination::{Destination, place_in};
 use super::tools::{Gate, Json, Stop, lock, together};
-use super::{Fail, Out, account_control, afk, avatars, backup, cleanup, client_settings, closing, discord, engine, friends, game_store, history, in_use, inventory, launcher, live, local, log, multi_roblox, packs, paths, places, players, playtime, presence, private_servers, problem, program, servers, settings, setup, shell, stage, theme, ui, updater, watcher};
+use super::{Fail, Out, account_control, afk, avatars, backup, cleanup, client_settings, closing, discord, engine, friends, game_store, history, in_use, inventory, launcher, live, local, log, multi_roblox, outside, packs, paths, places, players, playtime, presence, private_servers, problem, program, servers, settings, setup, shell, stage, theme, ui, updater, watcher};
 use crate::browsers::{self, Job, scraper};
 use base64::Engine;
 use serde_json::{Value, json};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -402,10 +402,9 @@ fn launching(op: &str, a: &Arguments) -> Out<Value> {
 
         "players" => {
             let (ids, what) = (a.ids(), a.text("do"));
-            let trackers: HashSet<_> = accounts::all().iter().filter(|account| ids.contains(&account.id())).map(|account| account.read(|data| data.tracker.clone())).filter(|tracker| !tracker.is_empty()).collect();
 
             let mut found = if what == "close" { players::every() } else { players::all() };
-            found.retain(|player| ids.is_empty() || trackers.contains(&player.tracker));
+            found.retain(|player| if ids.is_empty() { what != "minimize" || player.obeys() } else { player.account().is_some_and(|account| ids.contains(&account.id())) });
             if found.is_empty() { return problem("Roblox is not running") }
 
             match what.as_str() {
@@ -450,7 +449,9 @@ fn windows(op: &str, a: &Arguments) -> Out<Value> {
         "instances.do" => {
             let wanted: Vec<_> = a.get("windows").items().iter().filter_map(Json::whole).collect();
             let mut found = players::all();
-            found.retain(|player| wanted.is_empty() || wanted.contains(&i64::from(player.id)));
+            // Without a pick it means every window the settings count for. Only closing and showing are for all.
+            let all = matches!(a.text("do").as_str(), "close" | "show" | "back");
+            found.retain(|player| if wanted.is_empty() { all || player.obeys() } else { wanted.contains(&i64::from(player.id)) });
             if found.is_empty() { return problem(if wanted.is_empty() { "Roblox is not running" } else { "This window is closed already" }) }
 
             let done = match a.text("do").as_str() {
@@ -462,6 +463,18 @@ fn windows(op: &str, a: &Arguments) -> Out<Value> {
                 _ => return problem("Unknown request"),
             };
             return Ok(done.into());
+        }
+
+        // Windows that were opened without this app and have a no
+        "instances.sync" => {
+            let done = outside::sync(&a.many()?);
+            if done == 0 { return problem("This window is closed already") }
+            return Ok(done.into());
+        }
+
+        "instances.follow" => {
+            let wanted: Vec<_> = a.get("windows").items().iter().filter_map(Json::whole).map(|id| id as u32).collect();
+            return Ok(outside::answer(&wanted, a.flag("on"), a.flag("ignored")).into());
         }
 
         "instances.grid" => return Ok(stage::grid(&players::all(), windows::Win32::Foundation::HWND(shell::owner() as _))?.into()),

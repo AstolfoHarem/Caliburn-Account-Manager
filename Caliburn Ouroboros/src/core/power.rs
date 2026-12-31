@@ -34,19 +34,22 @@ pub fn tick(players: &[Arc<Player>]) {
     let front = players::in_front();
     let mut state = lock(&STATE);
     // Some may still be slowed down by a copy of the app that was ended before it could undo that. Nobody knows which, so all are set once.
-    let left = state.is_none() && on("Saving");
+    let first = state.is_none();
+    let left = first && on("Saving");
     let State { windows, quiet, next_sound } = state.get_or_insert_default();
     windows.retain(|id, _| players.iter().any(|player| player.id == *id));
 
     for player in players {
-        let account = player.account();
+        // The settings do not count for every window. One they stopped to count for goes back to normal here.
+        let obeys = player.obeys();
+        let account = player.account().filter(|_| obeys);
         let applied = windows.entry(player.id).or_default();
 
         player.name(account.as_deref().and_then(name_of).as_deref());
 
         // Without a window yet it is still loading, and would only take longer.
         applied.opened = applied.opened || player.has_window();
-        let saving = applied.opened && player.id != front && (on("SavePower") || account.as_deref().is_some_and(super::account_control::minimizes) && player.is_minimized());
+        let saving = applied.opened && obeys && player.id != front && (on("SavePower") || player.is_minimized() && super::account_control::minimizes(player));
         if saving != applied.saving || left {
             applied.saving = saving;
             if let Err(error) = save_power(player.id, saving) { log::warn(&format!("Efficiency mode of Roblox {}: {error}", player.id)) }
@@ -66,16 +69,17 @@ pub fn tick(players: &[Arc<Player>]) {
     // Sounds. A game can open a new one at any time, so they are looked at again now and then.
     let ours = on("Muted");
     if !on("MuteBackground") && !ours { return }
-    let wanted: Vec<u32> = if on("MuteBackground") { players.iter().map(|player| player.id).filter(|id| *id != front).collect() } else { vec![] };
+    let wanted: Vec<u32> = if on("MuteBackground") { players.iter().filter(|player| player.id != front && player.obeys()).map(|player| player.id).collect() } else { vec![] };
     // One that was closed while it was muted keeps its place in the volume mixer for a moment. Windows gives the next Roblox the same sound, so it is turned on there too.
     let closed: Vec<u32> = quiet.iter().copied().filter(|id| players.iter().all(|player| player.id != *id)).collect();
     if players.is_empty() && closed.is_empty() { return }
     if wanted == *quiet && next_sound.is_some_and(|next| Instant::now() < next) { return }
     *next_sound = Some(Instant::now() + Duration::from_secs(4));
-    *quiet = wanted.clone();
+    let before = std::mem::replace(quiet, wanted.clone());
 
     if !wanted.is_empty() { settings::set("Performance", "Muted", "true") }
-    let all: Vec<u32> = players.iter().map(|player| player.id).chain(closed).collect();
+    // Whoever turned the sound of another one off in Windows wants it that way.
+    let all: Vec<u32> = players.iter().filter(|player| first || player.obeys() || before.contains(&player.id)).map(|player| player.id).chain(closed).collect();
     let found = match mute(&all, &wanted) { Ok(found) => found, Err(error) => return log::warn(&format!("Muting: {error}")) };
     // Only when a sound was really turned on again. Without any it waits for the next Roblox.
     if found > 0 && wanted.is_empty() && !on("MuteBackground") { settings::set("Performance", "Muted", "false") }
@@ -93,7 +97,7 @@ pub fn end(players: &[Arc<Player>]) {
     }
 
     settings::set("Performance", "Saving", "false");
-    if on("Muted") && mute(&players.iter().map(|player| player.id).chain(quiet).collect::<Vec<_>>(), &[]).is_ok_and(|found| found > 0) { settings::set("Performance", "Muted", "false") }
+    if on("Muted") && mute(&players.iter().filter(|player| player.obeys()).map(|player| player.id).chain(quiet).collect::<Vec<_>>(), &[]).is_ok_and(|found| found > 0) { settings::set("Performance", "Muted", "false") }
 }
 
 /// What is written on the window of an account.

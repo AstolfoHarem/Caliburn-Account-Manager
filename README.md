@@ -64,6 +64,12 @@ Anti-AFK, Auto Rejoin, performance and Discord are off until you turn them on. M
 - Server sync keeps accounts in the same server as your main account.
 - Close one account's Roblox or all of them, also the ones that hang without a window.
 
+### Roblox opened without the app
+
+- Joined a game in the browser? The account still shows as Running, and you can close it from the app.
+- A notification asks if your settings count for it: minimizing, muting, grid and the rest. With No, the window is left alone.
+- These games stay out of the history, play time, Discord messages and screenshots, unless you press Sync next to the account.
+
 ### Anti-AFK
 
 - Presses one key shortly before Roblox would kick: zoom, jump or walk. Every 17 minutes, or your own interval.

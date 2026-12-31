@@ -35,6 +35,7 @@ pub mod live;
 pub mod local;
 pub mod log;
 pub mod multi_roblox;
+pub mod outside;
 pub mod packs;
 pub mod paths;
 pub mod pictures;

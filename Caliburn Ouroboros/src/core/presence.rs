@@ -47,6 +47,11 @@ pub fn look(users: &[i64], login: Option<&Account>, quietly: bool) -> Out<(HashM
     Ok((found, None))
 }
 
+/// It just left its game here, so what Roblox said before is over. The next look tells the rest.
+pub fn left(account: &Account) {
+    if account.edit(|data| { let over = data.presence.as_ref().is_some_and(|presence| presence.kind == Kind::InGame); if over { data.presence = None } over }) { accounts::changed(account.user_id) }
+}
+
 pub fn of(user: i64, login: Option<&Account>) -> Out<Option<Presence>> { Ok(get(&[user], login)?.remove(&user)) }
 
 /// Refreshes the dots in the list. Asked = somebody pressed the button for it.

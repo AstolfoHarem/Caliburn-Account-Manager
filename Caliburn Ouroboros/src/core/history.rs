@@ -83,7 +83,9 @@ fn add(account: &Account, at: i64, mut entry: Value) {
 /// Whether this window is in a game as far as the history knows.
 pub fn inside(player: u32) -> bool { lock(&INSIDE).as_ref().is_some_and(|all| all.contains_key(&player)) }
 /// A window got into a game.
-pub fn enter(player: u32) { lock(&INSIDE).get_or_insert_default().insert(player, Instant::now()); }
+pub fn enter(player: u32, since: Instant) { lock(&INSIDE).get_or_insert_default().insert(player, since); }
+/// What it does from now on is no longer noted.
+pub fn forget(player: u32) { lock(&INSIDE).get_or_insert_default().remove(&player); }
 
 pub fn joined(account: &Account, at: i64, place: i64, game: &str, back: bool) { add(account, at, json!({ "kind": if back { "back" } else { "joined" }, "place": place, "game": game })) }
 

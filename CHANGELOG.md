@@ -1,5 +1,15 @@
 # Changelog
 
+## 5.4.0
+
+- Roblox opened without the app, for example from the browser, is recognized: its account shows as Running, and you can close it from the app
+- A notification asks if your Caliburn settings count for that Roblox. Yes uses the settings of the account, or the general ones if it has none: minimizing, muting, efficiency mode, grid and so on. No only shows the status, and the window is left alone
+- You can change the answer later in Account control > Instances
+- Games joined without the app are not in History, play time, Discord messages or screenshots
+- Sync button next to the star, for accounts with a No: from then on that Roblox counts like one the app started, with History, play time, Discord and screenshots if they are on. It goes away after the click and when that Roblox closes
+- Fixed: two Roblox windows opened in the same moment could be mixed up
+- Fixed: a file was missing for a moment while it was saved, so a power cut right then could lose the newest changes
+
 ## 5.3.1
 
 - Fixed: Send now in Discord also sent screenshots when Screenshots was off

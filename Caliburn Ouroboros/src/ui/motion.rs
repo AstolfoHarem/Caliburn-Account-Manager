@@ -23,7 +23,9 @@ pub fn begin(ctx: &Context, still: bool, asleep: bool, waited: f64) {
     })
 }
 pub fn end(ctx: &Context) { if motion(|m| (m.busy || m.turning) && !m.asleep) { ctx.request_repaint() } }
-/// Whether nothing but small things that turn moved in the last picture.
+/// Whether anything moved in the last picture.
+pub fn moving() -> bool { motion(|m| m.busy || m.turning) }
+/// Whether nothing but small things that turn moved in it.
 pub fn calm() -> bool { motion(|m| m.turning && !m.busy) }
 /// Something that draws its own movement.
 pub fn keep() { motion(|m| m.busy = true) }

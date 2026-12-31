@@ -317,6 +317,10 @@ CPU limit	Лимит CPU
 Copy Job ID	Копировать Job ID
 Copied	Скопировано
 Window settings	Настройки окна
+Apply Caliburn settings?	Применить настройки Caliburn?
+Apply Caliburn settings	Применить настройки Caliburn
+Don't apply settings	Не применять настройки
+Sync	Синхронизировать
 This window belongs to no account in the list	Это окно не относится ни к одному аккаунту в списке
 Method	Способ
 Press a key	Нажимать клавишу

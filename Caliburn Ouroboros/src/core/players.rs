@@ -7,7 +7,7 @@ use super::{Out, log, settings};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use windows::Wdk::System::SystemInformation::{NtQuerySystemInformation, SYSTEM_INFORMATION_CLASS};
@@ -159,6 +159,12 @@ const OPEN: u8 = 0;
 const BUTTON: u8 = 1;
 const RULE: u8 = 2;
 
+/// Whether the settings count for a window: nobody knows yet, it was started here, or what somebody said.
+const UNKNOWN: u8 = 0;
+const STARTED: u8 = 1;
+const YES: u8 = 2;
+const NO: u8 = 3;
+
 /// How a title from this app begins.
 pub const NAMED: &str = "Roblox - ";
 
@@ -166,6 +172,12 @@ pub const NAMED: &str = "Roblox - ";
 pub struct Player {
     pub id: u32,
     pub tracker: String,
+    /// Who joined with it, as its log says. Only for windows that were not started here.
+    user: AtomicI64,
+    /// Started here, so its games are noted. What somebody joins without this app stays out of History, play time and Discord.
+    noted: AtomicBool,
+    /// Whether the settings count for it.
+    follows: AtomicU8,
     pub started: SystemTime,
     /// Started with Windows, only to sit in the tray.
     pub tray: bool,
@@ -274,7 +286,31 @@ impl Player {
     /// Its window was closed. From the last look at all of them, so it costs nothing.
     pub fn left(&self) -> bool { let (shown, last) = *lock(&self.seen); shown && last.elapsed().as_secs_f64() > names().2 }
 
-    pub fn account(&self) -> Option<Login> { if self.tracker.is_empty() { None } else { accounts::all().into_iter().find(|account| account.read(|data| data.tracker == self.tracker)) } }
+    /// Whose window it is: the account it was started for, or else the one that joined with it.
+    pub fn account(&self) -> Option<Login> { self.started_for().or_else(|| match self.user() { 0 => None, user => accounts::find_user(user) }) }
+    pub fn started_for(&self) -> Option<Login> { if self.tracker.is_empty() { None } else { accounts::all().into_iter().find(|account| account.read(|data| data.tracker == self.tracker)) } }
+    pub fn belongs_to(&self, account: &Account) -> bool { self.user() == account.user_id || !self.tracker.is_empty() && account.read(|data| data.tracker == self.tracker) }
+    pub fn user(&self) -> i64 { self.user.load(Ordering::Relaxed) }
+    pub fn noted(&self) -> bool { self.noted.load(Ordering::Relaxed) }
+    pub fn note(&self) { self.noted.store(true, Ordering::Relaxed) }
+    pub fn stop_noting(&self) -> bool { self.noted.swap(false, Ordering::Relaxed) }
+    fn followed(&self) -> u8 {
+        let known = self.follows.load(Ordering::Relaxed);
+        if known != UNKNOWN || self.started_for().is_none() { return known }
+        self.follows.store(STARTED, Ordering::Relaxed);
+        STARTED
+    }
+    /// Whether the settings count for it: it was started here, or somebody said yes.
+    pub fn obeys(&self) -> bool { matches!(self.followed(), STARTED | YES) }
+    /// Opened without this app.
+    pub fn outside(&self) -> bool { self.followed() != STARTED }
+    pub fn unanswered(&self) -> bool { self.followed() == UNKNOWN }
+    /// Somebody said no, or nobody answered.
+    pub fn left_out(&self) -> bool { self.followed() == NO }
+    pub fn answer(&self, yes: bool) { if self.outside() { self.follows.store(if yes { YES } else { NO }, Ordering::Relaxed) } }
+    pub fn ask_again(&self) { if self.outside() { self.follows.store(UNKNOWN, Ordering::Relaxed) } }
+    /// The one before.
+    pub fn set_user(&self, user: i64) -> i64 { self.user.swap(user, Ordering::Relaxed) }
 
     /// One in the background place is out of sight already.
     pub fn minimize(&self) -> bool { self.window().is_some_and(|window| unsafe { !IsIconic(window).as_bool() && !super::stage::is_away(self) && ShowWindowAsync(window, SW_MINIMIZE).as_bool() }) }
@@ -344,7 +380,7 @@ pub fn every() -> Vec<Arc<Player>> {
             continue;
         }
 
-        players.insert(id, Arc::new(Player { id, tracker: tracker_of(&command), goal: Destination::of_command(&command), started, tray: command.to_lowercase().contains("--launch-to-tray"), process, seen: Mutex::new((false, Instant::now())), named: Mutex::new(None), ended: AtomicU8::new(OPEN), last: Mutex::new(None) }));
+        players.insert(id, Arc::new(Player { id, tracker: tracker_of(&command), user: AtomicI64::new(0), noted: AtomicBool::new(false), follows: AtomicU8::new(UNKNOWN), goal: Destination::of_command(&command), started, tray: command.to_lowercase().contains("--launch-to-tray"), process, seen: Mutex::new((false, Instant::now())), named: Mutex::new(None), ended: AtomicU8::new(OPEN), last: Mutex::new(None) }));
     }
 
     for player in players.values() { if player.window().is_some() { *lock(&player.seen) = (true, Instant::now()) } }
@@ -357,11 +393,7 @@ pub fn every() -> Vec<Arc<Player>> {
 /// New Roblox versions pass the whole link, old ones used -b.
 pub fn tracker_of(command: &str) -> String { regex!(r"(?i)(?:browsertrackerid:|(?:^|\s)-b\s+)(\d+)").captures(command).map(|found| found[1].to_string()).unwrap_or_default() }
 
-pub fn of(account: &Account) -> Vec<Arc<Player>> {
-    let tracker = account.read(|data| data.tracker.clone());
-    if tracker.is_empty() { return vec![] }
-    every().into_iter().filter(|player| player.tracker == tracker).collect()
-}
+pub fn of(account: &Account) -> Vec<Arc<Player>> { every().into_iter().filter(|player| player.belongs_to(account)).collect() }
 
 pub fn close(players: &[Arc<Player>]) { together(players, |player| player.close()); }
 

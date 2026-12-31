@@ -317,6 +317,10 @@ CPU limit	Batas CPU
 Copy Job ID	Salin Job ID
 Copied	Disalin
 Window settings	Pengaturan jendela
+Apply Caliburn settings?	Terapkan pengaturan Caliburn?
+Apply Caliburn settings	Terapkan pengaturan Caliburn
+Don't apply settings	Jangan terapkan pengaturan
+Sync	Sinkronkan
 This window belongs to no account in the list	Jendela ini bukan milik akun di daftar
 Method	Metode
 Press a key	Tekan tombol

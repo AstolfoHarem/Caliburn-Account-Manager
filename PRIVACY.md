@@ -46,7 +46,7 @@ There is no telemetry, no remote control and no way for another program to ask t
 
 ## Other things it reads or changes
 
-- Roblox logs in `%LOCALAPPDATA%\Roblox\logs` for Server Sync and the watcher. They stay on your PC.
+- Roblox logs in `%LOCALAPPDATA%\Roblox\logs`, to see which account is in which game and when it disconnects, also for Roblox opened without this app. They stay on your PC. Games joined without the app are not put into the history, play time, Discord messages or screenshots unless you press Sync.
 - `GlobalBasicSettings` of Roblox, if you change the frame rate limit, and `ClientAppSettings.json` in the Roblox folder, if you use your own file.
 - With Roblox cleanup, only what you picked: the cache of Roblox (`rbx-storage` and its folder for temporary files), versions of Roblox that are not in use and leftover installer files, logs and crash reports of Roblox, and leftover profiles of login browsers. Accounts, the Roblox login and settings are not touched.
 - The Windows startup entry, if you turn on "Start with Windows".

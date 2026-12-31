@@ -24,12 +24,12 @@ pub struct ControlView {
 
 /// An open Roblox window.
 #[derive(Clone)]
-struct Window { id: i64, account: String, state: String, game: String, job: String, reason: String, private: bool, away: bool, minimized: bool, limit: String, afk: Option<i64>, playing: i64, memory: i64, cpu: Option<f64>, tries: i64, next: Option<i64> }
+struct Window { id: i64, account: String, state: String, game: String, job: String, reason: String, private: bool, away: bool, minimized: bool, limit: String, afk: Option<i64>, playing: i64, memory: i64, cpu: Option<f64>, tries: i64, next: Option<i64>, /** opened without the app, and whether the settings count for it */ outside: bool, follows: bool }
 impl Window {
     fn read(v: &Value) -> Window {
         Window {
             id: int(v, "window"), account: text(v, "id"), state: text(v, "state"), game: text(v, "game"), job: text(v, "job"), reason: text(v, "reason"), private: flag(v, "private"), away: flag(v, "away"), minimized: flag(v, "minimized"),
-            limit: v["limit"].as_f64().map_or(String::new(), number), afk: v["afk"].as_i64(), playing: int(v, "playing"), memory: int(v, "memory"), cpu: v["cpu"].as_f64(), tries: int(v, "tries"), next: v["next"].as_i64(),
+            limit: v["limit"].as_f64().map_or(String::new(), number), afk: v["afk"].as_i64(), playing: int(v, "playing"), memory: int(v, "memory"), cpu: v["cpu"].as_f64(), tries: int(v, "tries"), next: v["next"].as_i64(), outside: flag(v, "outside"), follows: flag(v, "follows"),
         }
     }
     /// What it is doing, and the color for it.
@@ -107,6 +107,10 @@ impl App {
         if self.control.handle_asked + 2.0 <= now { self.control.handle_asked = now; self.ask("watcher.handle", json!({}), |app, v| if let Ok(v) = v { app.control.handle = v.as_str().unwrap_or_default().to_owned() }) }
         self.ctx.request_repaint_after_secs((self.control.handle_asked + 2.0 - now).clamp(0.2, 2.0) as f32)
     }
+    /// Its Roblox counts like one that was started here from now on.
+    pub fn sync(&mut self, a: &Account) { self.synced = motion::now(); self.call("instances.sync", json!({"ids": [a.id]}), |app, _| app.control.asked = 0.0) }
+    /// Whether the settings count for a window that was opened without this app.
+    pub fn follow_settings(&mut self, window: i64, on: bool, ignored: bool) { self.call("instances.follow", json!({"windows": [window], "on": on, "ignored": ignored}), |app, _| app.control.asked = 0.0) }
     fn windows_do(&mut self, windows: Vec<i64>, what: &'static str) {
         self.call("instances.do", json!({"windows": windows, "do": what}), move |app, n| {
             app.control.asked = 0.0;
@@ -216,6 +220,7 @@ impl App {
             if !others.is_empty() { let id = w.id; let n = others.len(); o.push(Opt::new(if n > 1 { format!("Send {n} accounts here") } else { format!("Send {} here", self.account(&others[0]).map(|a| self.name(&a)).unwrap_or_default()) }, "users").run(move |app| app.call("instances.join", json!({"window": id, "ids": others}), |app, v| app.report_launch(&v)))) }
             if !w.job.is_empty() { let job = w.job.clone(); o.push(Opt::new("Copy Job ID", "copy").run(move |app| { app.ctx.copy_text(job.clone()); app.ok("Copied") })) }
         }
+        if w.outside { let (id, on) = (w.id, !w.follows); o.push(Opt::new(if on { "Apply Caliburn settings" } else { "Don't apply settings" }, if on { "check" } else { "x" }).run(move |app| app.follow_settings(id, on, false))) }
         if let Some(a) = account { o.push(Opt::new("Window settings", "settings").run(move |app| app.window_settings(vec![a.clone()]))) }
         if o.len() == 1 { return self.toast(super::layers::Toast::new("info", "This window belongs to no account in the list")) }
         self.point_menu(o)

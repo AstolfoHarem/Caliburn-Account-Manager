@@ -566,6 +566,12 @@ impl Toast {
     pub fn button(self, text: &str, icon: &'static str, pink: bool, run: impl Fn(&mut App) + 'static) -> Toast { Toast { button: Some((text.into(), icon, pink, Rc::new(run))), ..self } }
 }
 
+/// What a notification is written on.
+pub fn notice_back(p: &egui::Painter, r: Rect) {
+    shadow(p, r, 17.0, 10.0, 26.0, rgba(0x00000088));
+    gradient(p, r, 17.0, 108.0, &[(0.0, rgb(0x623048)), (0.3, rgb(0x251622)), (1.0, rgb(0x150c18))]);
+}
+
 impl App {
     pub fn ok(&mut self, text: impl Into<String>) { self.toast(Toast::new("ok", text)) }
     pub fn bad(&mut self, text: &str) { if !text.is_empty() { self.toast(Toast::new("bad", text)) } }
@@ -612,8 +618,7 @@ impl App {
                 moved(ui, r.center(), scale, vec2(shift * r.width(), 0.0), |ui| {
                     let c = pal();
                     let p = ui.painter().clone();
-                    shadow(&p, r, 17.0, 10.0, 26.0, rgba(0x00000088));
-                    gradient(&p, r, 17.0, 108.0, &[(0.0, rgb(0x623048)), (0.3, rgb(0x251622)), (1.0, rgb(0x150c18))]);
+                    notice_back(&p, r);
                     let color = match t.kind { "ok" => c.good, "warn" => c.warn, "bad" => c.bad, _ => c.pink };
                     if t.time > 0.0 { let low = p.with_clip_rect(Rect::from_min_max(pos2(r.left(), r.bottom() - 3.0), pos2(r.left() + r.width() * t.left / t.time, r.bottom())).intersect(p.clip_rect())); low.rect_filled(r, 17.0, c.pink); }
                     border(&p, r, 17.0, 1.0, if t.kind == "bad" { signa(0xff958fa8) } else { rgba(0xff9bbc99) });

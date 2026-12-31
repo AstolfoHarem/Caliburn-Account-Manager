@@ -56,6 +56,13 @@ fn here(account: &Account) -> Option<Option<Presence>> {
     }
 }
 
+/// The game an account is in on this PC, for the dot in the list. Costs no question to Roblox.
+pub fn playing(account: &Account) -> Option<Presence> {
+    let mut found = here(account)??;
+    found.text = found.place.and_then(live::known_name);
+    Some(found)
+}
+
 /// Where accounts of this PC are playing. Their windows tell it right away, and so do their logs;
 /// only the others are asked about themselves, since their privacy settings may hide it from others.
 pub fn find(accounts: &[Login]) -> Out<HashMap<i64, Presence>> {
@@ -264,13 +271,20 @@ fn alone(name: &str, busy: &'static AtomicBool, work: impl FnOnce() -> Out + Sen
 
 /// Accounts with this field are minimized once they are in a game.
 pub const MINIMIZES: &str = "MinimizeJoined";
-pub fn minimizes(account: &Account) -> bool { on("MinimizePicked") && !account.field(MINIMIZES).is_empty() }
+/// Whether a window is minimized once it is in its game. One that was opened without this app takes what counts for the others when its account has no settings of its own.
+pub fn minimizes(player: &Player) -> bool {
+    if !on("MinimizePicked") || !player.obeys() { return false }
+    let account = player.account();
+    let picked = |account: &Account| !account.field(MINIMIZES).is_empty();
+    if account.as_deref().is_some_and(picked) { return true }
+    player.outside() && !account.is_some_and(|account| accounts::has_own(&account)) && accounts::all().iter().any(|account| picked(account))
+}
 
 /// Whether a Roblox is in its game. Without a log to read it takes a minute.
 pub fn joined(player: &Player) -> bool { match live::phase_of(player.id) { Some(live::Phase::Playing) => true, Some(live::Phase::Starting) | None => player.seconds() > 60.0, _ => false } }
 
 /// Minimizes every window nobody is using.
-pub fn keep_minimized(players: &[Arc<Player>]) { for player in players { if !player.is_minimized() && !in_use::using(player.id) && player.minimize() { in_use::minimized(player.id) } } }
+pub fn keep_minimized(players: &[Arc<Player>]) { for player in players { if !player.is_minimized() && player.obeys() && !in_use::using(player.id) && player.minimize() { in_use::minimized(player.id) } } }
 
 /// Minimizes a Roblox once it is in its game.
 fn minimize_joined(players: &[Arc<Player>]) {
@@ -279,8 +293,9 @@ fn minimize_joined(players: &[Arc<Player>]) {
     done.retain(|id| players.iter().any(|player| player.id == *id));
     for player in players.iter().filter(|player| !player.tray) {
         if done.contains(&player.id) { continue }
-        if !joined(player) || player.window().is_none() { continue }
-        if player.account().is_some_and(|account| minimizes(&account)) {
+        // Without an answer it is not over yet.
+        if !player.obeys() || !joined(player) || player.window().is_none() { continue }
+        if minimizes(player) {
             // Whoever plays in it already keeps it open. It is minimized once they are done.
             if in_use::using(player.id) { continue }
             super::stage::shrink(player, players);
@@ -296,9 +311,9 @@ pub fn limit(players: &[Arc<Player>]) {
     let limit = settings::number("AccountControl", "MaximumInstances", 0.0, 100.0) as usize;
 
     if on("AutoCloseExcess") && limit > 0 {
-        let mut newest = players.to_vec();
+        let mut newest: Vec<_> = players.iter().filter(|player| player.obeys()).cloned().collect();
         newest.sort_by_key(|player| std::cmp::Reverse(player.started));
-        for player in newest.iter().take(players.len().saturating_sub(limit)) { player.kill(&format!("more than {limit} windows")) }
+        for player in newest.iter().take(newest.len().saturating_sub(limit)) { player.kill(&format!("more than {limit} windows")) }
     }
 }
 

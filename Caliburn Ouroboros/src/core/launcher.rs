@@ -15,17 +15,14 @@ use std::time::{Duration, Instant};
 
 static QUEUE: Mutex<Option<Stop>> = Mutex::new(None);
 static PREPARING: Mutex<()> = Mutex::new(());
-static RUNNING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static RUNNING: Mutex<Vec<i64>> = Mutex::new(Vec::new());
 /// The installed Roblox version, or the one typed into the arguments window.
 static VERSION: Mutex<String> = Mutex::new(String::new());
 
 pub fn version() -> String { lock(&VERSION).clone() }
 pub fn set_version(version: &str) { *lock(&VERSION) = version.into() }
 
-pub fn running(account: &Account) -> bool {
-    let tracker = account.read(|data| data.tracker.clone());
-    !tracker.is_empty() && lock(&RUNNING).contains(&tracker)
-}
+pub fn running(account: &Account) -> bool { lock(&RUNNING).contains(&account.user_id) }
 
 /// When each account was started last.
 static STARTS: Mutex<Option<HashMap<i64, Instant>>> = Mutex::new(None);
@@ -45,18 +42,15 @@ pub fn busy() -> bool { lock(&QUEUE).is_some() }
 
 /// Notes which accounts have a window now.
 pub fn watch(players: &[Arc<Player>]) {
-    let now: Vec<_> = players.iter().map(|player| player.tracker.clone()).filter(|tracker| !tracker.is_empty()).collect::<HashSet<_>>().into_iter().collect();
+    let now: Vec<_> = players.iter().filter_map(|player| player.account()).map(|account| account.user_id).collect::<HashSet<_>>().into_iter().collect();
 
     let before = {
         let mut running = lock(&RUNNING);
-        if now.len() == running.len() && now.iter().all(|tracker| running.contains(tracker)) { return }
+        if now.len() == running.len() && now.iter().all(|user| running.contains(user)) { return }
         std::mem::replace(&mut *running, now.clone())
     };
 
-    for account in accounts::all() {
-        let tracker = account.read(|data| data.tracker.clone());
-        if !tracker.is_empty() && now.contains(&tracker) != before.contains(&tracker) { accounts::changed(account.user_id) }
-    }
+    for user in now.iter().filter(|user| !before.contains(user)).chain(before.iter().filter(|user| !now.contains(user))) { accounts::changed(*user) }
 }
 
 pub fn cancel() { if let Some(queue) = lock(&QUEUE).as_ref() { queue.stop() } }
@@ -135,6 +129,7 @@ fn start(account: &Login, destination: &Destination, close_last: bool, may_ask: 
     }
 
     let tracker = account.tracker();
+    if may_ask { super::live::started_here(account) }
 
     if destination.job.is_empty() && destination.follow == 0 && !destination.private() && random(account) { destination.job = servers::shuffle(destination.place)?.unwrap_or_default() }
 

@@ -116,6 +116,7 @@ fn watch() {
                 launcher::watch(&players);
                 multi_roblox::close_tray();
                 live::tick(&players);
+                super::outside::tick(&players);
                 account_control::tick(&players);
                 power::tick(&players);
                 super::client_settings::tick();

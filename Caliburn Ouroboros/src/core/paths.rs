@@ -5,9 +5,8 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
-use windows::Win32::Storage::FileSystem::{REPLACE_FILE_FLAGS, ReplaceFileW};
 use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_LocalAppData, FOLDERID_ProgramFilesX86, FOLDERID_Programs, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
-use windows::core::{GUID, HSTRING};
+use windows::core::GUID;
 
 static APP: LazyLock<PathBuf> = LazyLock::new(|| std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf)).unwrap_or_default());
 static DATA: Mutex<Option<PathBuf>> = Mutex::new(None);
@@ -104,7 +103,8 @@ pub fn write_safely(file: &Path, data: &[u8]) -> Out {
     drop(stream);
 
     for attempt in 0.. {
-        let done = if file.exists() { unsafe { ReplaceFileW(&HSTRING::from(file), &HSTRING::from(temporary.as_path()), None, REPLACE_FILE_FLAGS(0), None, None) }.map_err(super::Fail::from) } else { fs::rename(&temporary, file).map_err(super::Fail::from) };
+        // In one step. ReplaceFileW leaves a moment without any file.
+        let done = fs::rename(&temporary, file).map_err(super::Fail::from);
         // A sync program or virus scanner can hold the file for a moment.
         if done.is_ok() || attempt == 4 { return done }
         pause(100);

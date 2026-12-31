@@ -33,7 +33,7 @@ static QUESTIONS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static BEFORE_ALL: extern "C" fn() = { extern "C" fn before() { if pretend::played() { std::process::exit(0) } } before };
 
 macro_rules! groups { ($($name:ident)*) => { $(#[test] fn $name() { run(stringify!($name), checks::$name) })* } }
-groups! { play_time closing_time staying_closed themes keeping_minimized small_windows trying_forever frozen_windows outage long_logs minimizing files logins listing groups_and_tags looking_back friends_and_items backups destinations launching frame_rates games_and_servers saved storage people watching several_windows one_copy control relaunching relaunching_windows no_freeze sound_after_muting fewer_requests names_and_limits coming_back stopping_to_come_back messages undoing own_desktop updates installing requests pictures_and_photos network formats at_once }
+groups! { joined_outside same_second own_joins asked_windows synced_windows play_time closing_time staying_closed themes keeping_minimized small_windows trying_forever frozen_windows outage long_logs minimizing files logins listing groups_and_tags looking_back friends_and_items backups destinations launching frame_rates games_and_servers saved storage people watching several_windows one_copy control relaunching relaunching_windows no_freeze sound_after_muting fewer_requests names_and_limits coming_back stopping_to_come_back messages undoing own_desktop updates installing requests pictures_and_photos network formats at_once }
 
 // These need more than this program: the .NET version, a hidden desktop, or the internet. Started by hand with --ignored.
 macro_rules! by_hand { ($($name:ident)*) => { $(#[test] #[ignore] fn $name() { run(stringify!($name), by_hand::$name) })* } }
@@ -49,13 +49,16 @@ fn run(name: &str, checks: fn()) {
     assert!(run.status.success(), "{name} failed\n{text}\n{}", String::from_utf8_lossy(&run.stderr));
 }
 
+/// Its own for every run, because several run at once.
+fn startup_key() -> &'static str { static KEY: std::sync::OnceLock<String> = std::sync::OnceLock::new(); KEY.get_or_init(|| format!(r"Software\CaliburnTestsNothingHere\{}", std::process::id())) }
+
 fn run_here(name: &str, checks: fn()) {
     let folder = std::env::current_exe().unwrap().parent().unwrap().join("checks").join(format!("{name}-{}", std::process::id()));
     let start = Instant::now();
     fs::create_dir_all(&folder).unwrap();
     paths::choose(Some(&folder.join("data").to_string_lossy())).unwrap();
     pretend::install(&folder, true).unwrap();
-    engine::use_startup_key(r"Software\CaliburnTestsNothingHere");
+    engine::use_startup_key(startup_key());
     *lock(&shell::PRETEND_CLIPBOARD) = Some(String::new());
 
     connect(|name, data| {
@@ -71,6 +74,7 @@ fn run_here(name: &str, checks: fn()) {
     if let Err(error) = ui::guarded(|| { checks(); Ok(()) }) { check_with("ran to the end", false, error) }
 
     end_players();
+    let _ = shell::delete_user_key(startup_key());
     multi_roblox::stop();
     multi_roblox::release_cookies();
     pause(300);
@@ -120,7 +124,11 @@ fn group(id: &str) -> String { one(id).read(|data| data.group.clone()) }
 fn to(place: i64) -> Destination { Destination::to_place(place) }
 fn parse(place: &str, job: &str) -> Out<Destination> { Destination::parse(place, job, None) }
 fn windows(players: &[Arc<Player>]) -> bool { players.iter().all(|player| player.window().is_some()) }
-fn saved_text() -> String { cryptography::read(&fs::read(paths::accounts()).unwrap()).unwrap() }
+/// Windows lets nobody read the file in the moment it is replaced. It must never be missing.
+fn saved_text() -> String {
+    let read = || (0..40).find_map(|_| match fs::read(paths::accounts()) { Err(error) if error.raw_os_error() == Some(32) => { pause(25); None } read => Some(read) });
+    cryptography::read(&read().expect("the file is free again").unwrap()).unwrap()
+}
 
 /// Only ends the stand-ins of this run. Their name has its number in it.
 fn end_players() {
@@ -160,6 +168,21 @@ mod checks {
         let old = include_bytes!("test_data/password_file.bin").to_vec();
         let text = include_str!("test_data/password_file.json");
         let hash = cryptography::hash(PASSWORD);
+
+        // While something is saved, the file before it must stay until the new one is there.
+        let saved = paths::inside("always_there.json");
+        let done = AtomicBool::new(false);
+        paths::write_safely(&saved, &[b'x'; 4000]).unwrap();
+        let (looks, gone, half, failed) = std::thread::scope(|scope| {
+            let writer = scope.spawn(|| { let failed = (0..400).filter(|_| paths::write_safely(&saved, &[b'y'; 4000]).is_err()).count(); done.store(true, Ordering::Relaxed); failed });
+            let (mut looks, mut gone, mut half) = (0, 0, 0);
+            while !done.load(Ordering::Relaxed) {
+                looks += 1;
+                match fs::read(&saved) { Ok(data) => half += (data.len() != 4000) as i32, Err(error) => gone += (error.raw_os_error() == Some(2)) as i32 }
+            }
+            (looks, gone, half, writer.join().unwrap())
+        });
+        check_with("a file is never missing or half while it is saved", looks > 400 && gone == 0 && half == 0 && failed == 0, format!("{looks} looks, {gone} missing, {half} half, {failed} not saved"));
 
         check("reads a password file of the original", cryptography::unlock(&old, &hash).unwrap().as_deref() == Some(text));
         check("reads its own password file", cryptography::unlock(&cryptography::lock("ünïcode ✨", &hash).unwrap(), &hash).unwrap().as_deref() == Some("ünïcode ✨"));
@@ -288,8 +311,7 @@ mod checks {
 
         accounts::remove(&strings(&["100"]));
         check("removes", accounts::count() == 3);
-        pause(700);
-        check("the change is on disk", !saved_text().contains("bravo"));
+        check("the change is on disk", until(|| !saved_text().contains("bravo")));
 
         // 300 changes in a burst become a few messages and a few writes.
         forget_events();
@@ -341,7 +363,7 @@ mod checks {
         let count = |wanted: usize| until(|| history::view().items().len() == wanted);
         let before = tools::now();
 
-        history::enter(7);
+        history::enter(7, Instant::now());
         history::joined(&accounts[0], before - 60_000, 1818, "Thing 1818", false);
         history::ended(7, &accounts[0], 1818, Some("Lost the connection".into()));
         count(2);
@@ -909,12 +931,17 @@ mod checks {
         check("a refused change names the account", matches!(one.act("POST", "https://avatar.roblox.com/v9/nothing", With::Json(json!({}))), Err(Fail::Problem(text)) if text.starts_with("One: ")));
     }
 
+    /// Logs that do not say who wrote them
+    static NAMELESS: AtomicBool = AtomicBool::new(false);
+
     fn write_log(player: &Player, lines: &[&str]) -> PathBuf {
         use std::io::Write;
         let made = chrono::DateTime::<chrono::Utc>::from(player.started) + chrono::Duration::seconds(1);
         let file = paths::roblox_data().join("logs").join(format!("0.700.0.7000001_{}Z_Player_{:05X}_last.log", made.format("%Y%m%dT%H%M%S"), player.id));
         let mut log = fs::File::options().create(true).append(true).open(&file).unwrap();
-        for line in lines { write!(log, "2026-12-28T00:00:00.000Z,1.0,1234,6 {line}\r\n").unwrap() }
+        // Like Roblox: with the thread that wrote it
+        let thread = if NAMELESS.load(Ordering::Relaxed) { 1 } else { player.window().map_or(1, |window| unsafe { windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(window, None) }) };
+        for line in lines { write!(log, "{},1.0,{thread:x},6 {line}\r\n", chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S%.3fZ")).unwrap() }
         file
     }
 
@@ -1178,7 +1205,7 @@ mod checks {
         until(|| both[0].is_minimized());
         set("AccountControl", "MinimizePicked", "false");
         tick();
-        check("the main switch is for everyone", !account_control::minimizes(&accounts[0]) && priority(&both[0]) == (0x20, 0));
+        check("the main switch is for everyone", !account_control::minimizes(&both[0]) && priority(&both[0]) == (0x20, 0));
         power::end(&both);
     }
 
@@ -1455,6 +1482,7 @@ mod checks {
         for _ in 0..5 { pretend::start(&pretend::player(), "roblox-player:1 -b 77", false).unwrap(); pause(150) }
         until(|| players::all().len() == 5 && windows(&players::all()));
         let all = players::all();
+        for player in &all { player.answer(true) }
 
         // The grid that follows the windows
         set("AccountControl", "AutoGrid", "true");
@@ -1462,7 +1490,7 @@ mod checks {
         for player in &all[..4] { player.minimize(); }
         until(|| all[..4].iter().all(|player| player.is_minimized()));
         pretend::start(&pretend::player(), "roblox-player:1 -b 78", false).unwrap();
-        until_for(7.5, || { stage::tick(&players::all()); pause(200); false });
+        until_for(7.5, || { for player in players::all() { player.answer(true) } stage::tick(&players::all()); pause(200); false });
         let sixth = players::all().into_iter().find(|player| player.tracker == "78").unwrap();
         check("the grid leaves minimized windows alone", all[..4].iter().all(|player| player.is_minimized()));
         // Small boxes next to each other, from the corner on. Windows draws an invisible edge around each.
@@ -2256,6 +2284,451 @@ mod checks {
         *lock(&in_use::SAID) = None;
     }
 
+    /// A Roblox somebody opened with the website, so with a number this app does not know.
+    fn from_website(number: u32) -> Arc<Player> {
+        let before: Vec<u32> = players::all().iter().map(|player| player.id).collect();
+        pretend::start(&pretend::player(), &format!("roblox-player:1+launchmode:play+browsertrackerid:{number}"), false).unwrap();
+        let new = || players::all().into_iter().find(|player| !before.contains(&player.id) && player.window().is_some());
+        until(|| new().is_some());
+        new().expect("a window")
+    }
+
+    /// The way Roblox writes it now, without the line about the connection
+    fn joins_now(player: &Player, account: &Login, job: usize) { write_log(player, &[&format!("[FLog::Output] ! Joining game '{}' place 1818 at 10.0.0.1", server(job)), &format!("[FLog::GameJoinLoadTime] Report game_join_loadtime: placeid:1818, join_time:0.1, universeid:2818, sid:x, userid:{},", account.user_id)]); }
+
+    /// Many windows in the same second, with all their logs. Each one has to get its own, or the wrong window would be closed.
+    pub fn same_second() {
+        let names = ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"];
+        let accounts = fresh(&names);
+        live::tick(&[]);
+        for number in 0..names.len() - 1 { pretend::start(&pretend::player(), &format!("roblox-player:1+launchmode:play+browsertrackerid:{}", 900 + number), false).unwrap(); }
+        launcher::launch(&accounts[7], &to(1818), true).unwrap();
+        check("8 windows at once", until_for(12.0, || players::all().iter().filter(|player| player.window().is_some()).count() == names.len()));
+
+        // The helper of each start leaves a tiny log that comes first, and all the names have the same second.
+        let mut open = players::all();
+        open.sort_by_key(|player| player.started_for().is_some());
+        let first = open.iter().map(|player| player.started).min().unwrap();
+        let name = |number: usize| paths::roblox_data().join("logs").join(format!("0.700.0.7000001_{}Z_Player_{number:05X}_last.log", (chrono::DateTime::<chrono::Utc>::from(first) + chrono::Duration::seconds(2)).format("%Y%m%dT%H%M%S")));
+        for number in 0..8 { fs::write(name(number), "2026-12-28T00:00:00.000Z,0.01,1,6 [FLog::Output] Just the helper\r\n").unwrap() }
+        ticking(3.0, || false);
+        check("the log of a helper belongs to nobody", open.iter().all(|player| !live::has_log(player.id)));
+
+        for (index, player) in open.iter().enumerate().rev() {
+            // From the last to the first, so the order says nothing either.
+            fs::rename(write_log(player, &["[FLog::Output] Start"]), name(100 - index)).unwrap();
+            use std::io::Write;
+            let mut log = fs::File::options().append(true).open(name(100 - index)).unwrap();
+            for line in [format!("[FLog::Output] ! Joining game '{}' place 1818 at 10.0.0.1", server(index)), format!("[FLog::GameJoinLoadTime] Report game_join_loadtime: placeid:1818, join_time:0.1, universeid:2818, sid:x, userid:{},", accounts[index].user_id)] { write!(log, "2026-12-28T00:00:00.000Z,1.0,1,6 {line}\r\n").unwrap() }
+        }
+        let start = Instant::now();
+        let right = || accounts.iter().zip(&open).filter(|(account, player)| { let own = players::of(account); own.len() == 1 && own[0].id == player.id && live::phase_of(player.id) == Some(live::Phase::Playing) }).count();
+        ticking(8.0, || right() == names.len());
+        check_with("every account has its own window", right() == names.len(), format!("{} of {}", right(), names.len()));
+        check_with("within a moment", start.elapsed().as_secs_f64() < 5.0, start.elapsed().as_secs_f64());
+        call("players", &json!({ "ids": [accounts[2].id()], "do": "close" })).unwrap();
+        check("closing one closes the right one", until(|| players::all().len() == names.len() - 1) && players::of(&accounts[2]).is_empty() && !players::all().iter().any(|player| player.id == open[2].id));
+        end_players();
+        live::tick(&players::all());
+    }
+
+    /// What somebody plays without this app is their own business.
+    pub fn own_joins() {
+        let accounts = fresh(&["Main", "Farm"]);
+        let entries = || call("history", &json!({})).unwrap();
+        let time = || call("store.times", &json!({ "account": "100" })).unwrap()["g1"][3].whole().unwrap_or(0);
+        history::clear().unwrap();
+        game_store::load().unwrap();
+        call("store.set", &json!({ "account": "100", "games": [{ "id": "g1", "name": "Mine", "place": "1818", "slots": [] }] })).unwrap();
+        playtime::checks::forget();
+        call("discord.set", &json!({ "link": format!("https://discord.com/api/webhooks/123456789012345678/{}", "t".repeat(60)) })).unwrap();
+        for kind in ["Opened", "Joined", "Lost", "Rejoined", "Failed", "Closed", "Pictures"] { set("Discord", kind, "true") }
+        accounts::edit_window(&strings(&["100", "101"]), &json!({ "rejoin": true })).unwrap();
+        set("Rejoin", "Wait", "2");
+        roblox().posts.clear();
+        live::tick(&[]);
+
+        let window = from_website(701);
+        joins_now(&window, &accounts[0], 1);
+        check("it is recognized", ticking(12.0, || window.account().is_some() && live::phase_of(window.id) == Some(live::Phase::Playing)));
+        window.answer(true);
+        ticking(2.5, || false);
+        check_with("no play time, also after a yes", time() == 0, time());
+        check("nothing for the report", live::lines().is_empty() && !window.noted());
+        call("discord.report", &json!({})).unwrap();
+        let sent = roblox().posts.clone();
+        check_with("Send now has no picture of it", sent.len() == 1 && sent[0].contains("No Roblox is open"), format!("{sent:?}"));
+        roblox().posts.clear();
+
+        let count = started().len();
+        write_log(&window, &[DROPPED]);
+        let new = || players::of(&accounts[0]).into_iter().find(|player| player.id != window.id && player.window().is_some());
+        check("Auto Rejoin brings it back", ticking(16.0, || started().len() > count && new().is_some()));
+        let again = new().unwrap();
+        joins_now(&again, &accounts[0], 1);
+        check("into the game", ticking(12.0, || live::phase_of(again.id) == Some(live::Phase::Playing)));
+        ticking(2.5, || false);
+        check("that is still the same own game", !again.noted() && live::lines().is_empty() && time() == 0);
+        again.close();
+        ticking(2.0, || false);
+        check_with("the history has nothing of all that", entries().items().is_empty(), entries());
+        let sent = roblox().posts.clone();
+        check_with("and Discord heard nothing", sent.is_empty(), format!("{sent:?}"));
+
+        // The same account, now with the app
+        live::leave_out(&accounts.iter().map(|account| account.user_id).collect());
+        pause(2500);
+        launcher::launch(&accounts[0], &to(1818), true).unwrap();
+        let ours = playing(&accounts[0], 3);
+        ticking(2.5, || false);
+        check("started here it counts again", ours.noted() && live::lines().len() == 1 && time() > 0);
+        check_with("and is in the history", until(|| entries().items().iter().any(|entry| entry["kind"] == "joined")), entries());
+        check("and Discord hears of it", until(|| roblox().posts.iter().any(|post| post.contains("In a game"))));
+
+        // Side by side
+        let window = from_website(702);
+        joins_now(&window, &accounts[1], 4);
+        ticking(12.0, || window.account().is_some());
+        let lines = live::lines();
+        check("only the one from the app is in the report", players::all().len() == 2 && lines.len() == 1 && lines[0].0.id == ours.id);
+        end_players();
+        live::tick(&players::all());
+    }
+
+    /// Accounts that joined through the website instead of this app.
+    pub fn joined_outside() {
+        let accounts = fresh(&["One", "Two"]);
+        let ids: Vec<_> = accounts.iter().map(|account| account.id()).collect();
+        let state = |index: usize| { launcher::watch(&players::all()); accounts::view(&accounts[index]) };
+        let stranger = |player: &Player| write_log(player, &[&format!("[FLog::Output] ! Joining game '{}' place 1818 at 10.0.0.1", server(9)), "[FLog::GameJoinLoadTime] Report game_join_loadtime: placeid:1818, join_time:1.5, universeid:2818, sid:x, userid:999,"]);
+        let in_game = |player: &Player, job: usize| ticking(15.0, || live::phase_of(player.id) == Some(live::Phase::Playing) && live::server_of(player.id).is_ok_and(|now| now.job == server(job)));
+        history::clear().unwrap();
+        live::tick(&[]);
+
+        let window = from_website(555);
+        live::tick(&players::all());
+        check("a window from the website belongs to nobody at first", window.account().is_none() && state(0)["state"] != "running" && live::view()["windows"][0]["id"].is_null());
+        check("so it can't be closed for the account", call("players", &json!({ "ids": [ids[0]], "do": "close" })).is_err_and(|error| error.contains("not running")));
+
+        roblox().seen.clear();
+        let real = joins_now;
+        real(&window, &accounts[0], 1);
+        check("it gets into the game", in_game(&window, 1));
+        check("the log says whose it is", window.account().is_some_and(|account| account.user_id == accounts[0].user_id) && players::of(&accounts[0]).len() == 1 && players::of(&accounts[1]).is_empty());
+        let now = state(0);
+        check_with("the list shows it as running, with the dot", now["state"] == "running" && now["presence"]["type"] == 2 && now["presence"]["place"] == "1818", &now);
+        check("the other account stays as it is", state(1)["state"] != "running" && state(1)["presence"].is_null());
+        let asked = roblox().asked("presence");
+        check_with("Roblox is not asked where it is", asked == 0, asked);
+        check("the page shows its name", live::view()["windows"][0]["id"] == ids[0]);
+        check("the window gets its name after a yes", { window.answer(true); set("General", "WindowNames", "true"); power::tick(&players::all()); until(|| window.shown_title() == "Roblox - One") });
+
+        // Older versions of Roblox say it a little after the connection.
+        joins(&window, &accounts[1], 2);
+        check("somebody else can join with the same window", in_game(&window, 2) && window.account().is_some_and(|account| account.user_id == accounts[1].user_id) && state(1)["state"] == "running" && state(0)["state"] != "running" && state(0)["presence"].is_null());
+        stranger(&window);
+        check("someone who is not in the list belongs to nobody", in_game(&window, 9) && window.account().is_none() && state(1)["state"] != "running" && state(0)["state"] != "running");
+        real(&window, &accounts[0], 3);
+        check("and it can be the first one again", in_game(&window, 3) && state(0)["state"] == "running");
+
+        // What Roblox said before is over once the game was left here.
+        accounts[0].edit(|data| data.presence = Some(presence::Presence { user: accounts[0].user_id, kind: presence::Kind::InGame, ..Default::default() }));
+        check("it can be closed for the account", call("players", &json!({ "ids": [ids[0]], "do": "close" })).unwrap() == 1 && until(|| players::all().is_empty()));
+        live::tick(&players::all());
+        check_with("then the dot is gone and it no longer runs", state(0)["state"] != "running" && state(0)["presence"].is_null(), state(0));
+
+        // Auto Rejoin. The names of the logs only have full seconds, so not right after the last one.
+        accounts::edit_window(&ids, &json!({ "rejoin": true })).unwrap();
+        set("Rejoin", "Wait", "2");
+        pause(3000);
+        let window = from_website(556);
+        real(&window, &accounts[0], 4);
+        check("another one is recognized too", in_game(&window, 4));
+        window.answer(true);
+        let count = started().len();
+        write_log(&window, &[DROPPED]);
+        let back = ticking(16.0, || started().len() > count && players::of(&accounts[0]).iter().any(|player| player.id != window.id && player.window().is_some()));
+        check_with("Auto Rejoin brings it back to its server", back && unescape(started().last().unwrap()).contains(&server(4)), format!("{:?}, phase {:?}, coming back {}, {:?}", started().last(), live::phase_of(window.id), live::coming_back(accounts[0].user_id), events("control")));
+        check("and nobody is asked about the new window", players::of(&accounts[0]).iter().any(|player| player.started_for().is_some() && player.user() == 0));
+        live::leave_out(&accounts.iter().map(|account| account.user_id).collect());
+        accounts::edit_window(&ids, &json!({ "rejoin": false })).unwrap();
+        end_players();
+        live::tick(&players::all());
+        pause(4000);
+
+        // Both opened at the same moment, and at first there is only the log of one of them. These logs do not say who wrote them.
+        NAMELESS.store(true, Ordering::Relaxed);
+        watcher::SURE.store(0, Ordering::Relaxed);
+        let (one, two) = (from_website(557), from_website(558));
+        real(&one, &accounts[0], 5);
+        ticking(6.0, || one.account().is_some());
+        ticking(3.0, || false);
+        check("one log never counts for two windows", one.account().is_some_and(|account| account.user_id == accounts[0].user_id) && two.account().is_none());
+        real(&two, &accounts[1], 6);
+        check("the other one is recognized by its own", ticking(8.0, || two.account().is_some_and(|account| account.user_id == accounts[1].user_id)) && one.account().is_some_and(|account| account.user_id == accounts[0].user_id));
+        NAMELESS.store(false, Ordering::Relaxed);
+        watcher::SURE.store(20, Ordering::Relaxed);
+        end_players();
+        live::tick(&players::all());
+        pause(3000);
+
+        // The same with one that was started here. That one is sure whose it is.
+        let outside = from_website(559);
+        pretend::start(&pretend::player(), &format!("roblox-player:1+browsertrackerid:{}", accounts[0].tracker()), false).unwrap();
+        let ours = until_window(&accounts[0]);
+        real(&ours, &accounts[0], 7);
+        check("a window from the website never takes the log of one started here", ticking(8.0, || live::phase_of(ours.id) == Some(live::Phase::Playing)) && !ticking(3.0, || players::of(&accounts[0]).len() != 1) && outside.account().is_none());
+
+        // Windows that were open before the app
+        end_players();
+        live::forget();
+        pause(3000);
+        let window = from_website(560);
+        real(&window, &accounts[1], 8);
+        check("one that was open before the app is recognized", in_game(&window, 8) && state(1)["state"] == "running" && state(1)["presence"]["type"] == 2);
+    }
+
+    /// Roblox that was opened without this app: the settings only count for it after a yes.
+    pub fn asked_windows() {
+        let accounts = fresh(&["Main", "Farm"]);
+        let ids: Vec<_> = accounts.iter().map(|account| account.id()).collect();
+        let asked = || { outside::tick(&players::all()); outside::view() };
+        let follow = |player: &Player, on: bool| call("instances.follow", &json!({ "windows": [player.id], "on": on })).unwrap();
+        history::clear().unwrap();
+        call("discord.set", &json!({ "link": format!("https://discord.com/api/webhooks/123456789012345678/{}", "t".repeat(60)) })).unwrap();
+        for kind in ["Opened", "Joined", "Closed"] { set("Discord", kind, "true") }
+        // What this account has of its own. The other one has nothing.
+        accounts::edit_window(&ids[..1], &json!({ "limit": "50", "minimize": true })).unwrap();
+        person(0, AWAY, false);
+        live::tick(&[]);
+
+        unsafe { std::env::set_var("PRETEND_SOUND", "1") }
+        let (main, farm, stranger) = (from_website(601), from_website(602), from_website(603));
+        unsafe { std::env::remove_var("PRETEND_SOUND") }
+        launcher::launch(&accounts[1], &to(1818), true).unwrap();
+        let ours = until_window(&accounts[1]);
+        live::leave_out(&[accounts[1].user_id].into());
+        let theirs = [&main, &farm, &stranger];
+        forget_events();
+        check_with("right after the start nobody knows whose it is, so nothing is asked", asked().items().is_empty(), asked());
+        joins_now(&main, &accounts[0], 1);
+        write_log(&stranger, &[&format!("[FLog::Output] ! Joining game '{}' place 1818 at 10.0.0.1", server(9)), "[FLog::GameJoinLoadTime] Report game_join_loadtime: placeid:1818, join_time:1.5, universeid:2818, sid:x, userid:999,"]);
+        check("they are recognized", ticking(12.0, || main.account().is_some() && stranger.user() == 999));
+        let find = |player: &Player| asked().items().iter().find(|question| question["window"] == player.id).cloned().unwrap_or(Value::Null);
+        check_with("it asks for the account that joined", find(&main)["id"] == ids[0] && find(&main)["other"] == false && find(&main)["at"].whole().is_some_and(|window| window != 0), find(&main));
+        check_with("and for one that is not in the list", find(&stranger)["id"] == "" && find(&stranger)["other"] == true, find(&stranger));
+        check_with("one that stays in the menu is asked about after a moment", until(|| find(&farm)["other"] == false), find(&farm));
+        joins_now(&farm, &accounts[1], 2);
+        check("and gets its name once it joins", ticking(12.0, || find(&farm)["id"] == ids[1]));
+        check_with("never for one that was started here", asked().items().len() == 3 && find(&ours).is_null(), asked());
+        let told = events("outside").len();
+        for _ in 0..5 { asked(); }
+        check_with("the window only hears of it when something changes", events("outside").len() == told && (3..=5).contains(&told), told);
+
+        // Everything that can happen to a window, for these three and the one from here
+        let all = players::all();
+        let four = [&main, &farm, &stranger, &ours];
+        let small = |player: &Player| player.window().is_some_and(|window| stage::see_through(window).unwrap_or(255) < 200);
+        let place = |player: &Player| unsafe { let mut area = windows::Win32::Foundation::RECT::default(); _ = windows::Win32::UI::WindowsAndMessaging::GetWindowRect(player.window().unwrap(), &mut area); (area.left, area.top, area.right, area.bottom) };
+        let normal = 0x20;
+        let has_sound = until_for(3.0, || theirs.iter().all(|player| power::is_muted(player.id).is_some()));
+        if !has_sound { println!("       no sound device, muting was not checked") }
+        let look = || {
+            power::tick(&all);
+            stage::fade(&all, 60.0);
+            pause(150);
+            four.map(|player| { let slow = priority(player).0 != normal; (slow, small(player), !has_sound || player.id == ours.id || power::is_muted(player.id) == Some(slow)) })
+        };
+        set("Performance", "SavePower", "true");
+        set("Performance", "MuteBackground", "true");
+        set("AccountControl", "MinimizePicked", "true");
+        set("General", "WindowNames", "true");
+        let (no, yes) = ((false, false, true), (true, true, true));
+        check_with("without an answer nothing happens to them", look() == [no, no, no, yes], format!("{:?}", look()));
+        check("no name in the title either", theirs.iter().all(|player| !player.shown_title().contains('-')));
+        account_control::keep_minimized(&all);
+        check("Keep minimized leaves them open", until(|| ours.is_minimized()) && { pause(300); theirs.iter().all(|player| !player.is_minimized()) });
+        ours.show();
+        until(|| !ours.is_minimized());
+        let before = theirs.map(|player| place(player));
+        check_with("Grid only places the one from here", stage::grid(&all, Default::default()).is_ok_and(|count| count == 1) && { pause(300); theirs.map(|player| place(player)) == before }, format!("{:?}", theirs.map(|player| place(player))));
+        check("Auto Minimize does not count for them", theirs.iter().all(|player| !account_control::minimizes(player)));
+
+        let state = |index: usize| { launcher::watch(&players::all()); accounts::view(&accounts[index]) };
+        let row = |player: &Player| live::view()["windows"].items().iter().find(|row| row["window"] == player.id).cloned().unwrap_or(Value::Null);
+        check("their status is there all the same", state(0)["state"] == "running" && state(0)["presence"]["type"] == 2 && row(&main)["state"] == "playing" && row(&main)["outside"] == true && row(&main)["follows"] == false);
+        check("the one from here needs no answer", row(&ours)["outside"] == false && row(&ours)["follows"] == true);
+
+        // No, and a yes for the others
+        check("the answers arrive", follow(&farm, false) == 1 && follow(&main, true) == 1 && follow(&stranger, true) == 1);
+        check_with("then nothing is asked anymore", asked().items().is_empty() && events("outside").last().is_some_and(|left| left.items().is_empty()), asked());
+        check_with("a no leaves it alone, a yes counts for the others", look() == [yes, no, yes, yes], format!("{:?}", look()));
+        check("the account gets its name and its own limit", until(|| main.shown_title() == "Roblox - Main") && row(&main)["limit"] == 50.0 && row(&main)["follows"] == true && row(&farm)["follows"] == false);
+        check("somebody who is not in the list gets no name", !stranger.shown_title().contains('-'));
+        check("Auto Minimize: the account's own choice, or the one for all when it has none", account_control::minimizes(&main) && account_control::minimizes(&stranger) && !account_control::minimizes(&farm) && !account_control::minimizes(&ours));
+        follow(&farm, true);
+        accounts::edit_window(&ids[1..], &json!({ "fps": "30" })).unwrap();
+        check("an account with settings of its own keeps to them", !account_control::minimizes(&farm));
+        follow(&farm, false);
+        let before = place(&farm);
+        check_with("Grid places the ones with a yes", stage::grid(&all, Default::default()).is_ok_and(|count| count == 3) && { pause(300); place(&farm) == before }, format!("{before:?} {:?}", place(&farm)));
+        account_control::keep_minimized(&all);
+        check("Keep minimized too", until(|| main.is_minimized() && stranger.is_minimized()) && { pause(300); !farm.is_minimized() });
+
+        // One click on a single window still does what it says.
+        let act = |windows: &[u32], what: &str| call("instances.do", &json!({ "windows": windows, "do": what })).unwrap();
+        let (down, small) = (act(&[farm.id], "minimize"), until(|| farm.is_minimized()));
+        act(&[farm.id], "show");
+        let open = until(|| !farm.is_minimized());
+        check_with("a window with a no can be minimized and shown by hand", down == 1 && small && open, format!("{down} {small} {open}"));
+        let many = act(&[], "minimize");
+        check_with("Minimize all does not mean it", { pause(300); !farm.is_minimized() }, &many);
+        act(&[farm.id], "minimize");
+        until(|| four.iter().all(|player| player.is_minimized()));
+        act(&[], "show");
+        check("Show all does", until(|| four.iter().all(|player| !player.is_minimized())));
+
+        // The answer can be changed.
+        main.show();
+        until(|| !main.is_minimized());
+        follow(&main, false);
+        check_with("a no after a yes puts it back to normal", until(|| look()[0] == no) && main.shown_title() == "Roblox" && row(&main)["limit"].is_null(), format!("{:?} {}", look(), main.shown_title()));
+        check("that asks nothing again", asked().items().is_empty());
+        check("one from here can't be left out this way", follow(&ours, false) == 0 && ours.obeys());
+
+        // The history and Discord only know what was started here.
+        ticking(2.5, || false);
+        let entries = call("history", &json!({})).unwrap();
+        check_with("a yes does not put it into the history", !main.noted() && !stranger.noted() && entries.items().iter().all(|entry| entry["kind"] != "joined"), entries);
+        check_with("the report only has the one from here", live::lines().iter().all(|line| line.0.id == ours.id), live::lines().len());
+
+        check("it can be closed for the account", call("players", &json!({ "ids": [ids[0]], "do": "close" })).unwrap() == 1 && until(|| !players::all().iter().any(|player| player.id == main.id)));
+        follow(&farm, true);
+        let last = from_website(604);
+        check_with("another one is asked about again", until(|| asked().items().len() == 1) && find(&last)["other"] == false, asked());
+        // Nobody looked at the card in the menu, and later a game is joined.
+        call("instances.follow", &json!({ "windows": [last.id], "on": false, "ignored": true })).unwrap();
+        check("without an answer it counts as a no", asked().items().is_empty() && !last.obeys());
+        joins_now(&last, &accounts[0], 3);
+        check_with("it asks once more when a game is joined", ticking(12.0, || find(&last)["id"] == ids[0]), asked());
+        call("instances.follow", &json!({ "windows": [last.id], "on": false, "ignored": true })).unwrap();
+        joins_now(&last, &accounts[1], 4);
+        ticking(4.0, || last.account().is_some_and(|account| account.user_id == accounts[1].user_id));
+        check_with("but not at every game", asked().items().is_empty() && !last.obeys(), asked());
+        last.answer(false);
+        last.ask_again();
+        check("it waits for an answer again", asked().items().len() == 1);
+        last.close();
+        check_with("a closed one is not", until(|| asked().items().is_empty()), asked());
+        for name in ["SavePower", "MuteBackground"] { set("Performance", name, "false") }
+        power::end(&players::all());
+        *lock(&players::SAID) = None;
+        *lock(&in_use::SAID) = None;
+    }
+
+    /// The Sync button: a Roblox with a no counts like one that was started here from then on.
+    pub fn synced_windows() {
+        let accounts = fresh(&["Main", "Farm"]);
+        let id = accounts[0].id();
+        let entries = |kind: &str| call("history", &json!({})).unwrap().items().iter().filter(|entry| entry["kind"] == kind).cloned().collect::<Vec<_>>();
+        let times = || { let times = call("store.times", &json!({ "account": "100" })).unwrap()["g1"].clone(); (times[0].whole().unwrap_or(0), times[3].whole().unwrap_or(0)) };
+        let unsynced = |index: usize| accounts::view(&accounts[index])["unsynced"] == true;
+        let watch = |seconds: f64| { ticking(seconds, || { outside::tick(&players::all()); false }); };
+        let follow = |player: &Player, on: bool| call("instances.follow", &json!({ "windows": [player.id], "on": on })).unwrap();
+        history::clear().unwrap();
+        game_store::load().unwrap();
+        call("store.set", &json!({ "account": "100", "games": [{ "id": "g1", "name": "Mine", "place": "1818", "slots": [] }] })).unwrap();
+        playtime::checks::forget();
+        call("discord.set", &json!({ "link": format!("https://discord.com/api/webhooks/123456789012345678/{}", "t".repeat(60)) })).unwrap();
+        for kind in ["Joined", "Closed"] { set("Discord", kind, "true") }
+        accounts::edit_window(&strings(&["100", "101"]), &json!({ "rejoin": true })).unwrap();
+        set("Rejoin", "Wait", "2");
+        set("Performance", "SavePower", "true");
+        person(0, AWAY, false);
+        roblox().posts.clear();
+        live::tick(&[]);
+
+        let window = from_website(801);
+        let begun = now();
+        joins_now(&window, &accounts[0], 1);
+        check("it is in its game", ticking(12.0, || live::phase_of(window.id) == Some(live::Phase::Playing)));
+        let inside = now();
+        outside::tick(&players::all());
+        check("without an answer there is no button yet", !unsynced(0));
+        forget_events();
+        follow(&window, false);
+        check("a no brings the button, only for this account", unsynced(0) && !unsynced(1));
+        check("the list hears of it", until(|| events("accounts").iter().any(|event| event["changed"].items().iter().any(|account| account["id"] == id && account["unsynced"] == true))));
+        check("others can't be synced", call("instances.sync", &json!({ "ids": [accounts[1].id()] })).is_err());
+        watch(4.0);
+        check("until then nothing is noted", times() == (0, 0) && entries("joined").is_empty() && roblox().posts.is_empty() && live::lines().is_empty());
+
+        check("the button counts for its window", call("instances.sync", &json!({ "ids": [id] })).unwrap() == 1 && window.obeys() && window.noted() && !unsynced(0));
+        let so_far = times();
+        let played = (now() - inside) / 1000;
+        check_with("the whole game is play time", (played - 1..=played + 2).contains(&so_far.1), format!("{so_far:?} of {played}"));
+        check("it is in the history, from when it joined", until(|| entries("joined").len() == 1) && entries("joined")[0]["at"].whole().is_some_and(|at| (begun - 1000..=inside + 1000).contains(&at)) && entries("joined")[0]["id"] == id);
+        check("Discord hears of it", until(|| roblox().posts.iter().any(|post| post.contains("In a game"))));
+        check("the report and its pictures have it", live::lines().len() == 1 && live::lines()[0].0.id == window.id);
+        let normal = 0x20;
+        check("and the settings count", { power::tick(&players::all()); priority(&window).0 != normal });
+        check("a second time there is nothing to do", call("instances.sync", &json!({ "ids": [id] })).is_err());
+        watch(2.5);
+        check_with("the time goes on", times().1 > so_far.1, format!("{:?}", times()));
+
+        // Left out again in Account control, and synced once more
+        follow(&window, false);
+        check("a no takes it all back", !window.obeys() && !window.noted() && unsynced(0) && live::lines().is_empty() && { power::tick(&players::all()); priority(&window).0 == normal });
+        watch(1.0);
+        let before = times();
+        watch(4.0);
+        check_with("the time stands still", times() == before && entries("left").is_empty(), format!("{:?} {before:?}", times()));
+        call("instances.sync", &json!({ "ids": [id] })).unwrap();
+        check_with("the time in between never counts", times().1 - before.1 <= 1, format!("{:?} {before:?}", times()));
+        check("this one is a new entry", until(|| entries("joined").len() == 2) && entries("joined")[0]["at"].whole().is_some_and(|at| now() - at < 3000));
+
+        // Like any other it comes back, and that counts too.
+        watch(1.5);
+        let count = started().len();
+        write_log(&window, &[DROPPED]);
+        let new = || players::of(&accounts[0]).into_iter().find(|player| player.id != window.id && player.window().is_some());
+        check("Auto Rejoin brings it back", ticking(16.0, || started().len() > count && new().is_some()));
+        let again = new().unwrap();
+        joins_now(&again, &accounts[0], 1);
+        check("into the game", ticking(12.0, || live::phase_of(again.id) == Some(live::Phase::Playing)));
+        outside::tick(&players::all());
+        check("one that was started here never has the button", !unsynced(0));
+        check_with("and it still counts", again.noted() && until(|| entries("back").len() == 1) && entries("lost").len() == 1, call("history", &json!({})).unwrap());
+        again.close();
+        watch(1.5);
+        check("the end is noted", until(|| entries("left").len() == 1));
+
+        // Closed without being synced
+        let last = from_website(802);
+        joins_now(&last, &accounts[1], 2);
+        check("another one by hand", ticking(12.0, || last.account().is_some()));
+        follow(&last, false);
+        check("has the button", unsynced(1) && !unsynced(0));
+        last.close();
+        watch(1.0);
+        check("which goes away when it closes", !unsynced(1) && !players::all().iter().any(|player| player.id == last.id));
+        end_players();
+        live::tick(&players::all());
+
+        // A game that began the day before yesterday
+        let before = times();
+        let hours = 49;
+        playtime::since(4242, "100", 1818, now() - hours * 3_600_000);
+        let after = times();
+        check_with("every day gets its own part", (hours * 3600 - 3..=hours * 3600 + 2).contains(&(after.1 - before.1)) && after.0 - before.0 <= 86_400, format!("{before:?} {after:?}"));
+        playtime::follow(&[], |_| None);
+        check("and only once", times() == after);
+        set("Performance", "SavePower", "false");
+        power::end(&players::all());
+        *lock(&players::SAID) = None;
+        *lock(&in_use::SAID) = None;
+    }
+
     /// One Roblox that hangs must not hold up the others.
     pub fn frozen_windows() {
         use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
@@ -2808,7 +3281,7 @@ mod checks {
         fs::write(folder.join("GameData").join("Photos").join("a.png"), "a").unwrap();
         fs::create_dir_all(folder.join("Themes").join("Red")).unwrap();
         fs::write(folder.join("Themes").join("Red").join("theme.ini"), "Accent=FF0000").unwrap();
-        shell::set_user_text(r"Software\CaliburnTestsNothingHere", "Caliburn Account Manager", Some(&format!("\"{}\"", base.join("Other").join(PROGRAM).display()))).unwrap();
+        shell::set_user_text(startup_key(), "Caliburn Account Manager", Some(&format!("\"{}\"", base.join("Other").join(PROGRAM).display()))).unwrap();
         let gone = setup::remove(&folder, false, &places, &|_| {}).unwrap();
         check("removing keeps the accounts and settings", !gone && !folder.join(PROGRAM).exists() && !folder.join("LICENSE").exists() && !folder.join("Licenses").exists() && read("AccountData.json") == "mine" && read("RAMSettings.ini") != "" && folder.join(r"GameData\Photos\a.png").is_file() && folder.join(r"Themes\Red\theme.ini").is_file());
         check("themes that came with it go, changed ones stay", !folder.join(r"Themes\Juuzou").exists() && read(r"Themes\Makima\theme.ini") == "Accent=FF0000");
@@ -2818,7 +3291,7 @@ mod checks {
         // Installed again it finds the accounts. Then with everything.
         setup::install(&package, &wish(false, false), &places, &|_| {}).unwrap();
         check("installed again the accounts are back", read("AccountData.json") == "mine");
-        shell::set_user_text(r"Software\CaliburnTestsNothingHere", "Caliburn Account Manager", Some(&format!("\"{}\"", folder.join(PROGRAM).display()))).unwrap();
+        shell::set_user_text(startup_key(), "Caliburn Account Manager", Some(&format!("\"{}\"", folder.join(PROGRAM).display()))).unwrap();
         let gone = setup::remove(&folder, true, &places, &|_| {}).unwrap();
         let left: Vec<_> = fs::read_dir(&folder).unwrap().flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
         check_with("with everything only files of somebody else stay", !gone && left == ["holiday.png"], format!("{left:?}"));
@@ -2826,7 +3299,7 @@ mod checks {
         fs::remove_file(folder.join("holiday.png")).unwrap();
         setup::install(&package, &wish(false, false), &places, &|_| {}).unwrap();
         check("an empty folder goes too", setup::remove(&folder, true, &places, &|_| {}).unwrap() && !folder.exists());
-        shell::delete_user_key(r"Software\CaliburnTestsNothingHere\x").ok();
+        shell::delete_user_key(startup_key()).ok();
 
         // Everything the app saves is on the list of what goes
         let sources = concat!(include_str!("paths.rs"), include_str!("../main.rs"));
@@ -2853,7 +3326,7 @@ mod checks {
             launch launch.cancel launch.app players players.windows players.closeAll store.times store.resetTime timer.set timer.stop multi.fix version version.set control.sources control.join watcher.logs watcher.handle places.search places.universe places.inside places.forget \
             favorites.add favorites.rename favorites.check favorites.remove servers.list servers.find servers.stop servers.regions store.set store.photo me.info me.privacy me.setPrivacy me.pin me.password me.email me.displayName me.signOutOthers \
             me.friend me.block me.unblockAll me.enterCode me.confirmCode clipboard.code outfits outfits.get avatar.get avatar.wear avatar.buy log
-            instances instances.do instances.grid instances.join afk.now discord.set discord.test discord.report accounts.window accounts.undoRemove me.private me.setPrivate \
+            instances instances.do instances.grid instances.follow instances.sync instances.join afk.now discord.set discord.test discord.report accounts.window accounts.undoRemove me.private me.setPrivate \
             accounts.addGroup accounts.saveTag accounts.deleteTag accounts.tag history history.clear friends.list friends.requests friends.accept friends.decline friends.remove friends.faces inventory inventory.pictures \
             backup.save backup.pick backup.restore proxies.list proxies.find proxies.check proxies.stop proxies.close proxies.save proxies.add proxies.remove proxies.copy cleanup.look cleanup.run";
         // These open a dialog or are asked with real arguments elsewhere.
@@ -2881,7 +3354,7 @@ mod checks {
         accounts::save_now();
         let door = ok("start.accounts", json!({}));
         check_with("start.accounts", keys(&door) == "state problem backup password accounts groups tags" && door["state"] == "ready" && door["accounts"].items().len() == 2, &door);
-        check_with("what the window sees of an account", keys(&door["accounts"][0]) == "id user alias desc group fav used aging state expired launching presence hasPassword savedPlace savedJob keepCookie limit fps noAfk rejoin tags startAway minimize random", &door["accounts"][0]);
+        check_with("what the window sees of an account", keys(&door["accounts"][0]) == "id user alias desc group fav used aging state expired launching presence unsynced hasPassword savedPlace savedJob keepCookie limit fps noAfk rejoin tags startAway minimize random", &door["accounts"][0]);
 
         ok("settings.set", json!({ "section": "General", "name": "HideUsernames", "value": true }));
         check("a switch can be sent as true", settings::on("General", "HideUsernames"));
@@ -3397,17 +3870,17 @@ mod by_hand {
             if !empty { return }
 
             let own = format!("\"{}\"", std::env::current_exe().unwrap().display());
-            const KEY: &str = r"Software\CaliburnTestsNothingHere";
+            let key = startup_key();
             const NAME: &str = "Caliburn Account Manager";
             call("settings.startup", &json!({ "on": true })).unwrap();
-            check("starts with Windows", engine::runs_at_startup() && shell::user_text(KEY, NAME) == Some(own.clone()));
-            shell::set_user_text(KEY, NAME, Some("\"C:\\moved\\away.exe\"")).unwrap();
+            check("starts with Windows", engine::runs_at_startup() && shell::user_text(key, NAME) == Some(own.clone()));
+            shell::set_user_text(key, NAME, Some("\"C:\\moved\\away.exe\"")).unwrap();
             engine::repair_startup().unwrap();
-            check("repairs the entry after a move", shell::user_text(KEY, NAME) == Some(own));
+            check("repairs the entry after a move", shell::user_text(key, NAME) == Some(own));
             let other = r#""C:\Windows\notepad.exe""#;
-            shell::set_user_text(KEY, NAME, Some(other)).unwrap();
+            shell::set_user_text(key, NAME, Some(other)).unwrap();
             engine::repair_startup().unwrap();
-            check("leaves the entry of another copy", shell::user_text(KEY, NAME).as_deref() == Some(other));
+            check("leaves the entry of another copy", shell::user_text(key, NAME).as_deref() == Some(other));
             call("settings.startup", &json!({ "on": false })).unwrap();
             check("no longer starts with Windows", !engine::runs_at_startup());
             RegOverridePredefKey(HKEY_CURRENT_USER, None).ok().unwrap();

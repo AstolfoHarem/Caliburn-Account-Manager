@@ -90,13 +90,17 @@ struct Live {
     behind: bool,
     /// The processor time at the last look, for the share it uses.
     used: Option<(u64, Instant)>,
+    /// Its log just said who joined.
+    said: Option<i64>,
+    /// What the list shows: who it is, and whether they are in a game.
+    shown: (i64, bool),
 }
 
 #[derive(Debug, PartialEq)]
 enum News { Opened, Joining, Joined, Left, Lost(Loss), Closed }
 
 impl Live {
-    fn new(player: Arc<Player>, old: bool) -> Self { Live { log: Follower::new(player.clone()), player, phase: Phase::Starting, place: 0, job: String::new(), since: Instant::now(), loss: None, old, behind: false, used: None } }
+    fn new(player: Arc<Player>, old: bool) -> Self { Live { log: Follower::new(player.clone()), player, phase: Phase::Starting, place: 0, job: String::new(), since: Instant::now(), loss: None, old, behind: false, used: None, said: None, shown: (0, false) } }
 
     fn turn(&mut self, phase: Phase) { if self.phase != phase { self.phase = phase; self.since = Instant::now(); } }
 
@@ -112,19 +116,32 @@ impl Live {
             some = true;
             // Most lines are about other things.
             for line in lines_with(&text, regex!(r"! Joining game|\[FLog::Network\]|game_join_loadtime|returnToLuaApp")) {
-                // Two windows that opened at the same moment can be mixed up. The log says who really joined.
-                if line.contains("game_join_loadtime") && let Some(user) = super::account_control::user_in(line) && self.player.account().is_some_and(|account| account.user_id != user) {
-                    self.log.is_wrong();
-                    (self.phase, self.place, self.job, self.loss) = (Phase::Starting, 0, String::new(), None);
-                    return vec![];
+                let user = if line.contains("game_join_loadtime") { super::account_control::user_in(line) } else { None };
+                let mut later = false;
+                if let Some(user) = user {
+                    match self.player.started_for() {
+                        // Two windows that opened at the same moment can be mixed up. The log says who really joined.
+                        Some(account) if account.user_id != user => { self.not_its_log(); return vec![] }
+                        Some(_) => {}
+                        // Joined through the website or the Roblox app
+                        None => later = self.player.set_user(user) != user && self.phase == Phase::Playing,
+                    }
+                    self.said = Some(user);
                 }
-                if let Some(new) = self.line(line) { news.push(new) }
+                match self.line(line) { Some(new) => news.push(new), None if later => news.push(News::Joined), None => {} }
             }
             if self.old && Instant::now() > until { self.behind = true; return vec![] }
         }
 
         if some && std::mem::take(&mut self.old) { news.retain(|_| false); if let (Phase::Lost, Some(loss)) = (self.phase, &self.loss) { news.push(News::Lost(loss.clone())) } }
         news
+    }
+
+    /// The log belongs to another window.
+    fn not_its_log(&mut self) {
+        self.log.is_wrong();
+        self.player.set_user(0);
+        (self.phase, self.place, self.job, self.loss, self.said) = (Phase::Starting, 0, String::new(), None, None);
     }
 
     fn line(&mut self, line: &str) -> Option<News> {
@@ -173,9 +190,7 @@ impl Live {
 
 /// What the window of this account shows, with place and server. Nothing when it has no window on this PC.
 pub fn seen(account: &Account) -> Option<(Seen, i64, String)> {
-    let tracker = account.read(|data| data.tracker.clone());
-    if tracker.is_empty() { return None }
-    lock(&WINDOWS).as_ref()?.values().filter(|live| live.player.tracker == tracker).map(|live| (live.seen(), live.place, live.job.clone())).max_by_key(|seen| seen.0)
+    lock(&WINDOWS).as_ref()?.values().filter(|live| live.player.belongs_to(account)).map(|live| (live.seen(), live.place, live.job.clone())).max_by_key(|seen| seen.0)
 }
 
 static WINDOWS: Mutex<Option<HashMap<u32, Live>>> = Mutex::new(None);
@@ -185,7 +200,7 @@ fn number(name: &str, minimum: f64, maximum: f64) -> f64 { settings::number("Rej
 
 /// Called every second.
 pub fn tick(players: &[Arc<Player>]) {
-    let mut news = vec![];
+    let (mut news, mut changed, mut over) = (vec![], vec![], vec![]);
     let playing: Vec<(u32, i64)>;
 
     {
@@ -194,7 +209,7 @@ pub fn tick(players: &[Arc<Player>]) {
         let windows = windows.get_or_insert_default();
 
         for player in players {
-            windows.entry(player.id).or_insert_with(|| { afk::repair(player); if !first { news.push((player.clone(), News::Opened, Destination::default())) } Live::new(player.clone(), first) });
+            windows.entry(player.id).or_insert_with(|| { afk::repair(player); if player.started_for().is_some_and(|account| !lock(&BY_HAND).contains(&account.user_id)) { player.note() } if !first { news.push((player.clone(), News::Opened, Destination::default())) } Live::new(player.clone(), first) });
         }
 
         let until = reading_time();
@@ -206,13 +221,41 @@ pub fn tick(players: &[Arc<Player>]) {
             let crashed = !live.player.was_ended() && live.player.exit_code().is_some_and(|code| code >= 0x8000_0000) && matches!(live.phase, Phase::Joining | Phase::Playing);
             news.push((live.player.clone(), if crashed { News::Lost(Loss::of(1)) } else { News::Closed }, live.server()));
         }
+
+        for id in mixed_up(windows) {
+            if let Some(live) = windows.get_mut(&id) { live.not_its_log() }
+            news.retain(|(player, new, _)| player.id != id || matches!(new, News::Opened | News::Closed));
+        }
+
+        for live in windows.values_mut() {
+            let now = (live.player.user(), live.seen() == Seen::InGame && players.iter().any(|player| player.id == live.player.id));
+            let before = std::mem::replace(&mut live.shown, now);
+            if before != now && let Some(account) = live.player.account() { if before.1 && !now.1 { over.push(account) } else { changed.push(account.user_id) } }
+        }
         windows.retain(|id, _| players.iter().any(|player| player.id == *id));
-        playing = windows.values().filter(|live| live.now() == Phase::Playing && !live.player.left()).map(|live| (live.player.id, live.place)).collect();
+        playing = windows.values().filter(|live| live.now() == Phase::Playing && live.player.noted() && !live.player.left()).map(|live| (live.player.id, live.place)).collect();
     }
 
     playtime::follow(&playing, |id| players.iter().find(|player| player.id == id)?.account().map(|account| account.id()));
     for (player, new, server) in news { happened(&player, new, server) }
+    changed.into_iter().for_each(accounts::changed);
+    over.iter().for_each(|account| super::presence::left(account));
     come_back();
+}
+
+/// Windows that opened at the same moment can end up with the same log. It belongs to the one that was started here for whoever joined, or else to the older one. These are the others.
+fn mixed_up(windows: &mut HashMap<u32, Live>) -> Vec<u32> {
+    let said: Vec<_> = windows.values_mut().filter_map(|live| Some((live.player.id, live.said.take()?))).collect();
+    let mut others = vec![];
+
+    for (id, user) in said {
+        let Some(log) = windows.get(&id).and_then(|live| live.log.path()) else { continue };
+        let mut same: Vec<_> = windows.values().filter(|live| live.log.path() == Some(log)).map(|live| (live.player.started_for().map_or(1, |account| if account.user_id == user { 0 } else { 2 }), live.player.started, live.player.id)).collect();
+        if same.len() < 2 { continue }
+        same.sort();
+        others.extend(same.drain(1..).map(|(_, _, id)| id).filter(|id| !others.contains(id)).collect::<Vec<_>>());
+    }
+    others
 }
 
 impl Live {
@@ -226,10 +269,10 @@ impl Live {
 }
 
 fn happened(player: &Arc<Player>, new: News, server: Destination) {
-    let account = player.account();
+    let (account, noted) = (player.account(), player.noted());
 
     match new {
-        News::Opened => if let Some(account) = &account && !coming_back(account.user_id) { discord::tell(discord::Kind::Opened, account, "Roblox was started".into()) },
+        News::Opened => if noted && let Some(account) = &account && !coming_back(account.user_id) { discord::tell(discord::Kind::Opened, account, "Roblox was started".into()) },
 
         News::Joining => if let Some(account) = &account && let Some(again) = lock(&AGAIN).get_or_insert_default().get_mut(&account.user_id) && !again.busy {
             // Somebody pressed Reconnect, or it is the window that was started for it.
@@ -239,37 +282,58 @@ fn happened(player: &Arc<Player>, new: News, server: Destination) {
 
         News::Joined => {
             afk::joined(player.id);
-            history::enter(player.id);
+            if noted { history::enter(player.id, Instant::now()) }
             let Some(account) = account else { return };
             let at = now();
             let back = lock(&AGAIN).get_or_insert_default().get_mut(&account.user_id).filter(|again| again.good.is_none()).map(|again| { (again.next, again.until, again.good) = (None, None, Some(Instant::now())); again.tries });
+            if !noted { if back.is_some() { status(&format!("{} is back", shown(&account))) } return }
 
-            ui::background("Game name", move || {
-                let known = name_of(server.place);
-                history::joined(&account, at, server.place, known.as_deref().unwrap_or_default(), back.is_some());
-                let game = known.unwrap_or_else(|| "a game".into());
-                match back { Some(_) => { status(&format!("{} is back", shown(&account))); discord::tell(discord::Kind::Rejoined, &account, format!("Back in {game}")) } None => discord::tell(discord::Kind::Joined, &account, format!("Joined {game}")) }
-                Ok(())
-            });
+            entered(account, server.place, at, back.is_some())
         }
 
         News::Lost(loss) => {
             if loss.code == 278 { afk::was_kicked(player.id) }
             log::info(&format!("Roblox {} left its game: {} ({})", player.id, loss.text, loss.code));
-            if let Some(account) = account { history::ended(player.id, &account, server.place, Some(loss.text.clone())); lost(player, &account, &loss, server) }
+            if let Some(account) = account { if noted { history::ended(player.id, &account, server.place, Some(loss.text.clone())) } lost(player, &account, &loss, server) }
         }
 
-        News::Left => if let Some(account) = &account { history::ended(player.id, account, server.place, None) },
+        News::Left => if noted && let Some(account) = &account { history::ended(player.id, account, server.place, None) },
 
         News::Closed => {
             let Some(account) = account else { return };
-            history::ended(player.id, &account, server.place, None);
+            if noted { history::ended(player.id, &account, server.place, None) }
             // Closed by hand: then nobody wants it back.
             let given_up = { let mut all = lock(&AGAIN); let all = all.get_or_insert_default(); let ours = all.get(&account.user_id).is_none_or(|again| again.busy || again.old == player.id && !player.closed_by_hand()); if !ours { all.remove(&account.user_id); } !ours };
             if given_up { status("") }
-            if given_up || !coming_back(account.user_id) { discord::tell(discord::Kind::Closed, &account, "Roblox was closed".into()) }
+            if noted && (given_up || !coming_back(account.user_id)) { discord::tell(discord::Kind::Closed, &account, "Roblox was closed".into()) }
         }
     }
+}
+
+/// Writes down that an account is in a game, once its name is known.
+fn entered(account: Login, place: i64, at: i64, back: bool) {
+    ui::background("Game name", move || {
+        let known = name_of(place);
+        accounts::changed(account.user_id);
+        history::joined(&account, at, place, known.as_deref().unwrap_or_default(), back);
+        let game = known.unwrap_or_else(|| "a game".into());
+        if back { status(&format!("{} is back", shown(&account))); discord::tell(discord::Kind::Rejoined, &account, format!("Back in {game}")) } else { discord::tell(discord::Kind::Joined, &account, format!("Joined {game}")) }
+        Ok(())
+    });
+}
+
+/// A window from outside counts like one that was started here from now on, with the game it is in. `whole` = also what it played in there until now.
+pub fn synced(player: &Arc<Player>, whole: bool) {
+    let Some(account) = player.account() else { return };
+    started_here(&account);
+    player.note();
+    let inside = lock(&WINDOWS).as_ref().and_then(|windows| windows.get(&player.id)).filter(|live| live.now() == Phase::Playing).map(|live| (live.since, live.server().place));
+    let Some((since, place)) = inside else { return };
+    let since = if whole { since } else { Instant::now() };
+    let at = now() - since.elapsed().as_millis() as i64;
+    history::enter(player.id, since);
+    playtime::since(player.id, &account.id(), place, at);
+    entered(account, place, at, false)
 }
 
 // Coming back
@@ -279,6 +343,10 @@ fn happened(player: &Arc<Player>, new: News, server: Destination) {
 struct Again { goal: Destination, tries: u32, next: Option<Instant>, until: Option<Instant>, good: Option<Instant>, busy: bool, old: u32, reason: String }
 
 static AGAIN: Mutex<Option<HashMap<i64, Again>>> = Mutex::new(None);
+/// Accounts somebody put into a game without this app, and that Auto Rejoin brings back. That is still their own game.
+static BY_HAND: Mutex<Vec<i64>> = Mutex::new(vec![]);
+/// Now it is started with this app.
+pub fn started_here(account: &Account) { lock(&BY_HAND).retain(|user| *user != account.user_id) }
 static WORKING: AtomicBool = AtomicBool::new(false);
 /// There is no internet. Until then nobody tries it, and then one asks for all.
 static OFFLINE: Mutex<Option<Instant>> = Mutex::new(None);
@@ -298,8 +366,9 @@ fn status(text: &str) { ui::push("control", json!({ "rejoin": text })) }
 
 fn lost(player: &Player, account: &Login, loss: &Loss, server: Destination) {
     let idle = loss.code == 278 && afk::enabled() && afk::only_rejoins() && afk::takes(Some(account));
-    let wanted = (on("Enabled") && !account.field(COMES_BACK).is_empty() || idle) && loss.can_return() && server.place > 0;
-    discord::tell(discord::Kind::Lost, account, if wanted { format!("{}. Joining again", loss.text) } else { loss.text.clone() });
+    let wanted = (on("Enabled") && !account.field(COMES_BACK).is_empty() || idle) && loss.can_return() && server.place > 0 && player.obeys();
+    if player.noted() { lock(&BY_HAND).retain(|user| *user != account.user_id) } else if wanted { let mut all = lock(&BY_HAND); if !all.contains(&account.user_id) { all.push(account.user_id) } }
+    if player.noted() { discord::tell(discord::Kind::Lost, account, if wanted { format!("{}. Joining again", loss.text) } else { loss.text.clone() }) }
 
     let mut all = lock(&AGAIN);
     let all = all.get_or_insert_default();
@@ -325,6 +394,7 @@ fn give_up(account: &Login, reason: &str) {
     log::warn(&format!("{} is not brought back anymore: {reason}", account.username()));
     status(&format!("{name}: {reason}"));
     ui::toast("bad", &format!("{name}: {reason}"), Some("Rejoin stopped"));
+    if lock(&BY_HAND).contains(&account.user_id) { return }
     history::failed(account, reason);
     discord::tell(discord::Kind::Failed, account, format!("Could not join again. {reason}"));
 }
@@ -454,11 +524,14 @@ fn settle(account: &Account, old: u32, before: windows::Win32::Foundation::HWND,
 /// False only when it is sure that this window can't be kicked for being idle now.
 pub fn could_be_kicked(id: u32) -> bool { lock(&WINDOWS).as_ref().and_then(|windows| windows.get(&id)).is_none_or(|live| matches!(live.phase, Phase::Playing | Phase::Joining) || live.behind || !live.log.found()) }
 
+static NAMES: Mutex<Option<HashMap<i64, String>>> = Mutex::new(None);
+/// The name of a game, if it was asked for already.
+pub fn known_name(place: i64) -> Option<String> { lock(&NAMES).as_ref()?.get(&place).cloned() }
+
 /// The name of a game. Asked for once.
 pub fn name_of(place: i64) -> Option<String> {
-    static NAMES: Mutex<Option<HashMap<i64, String>>> = Mutex::new(None);
     if place <= 0 { return None }
-    if let Some(name) = lock(&NAMES).get_or_insert_default().get(&place) { return Some(name.clone()) }
+    if let Some(name) = known_name(place) { return Some(name) }
     let name = places::get(place).ok()??.name?;
     lock(&NAMES).get_or_insert_default().insert(place, name.clone());
     Some(name)
@@ -483,8 +556,10 @@ pub fn view() -> Value {
             "front": player.id == front,
             "minimized": player.is_minimized(),
             "away": stage::is_away(player),
-            "limit": account.as_ref().map(|account| power::limit_of(account)).filter(|limit| *limit > 0.0),
+            "limit": account.as_ref().filter(|_| player.obeys()).map(|account| power::limit_of(account)).filter(|limit| *limit > 0.0),
             "afk": afk::left(player).map(|minutes| minutes.ceil() as u64),
+            "outside": player.outside(),
+            "follows": player.obeys(),
             "state": "starting",
         });
 
@@ -538,9 +613,9 @@ pub fn server_of(id: u32) -> Out<Destination> {
     Ok(live.server())
 }
 
-/// One line for each account that has a window, for the report on Discord.
+/// One line for each window that was started here, for the report on Discord.
 pub fn lines() -> Vec<(Arc<Player>, String)> {
-    players::all().into_iter().map(|player| {
+    players::all().into_iter().filter(|player| player.noted()).map(|player| {
         let name = player.account().map_or("No account".into(), |account| shown(&account));
         let (phase, place, since, loss) = lock(&WINDOWS).as_ref().and_then(|windows| windows.get(&player.id)).map_or((Phase::Starting, 0, 0, None), |live| (live.now(), live.place, live.since.elapsed().as_secs() / 60, live.loss.clone()));
         let text = match phase {
@@ -553,6 +628,13 @@ pub fn lines() -> Vec<(Arc<Player>, String)> {
         (player, format!("{name}: {text}"))
     }).collect()
 }
+
+#[cfg(test)]
+pub fn has_log(id: u32) -> bool { lock(&WINDOWS).as_ref().and_then(|windows| windows.get(&id)).is_some_and(|live| live.log.found()) }
+
+/// As if the app had just been started.
+#[cfg(test)]
+pub fn forget() { *lock(&WINDOWS) = None }
 
 pub fn phase_of(id: u32) -> Option<Phase> { lock(&WINDOWS).as_ref().and_then(|windows| windows.get(&id)).map(|live| live.now()) }
 

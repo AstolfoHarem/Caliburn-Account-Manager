@@ -173,6 +173,26 @@ fn put(all: &mut All, session: &mut Session, day: NaiveDate) -> bool {
 fn catch_up(running: &mut Running) { if !running.open.is_empty() { with(|all| for session in running.open.values_mut() { put(all, session, running.day); }) } }
 fn flush() { if let Some(running) = lock(&RUNNING).as_mut() { catch_up(running) } }
 
+/// Midnight, or another time on the clock
+fn turn_page(running: &mut Running, now: i64) { if now >= running.until || running.until - now > 26 * 3_600_000 { catch_up(running); (running.day, running.until) = day(now) } }
+
+/// A window that is in its game since then, and counts from now on. The time until now counts too.
+pub fn since(player: u32, account: &str, place: i64, at: i64) {
+    let mut running = lock(&RUNNING);
+    let running = running.get_or_insert_default();
+    let now = now();
+    turn_page(running, now);
+    let mut at = at.min(now);
+    // What was before midnight belongs to the days before.
+    loop {
+        let (date, end) = day(at);
+        let mut part = Session { account: account.into(), place, time: Duration::from_millis((end.min(now) - at) as u64), asked: false };
+        if end >= now { running.open.insert(player, part); return }
+        with(|all| put(all, &mut part, date));
+        at = end;
+    }
+}
+
 /// Called every second with the windows that are in a game, and their places.
 pub fn follow(playing: &[(u32, i64)], owner: impl Fn(u32) -> Option<String>) {
     let mut running = lock(&RUNNING);
@@ -180,9 +200,7 @@ pub fn follow(playing: &[(u32, i64)], owner: impl Fn(u32) -> Option<String>) {
     let step = running.last.replace(Instant::now()).map_or(Duration::ZERO, |last| last.elapsed()).min(STEP);
     if playing.is_empty() && running.open.is_empty() { return }
 
-    // Midnight, or another time on the clock
-    let now = now();
-    if now >= running.until || running.until - now > 26 * 3_600_000 { catch_up(running); (running.day, running.until) = day(now) }
+    turn_page(running, now());
 
     for (id, place) in playing {
         if let Some(session) = running.open.get_mut(id).filter(|session| session.place == *place) {

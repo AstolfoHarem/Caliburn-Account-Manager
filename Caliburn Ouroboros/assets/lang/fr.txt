@@ -317,6 +317,10 @@ CPU limit	Limite CPU
 Copy Job ID	Copier le Job ID
 Copied	Copié
 Window settings	Paramètres de fenêtre
+Apply Caliburn settings?	Appliquer les paramètres Caliburn ?
+Apply Caliburn settings	Appliquer les paramètres Caliburn
+Don't apply settings	Ne pas appliquer les paramètres
+Sync	Synchroniser
 This window belongs to no account in the list	Cette fenêtre n'appartient à aucun compte de la liste
 Method	Méthode
 Press a key	Appui de touche
