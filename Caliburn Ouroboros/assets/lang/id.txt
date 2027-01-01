@@ -333,7 +333,10 @@ Walk	Jalan
 Interval	Interval
 Reset character	Reset karakter
 Every round: Esc, R, Enter	Setiap putaran: Esc, R, Enter
-Pause in full screen	Tunda saat layar penuh
+Pause Anti-AFK in full screen	Jeda Anti-AFK saat layar penuh
+No key presses while a game or video is full screen	Tidak ada tombol yang ditekan selama game atau video layar penuh
+Press in exclusive full screen	Tekan saat layar penuh eksklusif
+Minimizes your game for a moment, right before a kick	Mengecilkan game-mu sebentar, tepat sebelum di-kick
 Test	Tes
 Press now	Tekan sekarang
 The keys are pressed when you stop typing	Tombol ditekan setelah kamu berhenti mengetik

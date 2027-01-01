@@ -332,6 +332,11 @@ impl App {
         match name {
             "WindowScale" => { let before = self.ctx.zoom_factor(); let now = self.number("General", "WindowScale", 1.0).clamp(0.5, 3.0); if self.window.mode == Mode::Full && self.window.before.is_none() && (now - before).abs() > 0.001 { let top = self.on("Interface", "AlwaysOnTop"); self.window.grow(now / before, top) } }
             "AlwaysOnTop" => self.window.set_top(self.window.mode == Mode::Pill || self.on("Interface", "AlwaysOnTop")),
+            // Pausing and pressing in full screen can't go together.
+            "NotFullScreen" | "LeaveFullScreen" if self.on("AntiAfk", name) => {
+                let other = if name == "NotFullScreen" { "LeaveFullScreen" } else { "NotFullScreen" };
+                if self.on("AntiAfk", other) { self.put("AntiAfk", other, false) }
+            }
             "Language" => lang::choose(self.setting("Interface", "Language")),
             "Sounds" => sound::volume(self.number("Interface", "Sounds", 50.0)),
             "HideCapture" => self.window.hide_from_capture(self.on("General", "HideCapture")),
@@ -734,6 +739,20 @@ pub mod check {
         app.join(None);
         settle(&mut app);
         assert_eq!(last(&asked)["place"], "22");
+    }
+
+    /// Pausing in full screen and pressing there turn each other off.
+    #[test]
+    fn one_way_in_full_screen() {
+        let (mut app, asked) = app(|_, _, _| Ok(json!({})));
+        let both = |app: &App| (app.on("AntiAfk", "NotFullScreen"), app.on("AntiAfk", "LeaveFullScreen"));
+        assert_eq!(both(&app), (false, false));
+        for (name, now) in [("NotFullScreen", (true, false)), ("LeaveFullScreen", (false, true)), ("NotFullScreen", (true, false)), ("NotFullScreen", (false, false)), ("LeaveFullScreen", (false, true)), ("LeaveFullScreen", (false, false))] {
+            app.toggle_setting("AntiAfk", name);
+            assert_eq!(both(&app), now);
+        }
+        settle(&mut app);
+        assert_eq!(count(&asked, "settings.set"), 8);
     }
 
     /// The list, and joining from it, belong to the game it was loaded for.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.4.4
+
+- New Anti-AFK switch: Press in exclusive full screen. Right before a kick it minimizes your full screen game for a moment, presses the key for your accounts and brings the game back. Off by default
+- Pause in full screen is called Pause Anti-AFK in full screen now, and both switches say what they do
+
 ## 5.4.3
 
 - Fewer requests to Roblox:

@@ -333,7 +333,10 @@ Walk	Caminar
 Interval	Intervalo
 Reset character	Reiniciar personaje
 Every round: Esc, R, Enter	En cada ronda: Esc, R, Enter
-Pause in full screen	Pausar en pantalla completa
+Pause Anti-AFK in full screen	Pausar Anti-AFK en pantalla completa
+No key presses while a game or video is full screen	No se presionan teclas mientras un juego o vídeo esté en pantalla completa
+Press in exclusive full screen	Presionar en pantalla completa exclusiva
+Minimizes your game for a moment, right before a kick	Minimiza tu juego un momento, justo antes de una expulsión
 Test	Prueba
 Press now	Presionar ahora
 The keys are pressed when you stop typing	Las teclas se presionan cuando dejas de escribir

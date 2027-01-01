@@ -401,7 +401,13 @@ pub fn of(account: &Account) -> Vec<Arc<Player>> { every().into_iter().filter(|p
 pub fn close(players: &[Arc<Player>]) { together(players, |player| player.close()); }
 
 /// The window that is in use right now.
-pub fn focused() -> HWND { unsafe { GetForegroundWindow() } }
+pub fn focused() -> HWND {
+    #[cfg(test)]
+    if let Some(said) = *lock(&SAID_WINDOW) { return HWND(said as _) }
+    unsafe { GetForegroundWindow() }
+}
+#[cfg(test)]
+pub static SAID_WINDOW: Mutex<Option<isize>> = Mutex::new(None);
 /// A hidden desktop has no window in front, so the checks say which one it is.
 #[cfg(test)]
 pub static SAID: Mutex<Option<u32>> = Mutex::new(None);

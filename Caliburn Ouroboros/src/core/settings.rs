@@ -104,7 +104,8 @@ const DEFAULTS: &[(&str, &[(&str, &str)])] = &[
         ("Way", "press"), // or "rejoin": no keys, only join again after the kick
         ("Key", "zoom"),
         ("Minutes", "17"),
-        ("NotFullScreen", "false"),
+        ("NotFullScreen", "false"), // nothing is pressed while anything is in full screen
+        ("LeaveFullScreen", "false"), // an exclusive full screen game is minimized for a moment right before the kick
         ("Reset", "false"),
         ("Slow", "false"), // turned on when a window was kicked although a key was pressed
     ]),

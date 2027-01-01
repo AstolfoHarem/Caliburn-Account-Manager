@@ -75,6 +75,7 @@ Anti-AFK, Auto Rejoin, performance and Discord are off until you turn them on. M
 - Presses one key shortly before Roblox would kick: zoom, jump or walk. Every 17 minutes, or your own interval.
 - Waits until nobody uses the keyboard or mouse, and puts your windows back as they were.
 - Works for minimized windows too. They are minimized again right after.
+- In full screen: pause it, or let it leave an exclusive full screen game for a moment right before a kick.
 - Or no key press at all: the account is kicked and joins again by itself.
 
 ### Auto Rejoin

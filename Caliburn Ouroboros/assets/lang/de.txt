@@ -333,7 +333,10 @@ Walk	Laufen
 Interval	Intervall
 Reset character	Charakter zurücksetzen
 Every round: Esc, R, Enter	Jede Runde: Esc, R, Enter
-Pause in full screen	Pause bei Vollbild
+Pause Anti-AFK in full screen	Anti-AFK bei Vollbild pausieren
+No key presses while a game or video is full screen	Keine Tastendrücke, solange ein Spiel oder Video im Vollbild ist
+Press in exclusive full screen	Auch im exklusiven Vollbild drücken
+Minimizes your game for a moment, right before a kick	Minimiert dein Spiel kurz, direkt vor einem Kick
 Test	Test
 Press now	Jetzt drücken
 The keys are pressed when you stop typing	Die Tasten werden gedrückt, wenn du nicht mehr tippst

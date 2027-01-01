@@ -243,7 +243,8 @@ impl App {
                 app.pick_row(col, "AntiAfk", "Key", "Key", &[("zoom", "Zoom", "search"), ("jump", "Jump", "up"), ("walk", "Walk", "move")]);
                 app.number_row(col, "AntiAfk", "Minutes", "Interval", 3.0, 18.0, 1.0, "min");
                 app.toggle_row(col, "AntiAfk", "Reset", "Reset character", "Every round: Esc, R, Enter");
-                app.toggle_row(col, "AntiAfk", "NotFullScreen", "Pause in full screen", "");
+                app.toggle_row(col, "AntiAfk", "NotFullScreen", "Pause Anti-AFK in full screen", "No key presses while a game or video is full screen");
+                app.toggle_row(col, "AntiAfk", "LeaveFullScreen", "Press in exclusive full screen", "Minimizes your game for a moment, right before a kick");
                 let r = row(col, "Test", "");
                 if row_buttons(col, r, "press now", vec![Btn::new("Press now", "play")]).is_some() { app.call_ok("afk.now", json!({}), "The keys are pressed when you stop typing") }
             })

@@ -333,7 +333,10 @@ Walk	Andar
 Interval	Intervalo
 Reset character	Redefinir personagem
 Every round: Esc, R, Enter	A cada rodada: Esc, R, Enter
-Pause in full screen	Pausar em tela cheia
+Pause Anti-AFK in full screen	Pausar Anti-AFK em tela cheia
+No key presses while a game or video is full screen	Nenhuma tecla é apertada enquanto um jogo ou vídeo estiver em tela cheia
+Press in exclusive full screen	Apertar em tela cheia exclusiva
+Minimizes your game for a moment, right before a kick	Minimiza seu jogo por um momento, logo antes de uma expulsão
 Test	Teste
 Press now	Apertar agora
 The keys are pressed when you stop typing	As teclas são apertadas quando você para de digitar

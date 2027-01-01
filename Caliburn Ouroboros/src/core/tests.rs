@@ -33,7 +33,7 @@ static QUESTIONS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static BEFORE_ALL: extern "C" fn() = { extern "C" fn before() { if pretend::played() { std::process::exit(0) } } before };
 
 macro_rules! groups { ($($name:ident)*) => { $(#[test] fn $name() { run(stringify!($name), checks::$name) })* } }
-groups! { sound_after_closing joined_outside left_alone left_in_menu own_again no_freeze_outside same_second own_joins asked_windows synced_windows play_time closing_time staying_closed themes keeping_minimized small_windows trying_forever frozen_windows outage long_logs minimizing files logins listing groups_and_tags looking_back friends_and_items backups destinations launching frame_rates games_and_servers saved storage people watching several_windows one_copy control relaunching relaunching_windows no_freeze sound_after_muting fewer_requests names_and_limits coming_back stopping_to_come_back messages undoing own_desktop updates installing requests pictures_and_photos network formats at_once }
+groups! { full_screen_games sound_after_closing joined_outside left_alone left_in_menu own_again no_freeze_outside same_second own_joins asked_windows synced_windows play_time closing_time staying_closed themes keeping_minimized small_windows trying_forever frozen_windows outage long_logs minimizing files logins listing groups_and_tags looking_back friends_and_items backups destinations launching frame_rates games_and_servers saved storage people watching several_windows one_copy control relaunching relaunching_windows no_freeze sound_after_muting fewer_requests names_and_limits coming_back stopping_to_come_back messages undoing own_desktop updates installing requests pictures_and_photos network formats at_once }
 
 // These need more than this program: the .NET version, a hidden desktop, or the internet. Started by hand with --ignored.
 macro_rules! by_hand { ($($name:ident)*) => { $(#[test] #[ignore] fn $name() { run(stringify!($name), by_hand::$name) })* } }
@@ -2062,6 +2062,86 @@ mod checks {
         launcher::launch(&accounts[1], &to(1818), true).unwrap();
         check("one that is started by hand stays open", until_window(&accounts[1]).window().is_some() && !timing(2.0, &|| players::of(&accounts[1]).is_empty()));
         for name in ["AutoRelaunch"] { set("AccountControl", name, "false") }
+    }
+
+    pub fn full_screen_games() {
+        use windows::Win32::UI::WindowsAndMessaging::*;
+        let accounts = fresh(&["One", "Two"]);
+        let waits = |pause: &str, leave: &str| { set("AntiAfk", "NotFullScreen", pause); set("AntiAfk", "LeaveFullScreen", leave); afk::trial::waits() };
+        check("both are off at first", !settings::on("AntiAfk", "NotFullScreen") && !settings::on("AntiAfk", "LeaveFullScreen"));
+        check("only an exclusive game is waited for", waits("false", "false") == [false, true, true, true]);
+        check("with the pause everything in full screen is", waits("true", "false") == [true; 4]);
+        check("an exclusive game can be left, but only right before the kick", waits("false", "true") == [false, true, false, false]);
+        check("the pause counts more", waits("true", "true") == [true; 4]);
+
+        launcher::launch(&accounts[0], &to(1818), true).unwrap();
+        let game = until_window(&accounts[0]).window().unwrap();
+        let (minimized, large) = (|| unsafe { IsIconic(game) }.as_bool(), || unsafe { IsZoomed(game) }.as_bool());
+        let show = |how: SHOW_WINDOW_CMD| { let _ = unsafe { ShowWindowAsync(game, how) }; };
+        show(SW_MAXIMIZE);
+        check("fills the screen", until(large));
+        *lock(&players::SAID_WINDOW) = Some(game.0 as isize);
+        show(SW_MINIMIZE);
+        check("minimizes itself", until(minimized));
+        let (start, handle) = (Instant::now(), game.0 as isize);
+        let back = std::thread::spawn(move || afk::trial::bring_back(windows::Win32::Foundation::HWND(handle as _)));
+        check("is shown again", until(|| !minimized()));
+        show(SW_MINIMIZE);
+        check("minimizes itself once more, a moment later", until(minimized));
+        check_with("and comes back to stay", back.join().unwrap() && !minimized() && large(), format!("{:?}", start.elapsed()));
+
+        // When a game is left. On this desktop no window can get the focus, so nobody gets a key here.
+        use windows::Win32::Foundation::{HANDLE, LPARAM, WPARAM};
+        use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessHandleCount};
+        use windows::core::link;
+        link!("user32.dll" "system" fn GetGuiResources(process: HANDLE, kind: u32) -> u32);
+        let one = until_window(&accounts[0]);
+        let two = { launcher::launch(&accounts[1], &to(1818), true).unwrap(); until_window(&accounts[1]) };
+        let all = vec![one.clone(), two.clone()];
+        set("AntiAfk", "Enabled", "true");
+        waits("false", "true");
+        *lock(&afk::trial::SCREEN) = Some(afk::Screen::Exclusive);
+        let ages = |first: f64, second: f64| { afk::trial::age_is(one.id, first); afk::trial::age_is(two.id, second) };
+        // Looks a few times and tells how many rounds that made.
+        let looks = |times: usize| { let before = afk::trial::rounds(); for _ in 0..times { afk::tick(&all); until(|| !afk::pressing()); } afk::trial::rounds() - before };
+        ages(18.3, 2.0);
+        check("a game is not left before it has to be", looks(5) == 0 && afk::view()["waits"] == "Waits for the full screen game");
+        ages(19.3, 2.0);
+        check("then once, also when nobody got a key", looks(5) == 1);
+        check("and for everyone", afk::trial::age_of(one.id) < 1.0 && afk::trial::age_of(two.id) < 1.0);
+        ages(25.0, 2.0);
+        check("not for one that should have been kicked already", looks(5) == 0);
+        ages(19.3, 2.0);
+        unsafe { PostMessageW(Some(one.window().unwrap()), pretend::FREEZE, WPARAM(2500), LPARAM(0)).unwrap() };
+        pause(200);
+        check("and not while the one it is for hangs", looks(3) == 0);
+        until(|| stage::answers(one.window().unwrap()));
+        set("AntiAfk", "LeaveFullScreen", "false");
+        ages(19.3, 19.3);
+        check("never while the switch is off", looks(5) == 0);
+
+        // What it costs
+        let held = || unsafe { let mut count = 0; GetProcessHandleCount(GetCurrentProcess(), &mut count).unwrap(); (count, GetGuiResources(GetCurrentProcess(), 0), GetGuiResources(GetCurrentProcess(), 1)) };
+        let time = |leave: &str, minutes: f64| { set("AntiAfk", "LeaveFullScreen", leave); ages(minutes, minutes); let start = Instant::now(); for _ in 0..1000 { afk::tick(&all) } start.elapsed().as_micros() as f64 / 1000.0 };
+        let memory = || { use windows::Win32::System::ProcessStatus::*; let mut memory = PROCESS_MEMORY_COUNTERS_EX { cb: size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32, ..Default::default() }; unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut memory as *mut _ as _, memory.cb) }.unwrap(); memory.PrivateUsage / 1024 };
+        time("true", 18.0);
+        let (before, at_first) = (held(), memory());
+        for _ in 0..100_000 { afk::tick(&all) }
+        let grown = memory().saturating_sub(at_first);
+        check_with("and the memory stays the same", grown < 512, format!("{grown} KB more"));
+        let times = [time("false", 2.0), time("true", 2.0), time("false", 18.0), time("true", 18.0)];
+        for _ in 0..6 { set("AntiAfk", "LeaveFullScreen", "true"); ages(19.3, 19.3); afk::tick(&all); until(|| !afk::pressing()); }
+        let after = held();
+        check_with("nothing stays open", after.0 <= before.0 + 3 && after.1 <= before.1 && after.2 <= before.2, format!("{before:?} {after:?}"));
+        println!("       one look: {times:.1?} µs (off, on, off in a game, on in a game), open: {before:?} then {after:?}, memory after 100,000 looks: +{grown} KB");
+        set("AntiAfk", "Enabled", "false");
+        *lock(&afk::trial::SCREEN) = None;
+
+        players::close(&players::all());
+        until(|| !unsafe { IsWindow(Some(game)) }.as_bool());
+        let start = Instant::now();
+        check("one that was closed is not waited for", !afk::trial::bring_back(game) && start.elapsed().as_millis() < 500);
+        *lock(&players::SAID_WINDOW) = None;
     }
 
     /// A hidden desktop has no window in front and nobody uses it, so it is said here: the window in front, how long ago the last input was, and whether it was in that window.

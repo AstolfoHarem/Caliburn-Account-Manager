@@ -333,7 +333,10 @@ Walk	Ходьба
 Interval	Интервал
 Reset character	Сброс персонажа
 Every round: Esc, R, Enter	Каждый раз: Esc, R, Enter
-Pause in full screen	Пауза при полном экране
+Pause Anti-AFK in full screen	Пауза Anti-AFK при полном экране
+No key presses while a game or video is full screen	Клавиши не нажимаются, пока игра или видео на весь экран
+Press in exclusive full screen	Нажимать в эксклюзивном полном экране
+Minimizes your game for a moment, right before a kick	Ненадолго сворачивает игру прямо перед киком
 Test	Тест
 Press now	Нажать сейчас
 The keys are pressed when you stop typing	Клавиши нажмутся, когда ты перестанешь печатать

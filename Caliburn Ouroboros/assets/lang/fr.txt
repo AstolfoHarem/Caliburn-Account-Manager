@@ -333,7 +333,10 @@ Walk	Marcher
 Interval	Intervalle
 Reset character	Réinitialiser le personnage
 Every round: Esc, R, Enter	À chaque tour : Échap, R, Entrée
-Pause in full screen	Pause en plein écran
+Pause Anti-AFK in full screen	Suspendre l'Anti-AFK en plein écran
+No key presses while a game or video is full screen	Aucun appui de touche tant qu'un jeu ou une vidéo est en plein écran
+Press in exclusive full screen	Appuyer en plein écran exclusif
+Minimizes your game for a moment, right before a kick	Réduit ton jeu un instant, juste avant une expulsion
 Test	Test
 Press now	Appuyer maintenant
 The keys are pressed when you stop typing	Les touches seront pressées quand tu arrêteras de taper
