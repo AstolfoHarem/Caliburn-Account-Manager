@@ -1,12 +1,15 @@
 //! The whole interface, drawn by this program itself.
 pub mod accounts;
+pub mod addons;
 pub mod app;
+pub mod clips;
 pub mod closed;
 pub mod control;
 #[cfg(any(debug_assertions, feature = "checks"))]
 pub mod demo;
 pub mod dialogs;
 pub mod drop;
+mod editor;
 pub mod find;
 pub mod friends;
 pub mod gallery;
@@ -20,6 +23,7 @@ pub mod menu;
 pub mod motion;
 pub mod notice;
 pub mod paint;
+pub mod player;
 pub mod proxies;
 pub mod raster;
 pub mod run;

@@ -160,6 +160,7 @@ pub fn bars(ctx: &Context) {
         bar.fade.strength = 0.0;
         for (state, color) in [(&mut s.visuals.widgets.inactive, 0x99546d), (&mut s.visuals.widgets.hovered, 0xc9708f), (&mut s.visuals.widgets.active, 0xff8db4)] { state.bg_fill = rgb(color); state.corner_radius = egui::CornerRadius::same(4) }
         s.visuals.selection.bg_fill = rgba(0xff6fa078);
+        s.visuals.selection.stroke.color = rgb(0xffffff);
         s.visuals.text_cursor.stroke = egui::Stroke::new(1.5, rgb(0xff9dc0));
     });
 }

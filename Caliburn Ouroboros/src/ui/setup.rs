@@ -1,6 +1,6 @@
 //! The window that installs the app, and the one that removes it.
 use super::{accounts::logo, kit::*, layers::{Col, banner, stripe}, loading::bar, motion, paint::{self, *}, sound, window::Window};
-use crate::core::{Fail, Out, packs, program::TITLE, setup::{self, Package, Places, Wish}, shell};
+use crate::core::{Fail, Out, clips, packs, program::TITLE, setup::{self, Package, Places, Wish}, shell};
 use egui::{Color32, Id, Key, Rect, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
 use std::{path::PathBuf, sync::mpsc};
 use windows::Win32::Foundation::HWND;
@@ -24,6 +24,8 @@ enum News { Art(&'static str, egui::ColorImage), Step(f32), Picked(PathBuf), Rea
 struct Setup {
     job: Job, places: Places, window: Window, page: Page, way: f32,
     accepted: bool, folder: String, menu: bool, desktop: bool, update: bool, everything: bool,
+    /// The clip recorder, when this installer has it. And the clips that can be deleted, as "12 · 340 MB".
+    clipping: Option<bool>, clips: bool, saved: String,
     goal: f32, shown: f32, last: f64, result: Option<Result<bool, String>>, error: String, kept: bool, picking: bool,
     tx: mpsc::Sender<News>, rx: mpsc::Receiver<News>, ctx: egui::Context,
     leaving: bool, close_at: f64, open_app: bool, shots: Vec<(f64, String)>, steps: Vec<(f64, String)>,
@@ -65,11 +67,14 @@ pub fn run(start: Start) -> eframe::Result {
         let link = |folder: &PathBuf| before.is_none() || folder.join(format!("{TITLE}.lnk")).is_file();
         let folder = match &start.job { Job::Remove(folder, _) => folder.clone(), Job::Install(_) => start.folder.unwrap_or_else(|| setup::usual_folder(&start.places)) };
         let (menu, desktop) = (link(&start.places.menu), link(&start.places.desktop));
+        let clipping = match &start.job { Job::Install(package) => package.clipping().then(|| setup::has_clipping(&folder)), _ => None };
+        let clips = match &start.job { Job::Remove(..) => clips::made(&start.places.clips, &folder.join("Clips.json")), _ => vec![] };
+        let saved = if clips.is_empty() { String::new() } else { format!("{} · {}", clips.len(), super::app::size(clips.iter().map(|clip| clip.1).sum::<u64>().div_ceil(1 << 20) as i64)) };
         motion::start(Id::new("setup in"));
         sound::play("open", 1.0);
         Ok(Box::new(Setup {
             page: if matches!(start.job, Job::Install(_)) { Page::License } else { Page::Remove }, job: start.job, places: start.places, window, way: 1.0,
-            accepted: false, folder: folder.to_string_lossy().into_owned(), menu, desktop, update: before.is_some(), everything: false,
+            accepted: false, folder: folder.to_string_lossy().into_owned(), menu, desktop, update: before.is_some(), everything: false, clipping, clips: false, saved,
             goal: 0.0, shown: 0.0, last: 0.0, result: None, error: String::new(), kept: false, picking: false,
             tx, rx, ctx: cc.egui_ctx.clone(), leaving: false, close_at: 0.0, open_app: false, shots: start.shots, steps: start.steps,
         }))
@@ -114,15 +119,15 @@ impl Setup {
             Err(error) => self.fail(error.to_string()),
             Ok(folder) => {
                 self.folder = folder.to_string_lossy().into_owned();
-                let (wish, places) = (Wish { folder, menu: self.menu, desktop: self.desktop }, self.places.clone());
+                let (wish, places) = (Wish { folder, menu: self.menu, desktop: self.desktop, clipping: self.clipping == Some(true) }, self.places.clone());
                 self.work(move |step| setup::install(&package, &wish, &places, step).map(|_| true))
             }
         }
     }
     fn remove(&mut self) {
         let Job::Remove(folder, _) = self.job.clone() else { return };
-        let (everything, places) = (self.everything, self.places.clone());
-        self.work(move |step| setup::remove(&folder, everything, &places, step))
+        let (everything, clips, places) = (self.everything, self.clips, self.places.clone());
+        self.work(move |step| setup::remove(&folder, everything, clips, &places, step))
     }
     fn browse(&mut self) {
         if self.picking { return }
@@ -199,15 +204,18 @@ impl Setup {
         self.draw_buttons(ui, foot);
     }
 
-    fn head(&self, ui: &Ui, body: Rect, text: &str, small: &str) {
+    /// Returns where the text ends.
+    fn head(&self, ui: &Ui, body: Rect, text: &str, small: &str) -> f32 {
         let c = pal();
         let r = at(body.left(), body.top() + 15.0, body.width(), 24.0);
-        text_in(ui.painter(), r, text, outfit(17.0, 670), c.text);
         text_right(ui.painter(), r, small, outfit(13.0, 540), c.dim);
+        text_in(ui.painter(), r, text, outfit(17.0, 670), c.text)
     }
     fn draw_error(&self, ui: &Ui, body: Rect) {
+        self.error_at(ui, at(body.left(), body.bottom() - 30.0, body.width(), 20.0))
+    }
+    fn error_at(&self, ui: &Ui, r: Rect) {
         if self.error.is_empty() { return }
-        let r = at(body.left(), body.bottom() - 30.0, body.width(), 20.0);
         mark(ui.painter(), pos2(r.left() + 8.0, r.center().y), "alert", 16.0, raw(0xff91ad));
         text_in(ui.painter(), Rect::from_min_max(pos2(r.left() + 23.0, r.top()), r.max), &self.error, outfit(13.5, 540), raw(0xff91ad));
     }
@@ -228,7 +236,9 @@ impl Setup {
         let c = pal();
         let Job::Install(package) = &self.job else { return };
         let small = format!("{} MB", package.size().div_ceil(1 << 20));
-        self.head(ui, body, "Folder", &small);
+        // An error takes the place of the size, because the rest of the page is full.
+        let name = self.head(ui, body, "Folder", if self.error.is_empty() { &small } else { "" });
+        self.error_at(ui, Rect::from_min_max(pos2(name + 16.0, body.top() + 17.0), pos2(body.right(), body.top() + 37.0)));
         let browse = Btn::new("Browse", "folder").busy(self.picking);
         let w = browse.width(ui);
         let y = body.top() + 48.0;
@@ -237,14 +247,21 @@ impl Setup {
         if browse.show(ui, at(body.right() - w, y, w, 40.0), Id::new("setup browse")) { self.browse() }
         if typed.enter { self.install() }
 
-        for (i, (text, icon)) in [("Start menu shortcut", "list"), ("Desktop shortcut", "image")].into_iter().enumerate() {
-            let on = if i == 0 { self.menu } else { self.desktop };
-            if self.switch(ui, at(body.left(), body.top() + 102.0 + 46.0 * i as f32, body.width(), 40.0), text, icon, on, c.pink) { if i == 0 { self.menu = !on } else { self.desktop = !on } }
+        let (high, step) = if self.clipping.is_some() { (35.0, 40.0) } else { (40.0, 46.0) };
+        let mut y = body.top() + if self.clipping.is_some() { 100.0 } else { 102.0 };
+        for (i, (text, icon, on)) in [("Start menu shortcut", "list", self.menu), ("Desktop shortcut", "image", self.desktop)].into_iter().enumerate() {
+            if self.switch(ui, at(body.left(), y, body.width(), high), text, "", icon, on, c.pink) { if i == 0 { self.menu = !on } else { self.desktop = !on } }
+            y += step
         }
-        self.draw_error(ui, body)
+        if let Some(on) = self.clipping {
+            let name = text_in(ui.painter(), at(body.left() + 2.0, y + 1.0, body.width(), 18.0), "Add Ons", outfit(13.0, 600), c.dim);
+            ui.painter().hline(name + 10.0..=body.right(), y + 10.0, egui::Stroke::new(1.0, c.edge));
+            if self.switch(ui, at(body.left(), y + 23.0, body.width(), high), "Clipping", "", "video", on, c.pink) { self.clipping = Some(!on) }
+        }
     }
-    /// A line with a switch. The whole line can be clicked.
-    fn switch(&self, ui: &mut Ui, r: Rect, text: &str, icon: &'static str, on: bool, tone: Color32) -> bool {
+    /// A line with a switch. The whole line can be clicked. `note` stands next to the switch.
+    #[allow(clippy::too_many_arguments)]
+    fn switch(&self, ui: &mut Ui, r: Rect, text: &str, note: &str, icon: &'static str, on: bool, tone: Color32) -> bool {
         let c = pal();
         let id = Id::new(("setup switch", text));
         let resp = ui.interact(r, id, Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -255,6 +272,7 @@ impl Setup {
         border(p, r, 11.0, 1.0, mix(c.edge, rgba(0xff9dc290), was));
         mark(p, pos2(r.left() + 21.0, r.center().y), icon, 17.0, tone);
         text_in(p, Rect::from_min_max(pos2(r.left() + 40.0, r.top()), r.max), text, outfit(14.0, 590), c.btn_text);
+        text_right(p, Rect::from_min_max(r.min, pos2(r.right() - 60.0, r.bottom())), note, outfit(13.0, 500), c.dim);
         let clicked = resp.clicked();
         if clicked { sound::play("switch", if on { 0.88 } else { 1.12 }) }
         toggle(ui, pos2(r.right() - 29.0, r.center().y), id.with("knob"), on) || clicked
@@ -265,10 +283,19 @@ impl Setup {
         self.head(ui, body, "Uninstall the app?", "");
         let p = ui.painter().clone();
         text_in(&p, at(body.left(), body.top() + 42.0, body.width(), 20.0), &self.folder, outfit(13.5, 500), c.dim);
+        let red = raw(0xff91ad);
+        let tone = |on: bool| if on { red } else { c.pink };
         let on = self.everything;
-        if self.switch(ui, at(body.left(), body.top() + 80.0, body.width(), 40.0), "Delete accounts and settings too", "trash", on, if on { raw(0xff91ad) } else { c.pink }) { self.everything = !on }
-        let (text, color) = if self.everything { ("Saved accounts, settings and game storage are deleted. This cannot be undone.", raw(0xff91ad)) } else { ("Your accounts and settings stay in this folder.", c.dim) };
-        text_in(&p, at(body.left() + 2.0, body.top() + 130.0, body.width(), 20.0), text, outfit(13.5, 500), color);
+        if self.switch(ui, at(body.left(), body.top() + 80.0, body.width(), 40.0), "Delete accounts and settings too", "", "trash", on, tone(on)) { self.everything = !on }
+        let (on, some, saved) = (self.clips, !self.saved.is_empty(), self.saved.clone());
+        if some && self.switch(ui, at(body.left(), body.top() + 126.0, body.width(), 40.0), "Delete clips too", &saved, "video", on, tone(on)) { self.clips = !on }
+        let (text, color) = match (self.everything, self.clips) {
+            (true, true) => ("Accounts, settings, game storage and clips are deleted. This cannot be undone.", red),
+            (true, false) => ("Saved accounts, settings and game storage are deleted. This cannot be undone.", red),
+            (false, true) => ("Your clips are deleted. This cannot be undone.", red),
+            _ => ("Your accounts and settings stay in this folder.", c.dim),
+        };
+        text_in(&p, at(body.left() + 2.0, body.top() + if some { 176.0 } else { 130.0 }, body.width(), 20.0), text, outfit(13.5, 500), color);
         self.draw_error(ui, body)
     }
 

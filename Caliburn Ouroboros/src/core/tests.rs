@@ -11,9 +11,9 @@ use super::*;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -30,14 +30,14 @@ static QUESTIONS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// This program also plays the pretend Roblox, under another name. That has to be decided before the test runner starts.
 #[used]
 #[unsafe(link_section = ".CRT$XCU")]
-static BEFORE_ALL: extern "C" fn() = { extern "C" fn before() { if pretend::played() { std::process::exit(0) } } before };
+static BEFORE_ALL: extern "C" fn() = { extern "C" fn before() { if pretend::played() || recorder::played() { std::process::exit(0) } } before };
 
 macro_rules! groups { ($($name:ident)*) => { $(#[test] fn $name() { run(stringify!($name), checks::$name) })* } }
-groups! { full_screen_games sound_after_closing joined_outside left_alone left_in_menu own_again no_freeze_outside same_second own_joins asked_windows synced_windows play_time closing_time staying_closed themes keeping_minimized small_windows trying_forever frozen_windows outage long_logs minimizing files logins listing groups_and_tags looking_back friends_and_items backups destinations launching frame_rates games_and_servers saved storage people watching several_windows one_copy control relaunching relaunching_windows no_freeze sound_after_muting fewer_requests names_and_limits coming_back stopping_to_come_back messages undoing own_desktop updates installing requests pictures_and_photos network formats at_once }
+groups! { add_ons clips edited_clips full_screen_games sound_after_closing joined_outside left_alone left_in_menu own_again no_freeze_outside same_second own_joins asked_windows synced_windows play_time closing_time staying_closed themes keeping_minimized small_windows trying_forever frozen_windows outage long_logs minimizing files logins listing groups_and_tags looking_back friends_and_items backups destinations launching frame_rates games_and_servers saved storage people watching several_windows one_copy control relaunching relaunching_windows no_freeze sound_after_muting fewer_requests names_and_limits coming_back stopping_to_come_back messages undoing own_desktop updates installing requests pictures_and_photos network formats at_once }
 
 // These need more than this program: the .NET version, a hidden desktop, or the internet. Started by hand with --ignored.
 macro_rules! by_hand { ($($name:ident)*) => { $(#[test] #[ignore] fn $name() { run(stringify!($name), by_hand::$name) })* } }
-by_hand! { with_dotnet hidden_desktop real_update_check anti_afk real_places }
+by_hand! { real_recorder real_setup with_dotnet hidden_desktop real_update_check anti_afk real_places }
 
 fn run(name: &str, checks: fn()) {
     if std::env::var(GROUP).is_ok_and(|group| group == name) { return run_here(name, checks) }
@@ -159,8 +159,581 @@ fn fresh(names: &[&str]) -> Vec<Login> {
     accounts::all()
 }
 
+/// Plays the clip recorder: writes down what it is told, and says what stands in the file next to it.
+mod recorder {
+    use super::*;
+    use std::io::{BufRead, Write};
+
+    const FOLDER: &str = "CALIBURN_PRETEND_RECORDER";
+    pub fn folder() -> PathBuf { let folder = pretend::folder().join("recorder"); fs::create_dir_all(&folder).unwrap(); folder }
+    pub fn command() -> Command { let mut command = Command::new(std::env::current_exe().unwrap()); command.env(FOLDER, folder()); command }
+    /// Everything it was told so far
+    pub fn heard() -> Vec<String> { fs::read_to_string(folder().join("heard.txt")).unwrap_or_default().lines().map(str::to_owned).collect() }
+    pub fn count(what: &str) -> usize { heard().iter().filter(|line| line.contains(what)).count() }
+    pub fn last(what: &str) -> Value { heard().iter().rev().find(|line| line.contains(what)).map_or(Value::Null, |line| serde_json::from_str(line).unwrap()) }
+    pub fn say(what: Value) { order(&what.to_string()) }
+    pub fn order(what: &str) { writeln!(fs::File::options().create(true).append(true).open(folder().join("say.txt")).unwrap(), "{what}").unwrap() }
+
+    pub fn played() -> bool {
+        let Ok(folder) = std::env::var(FOLDER).map(PathBuf::from) else { return false };
+        let note = { let folder = folder.clone(); move |text: &str| writeln!(fs::File::options().create(true).append(true).open(folder.join("heard.txt")).unwrap(), "{text}").unwrap() };
+        let orders = move || fs::read_to_string(folder.join("say.txt")).unwrap_or_default();
+        let slow = Arc::new(AtomicU64::new(300));
+        let takes = slow.clone();
+        let mut done = orders().lines().count();
+        note(&format!("start {}", std::env::var("SHIM_MCCOMPAT").unwrap_or_default()));
+        println!("{}", json!({ "say": "ready", "version": "1", "chip": "none" }));
+        std::thread::spawn(move || loop {
+            let text = orders();
+            // Only whole lines
+            for line in text[..text.rfind('\n').map_or(0, |end| end + 1)].lines().skip(done) {
+                done += 1;
+                if let Some(code) = line.strip_prefix("exit ") { std::process::exit(code.parse().unwrap()) }
+                if let Some(time) = line.strip_prefix("slow ") { slow.store(time.parse().unwrap(), Ordering::SeqCst); continue }
+                println!("{line}");
+            }
+            pause(20)
+        });
+        for line in std::io::stdin().lock().lines() { note(&line.unwrap()) }
+        // It still saves something.
+        pause(takes.load(Ordering::SeqCst));
+        note("end");
+        true
+    }
+}
+
 mod checks {
     use super::*;
+
+    pub fn add_ons() {
+        const PROGRAM: &str = "Caliburn-Clipping.exe";
+        let (folder, file) = (paths::inside(addons::FOLDER), paths::inside(addons::FOLDER).join(addons::PLACES[0]).join(addons::FILES[0]));
+        let there = || (addons::clipping(), file.is_file(), folder.is_dir());
+        check("nothing is installed at first", there() == (false, false, false));
+        refused("without internet it is not installed", "did not work", addons::install());
+        check("and leaves nothing behind", there() == (false, false, false));
+
+        let digest = |data: &[u8]| { let file = pretend::folder().join("digest"); fs::write(&file, data).unwrap(); updater::hash(&file).unwrap() };
+        let data = vec![9u8; 400_000];
+        let (signed, links) = (Arc::new(Mutex::new(String::from("nonsense"))), Arc::new(Mutex::new(vec![])));
+        { let (data, signed, links) = (data.clone(), signed.clone(), links.clone()); http::download_with(move |link| { lock(&links).push(link.to_owned()); Some(if link.ends_with(".sig") { lock(&signed).clone().into_bytes() } else { data.clone() }) }) }
+        refused("one without a signature is not installed", "not signed", addons::install());
+        *lock(&signed) = signature::sign_for_test(updater::version(), &digest(&data));
+        refused("the signature of an update does not count for it", "not signed", addons::install());
+        *lock(&signed) = signature::sign_as("Caliburn Clipping", "1.0.0", &digest(&data));
+        refused("nor the one of an older version", "not signed", addons::install());
+        check("and nothing of them stays", there() == (false, false, false));
+
+        *lock(&signed) = signature::sign_as("Caliburn Clipping", updater::version(), &digest(&data));
+        forget_events();
+        call("addons.install", &json!({})).unwrap();
+        check("a signed one is installed", there() == (true, true, true) && fs::read(&file).unwrap() == data && addons::program().is_ok_and(|program| program == file));
+        let loaded = lock(&links).clone();
+        check_with("it comes from the release of this version", loaded.iter().rev().take(2).all(|link| link.contains(&format!("/releases/download/v{}/{PROGRAM}", updater::version())) && link.starts_with("https://github.com/")), loaded.join(" "));
+        check("the page is told, with its progress", events("addons").last().is_some_and(|view| view["clipping"] == true && view["trouble"] == "") && events("progress").iter().any(|step| step["name"] == "clipping"));
+        check("only its own files are there", fs::read_dir(&folder).unwrap().count() == 1 && fs::read_dir(file.parent().unwrap()).unwrap().count() == addons::FILES.len());
+
+        // Somebody changed it afterwards.
+        fs::write(&file, "something else").unwrap();
+        refused("a changed one does not start", "install", addons::program());
+        call("addons.install", &json!({})).unwrap();
+        check("installing it again helps", addons::program().is_ok());
+
+        // After an update of the app
+        let count = || lock(&links).len();
+        let before = count();
+        addons::refresh();
+        check("nothing is loaded while the versions are the same", count() == before);
+        fs::write(file.with_file_name("version.txt"), "1.0.0").unwrap();
+        addons::refresh();
+        check("it is renewed with the app", count() > before && addons::program().is_ok() && fs::read_to_string(file.with_file_name("version.txt")).unwrap() == updater::version());
+        fs::write(file.with_file_name("version.txt"), "1.0.0").unwrap();
+        http::download_with(|_| None);
+        addons::refresh();
+        check("without internet the old one stays", there() == (true, true, true) && fs::read(&file).unwrap() == data);
+
+        // Something holds the new one, so it can't be put into its place.
+        { let data = data.clone(); let signed = lock(&signed).clone(); http::download_with(move |link| Some(if link.ends_with(".sig") { signed.clone().into_bytes() } else { data.clone() })); }
+        let (new, free) = (folder.join("New").join(PROGRAM), Arc::new(AtomicBool::new(false)));
+        let holder = { let free = free.clone(); std::thread::spawn(move || { use std::os::windows::fs::OpenOptionsExt; let _held = loop { match fs::File::options().read(true).share_mode(3).open(&new) { Ok(file) => break file, Err(_) => pause(1) } }; while !free.load(Ordering::SeqCst) { pause(5) } }) };
+        addons::refresh();
+        check("when the new one is held, the old one stays", there() == (true, true, true) && addons::clipping() && fs::read_to_string(file.with_file_name("version.txt")).unwrap() == "1.0.0" && !folder.join("Old").exists());
+        free.store(true, Ordering::SeqCst);
+        holder.join().unwrap();
+        addons::refresh();
+        check("and the next time it works", addons::program().is_ok() && fs::read_dir(&folder).unwrap().count() == 1);
+
+        let clip = paths::clips().join("Game 2027-01-01 10-00-00.mp4");
+        fs::create_dir_all(paths::clips()).unwrap();
+        fs::write(&clip, "clip").unwrap();
+        set("Clipping", "Seconds", "60");
+        call("addons.uninstall", &json!({})).unwrap();
+        check("uninstalling removes all of it", there() == (false, false, false) && events("addons").last().unwrap()["clipping"] == false);
+        check("the clips and the settings stay", clip.is_file() && settings::get("Clipping", "Seconds") == "60");
+        check("uninstalling twice is fine", call("addons.uninstall", &json!({})).is_ok());
+        addons::refresh();
+        check("it does not come back by itself", there() == (false, false, false));
+    }
+
+    pub fn clips() {
+        use recorder::{count, heard, last, order, say};
+        let accounts = fresh(&["One", "Two"]);
+        *lock(&clipping::INSTEAD) = Some(recorder::command);
+        settings::on_change(|section, name| if section == "Clipping" { clipping::changed(name) });
+        let tick = || { let players = players::all(); live::tick(&players); clipping::tick(&players) };
+        let soon = |done: &dyn Fn() -> bool| until_for(10.0, || { tick(); done() });
+        let quiet = || { for _ in 0..8 { tick(); pause(60) } heard().len() };
+
+        launcher::launch(&accounts[0], &to(1818), true).unwrap();
+        let first = playing(&accounts[0], 1);
+        check("without the add-on nothing starts", quiet() == 0);
+        // What a look costs every second, with and without the add-on
+        let looks = |times: u32| { let players = players::all(); let start = Instant::now(); for _ in 0..times { clipping::tick(&players) } start.elapsed().as_secs_f64() * 1e6 / times as f64 };
+        let without = looks(20_000);
+        let data = b"recorder".to_vec();
+        let file = pretend::folder().join("digest");
+        fs::write(&file, &data).unwrap();
+        let signed = signature::sign_as("Caliburn Clipping", updater::version(), &updater::hash(&file).unwrap());
+        http::download_with(move |link| Some(if link.ends_with(".sig") { signed.clone().into_bytes() } else { data.clone() }));
+        addons::install().unwrap();
+
+        // What it is told
+        check("it starts while a game is open", soon(&|| count("\"windows\"") > 0) && count("start") == 1);
+        let wishes = last("wishes");
+        check_with("the recorder gets the settings", wishes["seconds"] == 30 && wishes["high"] == 1080 && wishes["fps"] == 60 && wishes["keys"] == json!([119]) && wishes["game"] == true && wishes["system"] == false && wishes["microphone"] == false && wishes["auto"].is_null() && wishes["folder"] == json!(paths::clips()), &wishes);
+        let named = |index: usize| last("\"windows\"")["list"][index].clone();
+        check_with("and the window with the name of the game", soon(&|| named(0)["game"] != "Roblox") && named(0)["id"] == first.id && named(0)["window"] == first.window().unwrap().0 as i64 && named(0)["auto"] == false, named(0));
+        let before = quiet();
+        check("nothing is said twice", quiet() == before);
+        let with = looks(2_000);
+        check_with("a look costs next to nothing", without < 5.0 && with < 2000.0, format!("{without:.2} µs without the add-on, {with:.1} µs with it and a game"));
+        println!("       a look: {without:.2} µs without the add-on, {with:.1} µs with it and a game");
+        for on in [true, false] { call("clips.picking", &json!({ "on": on })).unwrap(); check("it knows when other keys are chosen", until(|| last("picking")["on"] == on)) }
+        set("Clipping", "Seconds", "9999");
+        set("Clipping", "Hotkey", "17 70 80");
+        check_with("changes arrive at once, within their limits", soon(&|| last("wishes")["seconds"] == 300 && last("wishes")["keys"] == json!([17, 70])), last("wishes"));
+        check("without a new start", count("start") == 1);
+
+        // What it says
+        forget_events();
+        say(json!({ "say": "on", "id": first.id }));
+        check("the card says that clipping is on, with the game", until(|| events("clip").last().is_some_and(|card| card["kind"] == "on" && card["game"] == named(0)["game"] && card["at"] == first.window().unwrap().0 as i64)));
+        fs::create_dir_all(paths::clips()).unwrap();
+        let clip = |name: &str| { let file = paths::clips().join(name); fs::write(&file, "a clip").unwrap(); file };
+        let own = clip("Game 1.mp4");
+        say(json!({ "say": "saved", "id": first.id, "auto": null, "file": own, "seconds": 30, "size": 6 }));
+        check("a saved clip gets a card", until(|| events("clip").last().is_some_and(|card| card["kind"] == "saved" && card["file"] == json!(own))));
+        lock(&STARTED).clear();
+        check("Open plays it", call("clips.open", &json!({ "file": own })).is_ok() && started() == [own.to_string_lossy()]);
+        let other = pretend::folder().join("other.mp4");
+        fs::write(&other, "x").unwrap();
+        check("nothing else can be opened that way", [other, paths::clips().join("gone.mp4"), paths::clips().join(r"..\other.mp4")].iter().all(|file| call("clips.open", &json!({ "file": file })).is_err()) && started().len() == 1);
+        for (what, kind) in [("empty", "empty"), ("lost", "lost")] {
+            say(json!({ "say": what, "id": first.id, "auto": null, "text": "x" }));
+            check(&format!("{what} gets a card"), until(|| events("clip").last().is_some_and(|card| card["kind"] == kind)));
+        }
+
+        // Automatic clips
+        check("nothing by itself while that is off", { write_log(&first, &["[FLog::Network] Sending disconnect with reason: 288"]); quiet(); count("\"auto\",\"id\"") + heard().iter().filter(|line| line.contains("reason")).count() == 0 });
+        set("Clipping", "Auto", "true");
+        check_with("the recorder is told when they are on", soon(&|| last("wishes")["auto"] == json!({ "seconds": 30, "high": 720 }) && named(0)["auto"] == true), last("wishes"));
+        let reasons = || heard().iter().filter_map(|line| Some(serde_json::from_str::<Value>(line).ok()?["reason"].as_str()?.to_owned())).collect::<Vec<_>>();
+        joins(&first, &accounts[0], 2);
+        check("back in a game", soon(&|| live::phase_of(first.id) == Some(live::Phase::Playing)));
+        let before = reasons().len();
+        joins(&first, &accounts[0], 3);
+        check_with("a rejoin by hand is clipped", soon(&|| reasons().len() == before + 1) && reasons().last().unwrap() == "Rejoined", reasons().join(", "));
+        soon(&|| live::phase_of(first.id) == Some(live::Phase::Playing));
+        let before = reasons().len();
+        write_log(&first, &["[FLog::Network] Client has been disconnected with reason: Teleporting to another server"]);
+        joins(&first, &accounts[0], 4);
+        quiet();
+        check_with("another server the game sent it to is none", reasons().len() == before && live::phase_of(first.id) == Some(live::Phase::Playing), reasons().join(", "));
+        let before = reasons().len();
+        write_log(&first, &["[FLog::Network] Sending disconnect with reason: 267"]);
+        check_with("a kick is clipped", soon(&|| reasons().len() == before + 1), reasons().join(", "));
+
+        // Every event has its own switch
+        let mut place = 20;
+        let mut loses = |code: u32| {
+            place += 1;
+            joins(&first, &accounts[0], place);
+            soon(&|| live::phase_of(first.id) == Some(live::Phase::Playing));
+            let before = reasons().len();
+            write_log(&first, &[&format!("[FLog::Network] Sending disconnect with reason: {code}")]);
+            soon(&|| live::phase_of(first.id) == Some(live::Phase::Lost));
+            quiet();
+            reasons().len() - before
+        };
+        check("all of them are on at first", clipping::EVENTS.iter().all(|event| settings::on("Clipping", event)));
+        for event in clipping::EVENTS { set("Clipping", event, "false") }
+        check_with("with all of them off nothing is recorded for it", soon(&|| last("wishes")["auto"].is_null() && named(0)["auto"] == false), last("wishes"));
+        check("nor clipped", loses(267) == 0);
+        set("Clipping", "Disconnect", "true");
+        check("one of them is enough to record", soon(&|| last("wishes")["auto"] == json!({ "seconds": 30, "high": 720 }) && named(0)["auto"] == true));
+        check_with("only that one is clipped", [loses(277), loses(267), loses(278), loses(288)] == [1, 0, 0, 0], reasons().join(", "));
+        for event in clipping::EVENTS { set("Clipping", event, "true") }
+        let kind = |code| live::Loss { code, text: String::new() }.event();
+        check("every loss has its switch", [1, 267, 278, 277, 264, 288, 999, 285].map(kind) == [Some("Crash"), Some("Kick"), Some("Idle"), Some("Disconnect"), Some("Disconnect"), Some("Shutdown"), Some("Disconnect"), None]);
+        check("a kick with its own text is a kick", live::Loss::read("[FLog::Network] Client has been disconnected with reason: You are too slow").and_then(|loss| loss.event()) == Some("Kick"));
+        joins(&first, &accounts[0], 4);
+        soon(&|| live::phase_of(first.id) == Some(live::Phase::Playing));
+        quiet();
+        let before = reasons().len();
+        write_log(&first, &["[FLog::Network] Sending disconnect with reason: 285", "[FLog::SingleSurfaceApp] returnToLuaApp: ... App has been initialized, returning from game."]);
+        quiet();
+        check_with("leaving is not", reasons().len() == before, reasons().join(", "));
+
+        // A window that was opened by hand
+        pause(1500);
+        let hand = from_website(557);
+        joins_now(&hand, &accounts[1], 5);
+        check("a window opened by hand is known for the hotkey", soon(&|| last("\"windows\"")["list"].items().iter().any(|window| window["id"] == hand.id)));
+        check("but not for automatic clips", last("\"windows\"")["list"].items().iter().all(|window| window["id"] != hand.id || window["auto"] == false));
+        let before = reasons().len();
+        write_log(&hand, &["[FLog::Network] Sending disconnect with reason: 267"]);
+        quiet();
+        check_with("nothing of it is clipped by itself", reasons().len() == before, reasons().join(", "));
+
+        // Accounts that are left out
+        let known = |id: u32| last("\"windows\"")["list"].items().iter().any(|window| window["id"] == id);
+        let leave_out = |account: &Account, out: bool| { call("accounts.window", &json!({ "ids": [account.user_id.to_string()], "values": { "noClips": out } })).unwrap(); };
+        leave_out(&accounts[1], true);
+        check("an account that is left out is not recorded", soon(&|| !known(hand.id)));
+        check("that changes nothing else about its window", !accounts::has_own(&accounts[1]));
+        joins(&first, &accounts[0], 6);
+        check("the others still are", soon(&|| known(first.id)) && !known(hand.id));
+        leave_out(&accounts[0], true);
+        soon(&|| !known(first.id));
+        let before = reasons().len();
+        write_log(&first, &["[FLog::Network] Sending disconnect with reason: 267"]);
+        quiet();
+        check_with("nor clipped when it is kicked", reasons().len() == before && !known(first.id), reasons().join(", "));
+        for account in &accounts { leave_out(account, false) }
+        check("turned on again, both are recorded", soon(&|| known(first.id) && known(hand.id)));
+
+        // Discord
+        let posts = || roblox().posts.clone();
+        let auto = |name: &str| { let file = clip(name); say(json!({ "say": "saved", "id": first.id, "auto": "You were kicked", "file": file, "seconds": 30, "size": 6 })); file };
+        let silent = events("clip").len();
+        let kept = auto("Auto 1.mp4");
+        pause(500);
+        check("an automatic clip makes no card and is not sent by itself", events("clip").len() == silent && posts().is_empty() && kept.is_file());
+        call("discord.set", &json!({ "link": format!("https://discord.com/api/webhooks/123456789012345678/{}", "t".repeat(60)) })).unwrap();
+        set("Clipping", "Send", "true");
+        let kept = auto("Auto 2.mp4");
+        check_with("it is sent with the reason, the game and the account", until(|| posts().len() == 1) && ["Auto 2.mp4", "You were kicked", "video/mp4", "a clip", "\"One\""].iter().all(|part| posts()[0].contains(part)), posts().join("\n"));
+        pause(300);
+        check("it stays on the PC", kept.is_file());
+        set("Clipping", "Delete", "true");
+        roblox().busy_discord = 1;
+        let gone = auto("Auto 3.mp4");
+        check("with Auto Delete it is gone after it was sent", until(|| posts().len() == 2 && !gone.exists()));
+        check("clips made by hand never are", own.is_file() && kept.is_file());
+        say(json!({ "say": "saved", "id": first.id, "auto": null, "file": own, "seconds": 30, "size": 6 }));
+        pause(500);
+        check("nor are they sent", posts().len() == 2 && own.is_file());
+        // While it waits for Discord it gets another name.
+        roblox().busy_discord = 1;
+        let old = auto("Auto 5a.mp4");
+        until(|| roblox().busy_discord == 0);
+        let renamed = call("clips.rename", &json!({ "file": old, "name": "Best moment", "tag": "" })).unwrap();
+        let new = PathBuf::from(renamed["file"].as_str().unwrap());
+        check_with("one that got another name while it waited is sent and deleted too", !old.exists() && until(|| posts().len() == 3 && !new.exists()) && posts()[2].contains("Best moment.mp4"), format!("{} {new:?}", posts().len()));
+        settings::change("Discord", "Webhook", "").unwrap();
+        let kept = auto("Auto 4.mp4");
+        check("without a webhook nothing is deleted", until(|| events("toast").iter().any(|toast| toast.to_string().contains("Add a webhook first"))) && kept.is_file());
+
+        // On and off
+        let ends = || count("end");
+        let before = ends();
+        set("Clipping", "Enabled", "false");
+        check("turned off, the recorder ends by itself", soon(&|| ends() == before + 1));
+        let starts = || heard().iter().filter(|line| line.starts_with("start")).count();
+        let before = starts();
+        quiet();
+        check("and stays away", starts() == before);
+        let (half, mine) = (clip("Game 2027-01-01 18-13-00 (2).unfinished"), clip("mine.unfinished"));
+        set("Clipping", "Enabled", "true");
+        check("on again, it starts again", soon(&|| starts() == before + 1));
+        check("what is left of a clip that never got finished is deleted", until(|| !half.exists()) && mine.is_file() && kept.is_file());
+        check("with a key every window is recorded", soon(&|| known(first.id) && known(hand.id)));
+        set("Clipping", "Hotkey", "");
+        check("without one only those that can be clipped by themselves", soon(&|| known(first.id) && !known(hand.id)));
+        let round = || { let (began, over) = (starts(), ends()); set("Clipping", "Enabled", "false"); let gone = soon(&|| ends() == over + 1); set("Clipping", "Enabled", "true"); gone && soon(&|| starts() == began + 1) };
+        let holds = || { let mut count = 0; unsafe { windows::Win32::System::Threading::GetProcessHandleCount(windows::Win32::System::Threading::GetCurrentProcess(), &mut count) }.unwrap(); count };
+        for _ in 0..3 { round(); }
+        pause(300);
+        let first_time = holds();
+        let all = (0..15).all(|_| round());
+        pause(300);
+        check_with("turned off and on many times, nothing is left behind", all && holds() <= first_time + 5, format!("{first_time} handles, then {}", holds()));
+        println!("       {first_time} handles, after 15 times {}", holds());
+        set("Clipping", "Auto", "false");
+        set("Clipping", "Hotkey", "");
+        let before = ends();
+        check("without a key and without automatic clips there is no recorder", soon(&|| ends() == before + 1));
+        set("Clipping", "Hotkey", "119");
+        let before = starts();
+        check("with a key there is", soon(&|| starts() == before + 1));
+
+        // Other games
+        let elsewhere = pretend::folder().join("Other");
+        fs::create_dir_all(&elsewhere).unwrap();
+        let mut game = pretend::start_in(&elsewhere, &format!("{}Other", pretend::player()), "--hidden", false).unwrap();
+        let file = elsewhere.join(format!("{}Other.exe", pretend::player()));
+        let add = |on: bool, name: &str| set("Clipping", "Games", &json!([{ "file": file, "name": name, "on": on }]).to_string());
+        let other = || last("\"windows\"")["list"].items().iter().find(|window| window["id"] == game.id()).cloned().unwrap_or_default();
+        add(true, "Hollow Knight");
+        pause(700);
+        quiet();
+        check("other games are off at first", !settings::on("Clipping", "Others") && other().is_null());
+        set("Clipping", "Others", "true");
+        check_with("turned on, a game that was added is recorded", soon(&|| other()["game"] == "Hollow Knight") && other()["window"].whole().is_some_and(|window| window != 0), last("\"windows\""));
+        set("Clipping", "Auto", "true");
+        check("but never by itself", soon(&|| last("\"windows\"")["list"].items().iter().any(|window| window["auto"] == true)) && other()["auto"] == false);
+        add(false, "Hollow Knight");
+        check("turned off in the list it is not", soon(&|| other().is_null()) && known(first.id));
+        add(true, "Hollow Knight");
+        soon(&|| !other().is_null());
+        set("Clipping", "Hotkey", "");
+        check("without a key nobody could clip it, so it is not recorded", soon(&|| other().is_null()) && known(first.id));
+        set("Clipping", "Hotkey", "119");
+        check("with one it is again", soon(&|| !other().is_null()));
+        set("Clipping", "Auto", "false");
+
+        // The gallery. Every file here has another size, like real clips.
+        let made = |name: &str, size: usize| { let file = paths::clips().join(name); fs::write(&file, vec![7; size]).unwrap(); file };
+        let gallery = || call("clips.list", &json!({})).unwrap().items().to_vec();
+        let shown = |file: &Path| gallery().into_iter().find(|clip| clip["file"] == json!(file)).unwrap_or_default();
+        let saves = |id: u32, file: &Path| { forget_events(); say(json!({ "say": "saved", "id": id, "auto": null, "file": file, "seconds": 30, "size": 6 })); until(|| events("clip").iter().any(|card| card["kind"] == "saved")) };
+        let (theirs, ours, old) = (made("Hollow Knight 2027-01-01 20-00-00.mp4", 101), made("Some Game 2027-01-01 20-01-00.mp4", 102), made("Old Game 2026-01-01 20-01-00 (2).mp4", 103));
+        check("clips are written down", saves(game.id(), &theirs) && saves(first.id, &ours));
+        let about = |file: &Path| { let clip = shown(file); [clip["program"].words(), clip["game"].words(), clip["tag"].words()] };
+        check_with("one of another game shows that game", about(&theirs) == [file.to_string_lossy().into_owned(), "Hollow Knight".into(), String::new()], shown(&theirs));
+        check_with("one of Roblox shows Roblox, with the game as its tag", about(&ours)[..2] == ["roblox", "Roblox"] && !about(&ours)[2].is_empty() && about(&ours)[2] != "Some Game", shown(&ours));
+        check_with("for an old one its name has to do", about(&old) == ["roblox", "Roblox", "Old Game"], shown(&old));
+        add(true, "HK");
+        check("a game with a new name has it on its clips too", about(&theirs)[1] == "HK");
+        let rename = |file: &Path, name: &str, tag: &str| call("clips.rename", &json!({ "file": file, "name": name, "tag": tag })).map(|v| PathBuf::from(v["file"].words()));
+        let (tag, renamed) = (about(&ours)[2].clone(), rename(&ours, " Best:  win? ", &about(&ours)[2]).unwrap());
+        check_with("a clip gets another name", renamed == paths::clips().join("Best win.mp4") && !ours.exists() && about(&renamed) == ["roblox".into(), "Roblox".into(), tag], shown(&renamed));
+        let old = rename(&old, "best win", " My   tag ").unwrap();
+        check_with("a name that is taken gets a number, and the tag changes", old == paths::clips().join("best win (2).mp4") && about(&old) == ["roblox", "Roblox", "My tag"], shown(&old));
+        check("only the tag", rename(&old, "best win (2)", "").unwrap() == old && about(&old)[2].is_empty());
+        let capital = rename(&renamed, "BEST WIN", "x").unwrap();
+        check("only other capital letters", capital == paths::clips().join("BEST WIN.mp4") && gallery().iter().any(|clip| clip["name"] == "BEST WIN"));
+        check("names Windows has for itself", rename(&capital, "CON", "x").unwrap() == paths::clips().join("CON_.mp4"));
+        let strange = pretend::folder().join("strange.mp4");
+        fs::write(&strange, "x").unwrap();
+        check("no name and other files are refused", rename(&old, " ?. ", "").is_err() && rename(&strange, "a", "").is_err() && rename(&old, r"..\out", "").unwrap().parent() == Some(&paths::clips()) && strange.is_file());
+        let mine = made("holiday.mp4", 104);
+        let sure: Vec<_> = clips::made(&paths::clips(), &paths::clip_facts()).into_iter().map(|clip| clip.0).collect();
+        check("renamed clips still count as clips, other videos don't", sure.contains(&paths::clips().join("CON_.mp4")) && !sure.contains(&mine) && shown(&mine)["game"] == "");
+        check("the newest one is first", { let all = gallery(); all[0]["file"] == json!(mine) && all.len() > 5 });
+        let gone = call("clips.delete", &json!({ "files": [theirs, mine, strange, paths::clips().join("nothing.mp4")] })).unwrap();
+        check("deleting takes only clips", gone == 0 && !theirs.exists() && !mine.exists() && strange.is_file());
+
+        // Trouble
+        let before = starts();
+        soon(&|| heard().last().is_some_and(|line| line.contains("\"windows\"")));
+        order("exit 3");
+        check("with another graphics chip it starts again at once", soon(&|| starts() == before + 1) && heard().iter().any(|line| line == "start 0x800000001"));
+        // Also one that could record for a moment each time
+        for _ in 0..8 { let before = starts(); say(json!({ "say": "on", "id": first.id })); order("exit 4"); if !until_for(1.5, || { tick(); starts() > before }) { break } }
+        check_with("after a few crashes it gives up", clipping::trouble() == "Clipping stopped working", clipping::trouble());
+        check("the page and a message say so", until(|| events("addons").last().is_some_and(|view| view["trouble"] == "Clipping stopped working") && events("toast").iter().any(|toast| toast.to_string().contains("Clipping stopped working"))));
+        let before = starts();
+        quiet();
+        check("it is not tried again and again", starts() == before);
+        set("Clipping", "Enabled", "false");
+        set("Clipping", "Enabled", "true");
+        check("turning it off and on is a new try", soon(&|| starts() == before + 1) && clipping::trouble().is_empty());
+        say(json!({ "say": "none", "text": "no encoder" }));
+        check("a PC that can't record says so at once", until(|| clipping::trouble() == "This PC can't record clips"));
+        set("Clipping", "Enabled", "false");
+        set("Clipping", "Enabled", "true");
+        let before = starts();
+        soon(&|| starts() == before + 1);
+
+        // The app closes
+        soon(&|| known(first.id));
+        call("discord.set", &json!({ "link": format!("https://discord.com/api/webhooks/123456789012345678/{}", "t".repeat(60)) })).unwrap();
+        let steps = || events("closing").iter().map(|step| step.words()).collect::<Vec<_>>();
+        // Closes while the recorder needs this long for its last clips. Returns how long that took, and whether everything was done by then.
+        let close = |slow: u64, meanwhile: &dyn Fn()| {
+            pause(400);
+            soon(&|| clipping::working() && known(first.id));
+            order(&format!("slow {slow}"));
+            pause(150);
+            forget_events();
+            let (before, began) = (ends(), Instant::now());
+            let closing = std::thread::spawn(clipping::finish);
+            pause(60);
+            meanwhile();
+            let begun = starts();
+            while !closing.is_finished() { tick(); pause(20) }
+            closing.join().unwrap();
+            (began.elapsed().as_millis() as u64, ends() == before + 1 && starts() == begun && !clipping::working())
+        };
+        let on_again = || { let before = starts(); clipping::go_on(); soon(&|| starts() == before + 1) };
+
+        let (took, done) = close(0, &|| {});
+        check_with("without a clip the app closes at once", done && took < 250 && steps().is_empty(), format!("{took} ms, {:?}", steps()));
+        let before = starts();
+        quiet();
+        check("and no recorder starts anymore", starts() == before);
+        check("when it stays open after all, one does", on_again() && steps().last().unwrap().is_empty());
+        let (took, done) = close(1500, &|| say(json!({ "say": "saved", "id": first.id, "auto": null, "file": own, "seconds": 30, "size": 6 })));
+        check_with("closing waits until the clip is saved, and says so", done && took >= 1500 && steps() == ["saving"] && events("clip").is_empty(), format!("{took} ms, {:?}", steps()));
+        check("a second time there is nothing to wait for", { let now = Instant::now(); clipping::finish(); now.elapsed() < Duration::from_millis(50) });
+        on_again();
+        let (_, done) = close(600, &|| say(json!({ "say": "lost", "id": first.id, "auto": null, "text": "x" })));
+        check_with("a clip that could not be saved is told", done && steps() == ["saving", "lost"], format!("{:?}", steps()));
+        on_again();
+        let (sent, last_one) = (posts().len(), clip("Auto 5.mp4"));
+        roblox().busy_discord = 2;
+        let (took, done) = close(500, &|| say(json!({ "say": "saved", "id": first.id, "auto": "You were kicked", "file": last_one, "seconds": 30, "size": 6 })));
+        check_with("an automatic one is sent before the app closes", done && posts().len() == sent + 1 && !last_one.exists() && steps() == ["saving", "sending"], format!("{took} ms, {:?}, {} sent", steps(), posts().len() - sent));
+        on_again();
+        roblox().offline = true;
+        let kept = clip("Auto 6.mp4");
+        say(json!({ "say": "saved", "id": first.id, "auto": "You were kicked", "file": kept, "seconds": 30, "size": 6 }));
+        pause(300);
+        let (took, done) = close(0, &|| {});
+        roblox().offline = false;
+        check_with("without internet it doesn't wait for Discord, and the clip stays", done && took < 1500 && kept.is_file(), format!("{took} ms"));
+        on_again();
+        let (took, _) = close(60_000, &|| {});
+        check_with("a stuck recorder is ended", (4000..9000).contains(&took) && !clipping::working(), format!("{took} ms"));
+        on_again();
+        pause(400);
+        order("slow 900");
+        pause(150);
+        let (before, began) = (ends(), Instant::now());
+        crate::ui::run::shut_down();
+        check_with("Windows shutting down waits for the clip too", ends() == before + 1 && began.elapsed() >= Duration::from_millis(900), format!("{} ms", began.elapsed().as_millis()));
+        on_again();
+        settings::change("Discord", "Webhook", "").unwrap();
+        soon(&|| known(first.id));
+
+        // The end
+        pause(500); // The one before is done too.
+        check("stopping waits for the clip that is being saved", { let before = ends(); clipping::stop(); ends() == before + 1 });
+        let before = starts();
+        soon(&|| starts() == before + 1);
+        let before = heard().len();
+        let renewing = std::thread::spawn(addons::install);
+        while !renewing.is_finished() { tick(); pause(10) }
+        let steps = || heard()[before..].iter().filter_map(|line| line.split(' ').next().filter(|word| ["start", "end"].contains(word)).map(str::to_owned)).collect::<Vec<_>>().join(" ");
+        check_with("while it is renewed the old one finishes before another one starts", renewing.join().unwrap().is_ok() && ["end", "end start"].contains(&steps().as_str()), steps());
+        soon(&|| steps().ends_with("start"));
+        let over = ends();
+        end_players();
+        set("Clipping", "Others", "false");
+        let left = Instant::now();
+        while left.elapsed() < Duration::from_millis(2800) { tick(); pause(60) }
+        check("with a key it stays for the last game", ends() == over);
+        check("it ends a while after that", soon(&|| ends() == over + 1));
+        set("Clipping", "Others", "true");
+        let before = starts();
+        check("another game is enough to start it, without any Roblox", soon(&|| starts() == before + 1 && other()["game"] == "HK"));
+        let over = ends();
+        _ = game.kill();
+        _ = game.wait();
+        check("it ends after that one too", soon(&|| ends() == over + 1));
+        let before = starts();
+        quiet();
+        check("and nothing starts without one", starts() == before);
+        *lock(&clipping::INSTEAD) = None;
+    }
+
+    pub fn edited_clips() {
+        use recorder::{count, last, order, say};
+        use crate::core::editor::{self, Editor, Words};
+        *lock(&clipping::INSTEAD) = Some(recorder::command);
+        fs::create_dir_all(paths::clips()).unwrap();
+        let clip = |name: &str, text: &str| { let file = paths::clips().join(name); fs::write(&file, text).unwrap(); file.to_string_lossy().into_owned() };
+        let read = |file: &str| fs::read_to_string(file).unwrap_or_default();
+        let left = || fs::read_dir(paths::clips()).unwrap().flatten().filter(|entry| entry.file_name().to_string_lossy().ends_with(".unfinished")).count();
+        let woken = Arc::new(AtomicUsize::new(0));
+        let open = || { let woken = woken.clone(); let before = count("start"); let editor = Editor::start(move || { woken.fetch_add(1, Ordering::SeqCst); }).unwrap(); until(|| count("start") == before + 1); order("slow 0"); editor };
+        // Waits for this news, and returns it.
+        let hears = |editor: &Editor, what: &str| { let found = Mutex::new(None); until(|| { for news in editor.news() { if news["say"] == what { *lock(&found) = Some(news) } } lock(&found).is_some() }); found.into_inner().unwrap().unwrap_or_default() };
+        // The program says that the video is done, with this inside of it.
+        let makes = |text: &str| { until(|| count("\"make\"") > 0 && last("\"make\"")["to"].is_string()); let to = last("\"make\"")["to"].words(); fs::write(&to, text).unwrap(); to };
+        let forget = || fs::write(recorder::folder().join("heard.txt"), "").unwrap();
+
+        let one = clip("Blox Fruits 2027-01-01 21-14-05.mp4", "the first");
+        let mut editor = open();
+        check("it is told what to do", { editor.tell(&json!({ "do": "look", "file": one })); until(|| last("look")["file"] == one) });
+        check("what it says arrives, and wakes the window", { say(json!({ "say": "clip", "file": one, "seconds": 3 })); hears(&editor, "clip")["seconds"] == 3 && woken.load(Ordering::SeqCst) > 0 });
+        check("without a picture there is none", editor.take().is_none());
+
+        editor.make(&one, false, vec![Words { at: [10, -5], size: [1, 1], from: 1.0, until: 2.0, dots: b"abc\n".to_vec() }]).unwrap();
+        let to = makes("a new one");
+        check_with("the texts go with it", last("\"make\"")["texts"] == json!([{ "x": 10, "y": -5, "wide": 1, "high": 1, "from": 1.0, "until": 2.0 }]) && count("abc") == 1, last("\"make\""));
+        clipping::tidy(&paths::clips());
+        check("a video that is being made is not taken for a leftover", Path::new(&to).is_file());
+        say(json!({ "say": "made", "file": to, "seconds": 3.0, "copied": false, "took": 1 }));
+        let kept = hears(&editor, "kept");
+        let second = paths::clips().join("Blox Fruits 2027-01-01 21-14-05 (2).mp4");
+        check_with("saved as a new clip", kept["file"] == json!(second) && kept["instead"] == false && read(&one) == "the first" && fs::read_to_string(&second).unwrap() == "a new one" && left() == 0, &kept);
+        forget();
+        editor.make(&one, true, vec![]).unwrap();
+        let to = makes("edited");
+        say(json!({ "say": "made", "file": to, "seconds": 3.0, "copied": true, "took": 1 }));
+        let kept = hears(&editor, "kept");
+        check_with("saved instead of the old one", kept["file"] == one && kept["instead"] == true && read(&one) == "edited" && left() == 0, &kept);
+        forget();
+        refused("a clip that is gone can't be edited", "gone", editor.make(&second.with_file_name("gone.mp4").to_string_lossy(), true, vec![]));
+        editor.make(&one, true, vec![]).unwrap();
+        until(|| count("\"make\"") > 0);
+        say(json!({ "say": "failed", "text": "The drive is almost full" }));
+        check("when it did not work the clip stays", hears(&editor, "failed")["text"] == "The drive is almost full" && read(&one) == "edited");
+
+        // Closing
+        check("it is known that it runs", clipping::working());
+        let began = Instant::now();
+        clipping::stop();
+        check_with("without a video it ends at once", began.elapsed() < Duration::from_millis(600) && !clipping::working(), format!("{} ms", began.elapsed().as_millis()));
+        check("the window can start a new one then", hears(&editor, "gone")["say"] == "gone");
+        refused("until then no video can be made", "not running", editor.make(&one, true, vec![]));
+        drop(editor);
+        forget();
+        let editor = open();
+        editor.make(&one, true, vec![]).unwrap();
+        let to = makes("edited twice");
+        let began = Instant::now();
+        let closing = std::thread::spawn(clipping::finish);
+        pause(700);
+        let waits = !closing.is_finished();
+        say(json!({ "say": "made", "file": to, "seconds": 3.0, "copied": true, "took": 1 }));
+        closing.join().unwrap();
+        check_with("closing waits for the video, and says so", waits && began.elapsed() < Duration::from_secs(3) && read(&one) == "edited twice" && left() == 0 && events("closing").iter().any(|step| step == "saving") && !events("closing").iter().any(|step| step == "lost"), format!("{} ms, {:?}", began.elapsed().as_millis(), events("closing")));
+        drop(editor);
+        clipping::go_on();
+
+        // Broken
+        forget();
+        let editor = open();
+        editor.make(&one, true, vec![]).unwrap();
+        makes("half of it");
+        order("exit 1");
+        check("when it breaks the window is told", hears(&editor, "gone")["say"] == "gone" && !clipping::working());
+        check("and half a video does not stay", left() == 0 && read(&one) == "edited twice");
+        drop(editor);
+        forget();
+        let editor = open();
+        editor.tell(&json!({ "do": "look", "file": one }));
+        until(|| count("look") == 1);
+        // It can't say that it is ready then, so what it was told is said again.
+        check("nothing is said twice without a reason", count("start") == 1);
+        drop(editor);
+        check("closing the editor ends it", until(|| !clipping::working()) && count("end") == 1);
+        check("nothing of it is used when it is closed", !editor::makes(Path::new(&one)));
+        *lock(&clipping::INSTEAD) = None;
+    }
 
     pub fn files() {
         // A file with a password, written by the .NET version with libsodium, the way the original manager does.
@@ -315,7 +888,10 @@ mod checks {
 
         // 300 changes in a burst become a few messages and a few writes.
         forget_events();
+        let begun = Instant::now();
         for _ in 0..300 { accounts::changed(101) }
+        until(|| !events("accounts").is_empty());
+        println!("       the first one after {} ms", begun.elapsed().as_millis());
         pause(300);
         check_with("bundles changes for the window", (1..=3).contains(&events("accounts").len()), events("accounts").len());
     }
@@ -976,7 +1552,7 @@ mod checks {
     /// Logs that do not say who wrote them
     static NAMELESS: AtomicBool = AtomicBool::new(false);
 
-    fn write_log(player: &Player, lines: &[&str]) -> PathBuf {
+    pub fn write_log(player: &Player, lines: &[&str]) -> PathBuf {
         use std::io::Write;
         let made = chrono::DateTime::<chrono::Utc>::from(player.started) + chrono::Duration::seconds(1);
         let file = paths::roblox_data().join("logs").join(format!("0.700.0.7000001_{}Z_Player_{:05X}_last.log", made.format("%Y%m%dT%H%M%S"), player.id));
@@ -1177,7 +1753,7 @@ mod checks {
 
     fn until_window(account: &Login) -> Arc<Player> { until_for(12.0, || { live::tick(&players::all()); players::of(account).iter().any(|player| player.window().is_some()) }); players::of(account).pop().expect("a window") }
 
-    fn joins(player: &Player, account: &Login, job: usize) {
+    pub fn joins(player: &Player, account: &Login, job: usize) {
         write_log(player, &[&format!("[FLog::Output] ! Joining game '{}' place 1818 at 10.0.0.1", server(job)), "[FLog::Network] Connection accepted from 10.0.0.1|5000", &format!("[FLog::GameJoinLoadTime] Report game_join_loadtime: placeid:1818, join_time:1.5, universeid:2818, sid:x, userid:{},", account.id())]);
     }
 
@@ -3303,7 +3879,7 @@ mod checks {
         until_for(3.0, || power::is_muted(second.id).is_some());
         println!("       the next one starts muted: {:?}", power::is_muted(second.id));
         // It looks every four seconds.
-        check("the next Roblox gets its sound", until_for(6.0, || { power::tick(&players::all()); pause(200); power::is_muted(second.id) == Some(false) }) && !settings::on("Performance", "Muted"));
+        check("the next Roblox gets its sound", until_for(6.0, || { power::tick(&players::all()); pause(200); power::is_muted(second.id) == Some(false) && !settings::on("Performance", "Muted") }));
 
         // Closed while muted, together with the app
         set("Performance", "MuteBackground", "true");
@@ -3508,7 +4084,7 @@ mod checks {
     pub fn installing() {
         use super::setup::{self, PROGRAM, Places, Wish};
         let base = pretend::folder();
-        let places = Places { key: format!(r"Software\CaliburnCheck\Tests{}", std::process::id()), menu: base.join("Menu"), desktop: base.join("Desktop") };
+        let places = Places { key: format!(r"Software\CaliburnCheck\Tests{}", std::process::id()), menu: base.join("Menu"), desktop: base.join("Desktop"), clips: base.join("Videos") };
         let zip = |files: &[(&str, &str)]| {
             let mut zip = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
             for (name, text) in files { zip.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap(); std::io::Write::write_all(&mut zip, text.as_bytes()).unwrap() }
@@ -3516,7 +4092,7 @@ mod checks {
         };
         let own = vec![7u8; 3_000_000];
         let colors = |theme: &str| packs::OURS.iter().find(|ours| ours.0 == theme).unwrap().2;
-        let made = setup::pack(&own, &zip(&[("LICENSE", "free"), ("Licenses/CefSharp.txt", "other"), ("Themes/Makima/theme.ini", colors("Makima")), ("Themes/Juuzou/theme.ini", colors("Juuzou"))]));
+        let made = setup::pack(&own, &zip(&[("LICENSE", "free"), ("Licenses/CefSharp.txt", "other"), ("Themes/Makima/theme.ini", colors("Makima")), ("Themes/Juuzou/theme.ini", colors("Juuzou")), ("Add Ons/Clipping/Caliburn-Clipping.exe", "recorder"), ("Add Ons/Clipping/Caliburn-Clipping.exe.sig", "signed"), ("Add Ons/Clipping/version.txt", updater::version())]));
         let file = base.join("Setup.exe");
         fs::write(&file, &made).unwrap();
         let package = setup::package(&file).unwrap();
@@ -3538,7 +4114,7 @@ mod checks {
 
         // Installing
         let folder = base.join("App");
-        let wish = |menu, desktop| Wish { folder: folder.clone(), menu, desktop };
+        let wish = |menu, desktop| Wish { folder: folder.clone(), menu, desktop, clipping: false };
         let read = |name: &str| fs::read_to_string(folder.join(name)).unwrap_or_default();
         let entry = |name: &str| shell::user_text(&places.key, name).unwrap_or_default();
         let link = |place: &std::path::Path| place.join("Caliburn Account Manager.lnk");
@@ -3601,10 +4177,10 @@ mod checks {
         drop(used);
         let open = program::alone(&format!("CaliburnTestApp{}", std::process::id()), "nothing").unwrap();
         refused("waits until the app is closed", "Close it first", setup::install(&package, &wish(true, true), &places, &|_| {}));
-        refused("removing too", "Close it first", setup::remove(&folder, true, &places, &|_| {}));
+        refused("removing too", "Close it first", setup::remove(&folder, true, false, &places, &|_| {}));
         drop(open);
         check("a refused removal deletes nothing", folder.join(PROGRAM).is_file() && read("AccountData.json") == "mine");
-        refused("removes nothing from another folder", "not found", setup::remove(&base, true, &places, &|_| {}));
+        refused("removes nothing from another folder", "not found", setup::remove(&base, true, false, &places, &|_| {}));
 
         // Removing, first without the accounts
         fs::create_dir_all(folder.join("Tools")).unwrap();
@@ -3614,7 +4190,7 @@ mod checks {
         fs::create_dir_all(folder.join("Themes").join("Red")).unwrap();
         fs::write(folder.join("Themes").join("Red").join("theme.ini"), "Accent=FF0000").unwrap();
         shell::set_user_text(startup_key(), "Caliburn Account Manager", Some(&format!("\"{}\"", base.join("Other").join(PROGRAM).display()))).unwrap();
-        let gone = setup::remove(&folder, false, &places, &|_| {}).unwrap();
+        let gone = setup::remove(&folder, false, false, &places, &|_| {}).unwrap();
         check("removing keeps the accounts and settings", !gone && !folder.join(PROGRAM).exists() && !folder.join("LICENSE").exists() && !folder.join("Licenses").exists() && read("AccountData.json") == "mine" && read("RAMSettings.ini") != "" && folder.join(r"GameData\Photos\a.png").is_file() && folder.join(r"Themes\Red\theme.ini").is_file());
         check("themes that came with it go, changed ones stay", !folder.join(r"Themes\Juuzou").exists() && read(r"Themes\Makima\theme.ini") == "Accent=FF0000");
         check("the shortcut and the entry in Windows are gone", !link(&places.menu).exists() && link(&places.desktop).is_file() && !in_menu.exists() && !in_folder.exists() && setup::installed(&places).is_none() && entry("DisplayName").is_empty());
@@ -3624,19 +4200,65 @@ mod checks {
         setup::install(&package, &wish(false, false), &places, &|_| {}).unwrap();
         check("installed again the accounts are back", read("AccountData.json") == "mine");
         shell::set_user_text(startup_key(), "Caliburn Account Manager", Some(&format!("\"{}\"", folder.join(PROGRAM).display()))).unwrap();
-        let gone = setup::remove(&folder, true, &places, &|_| {}).unwrap();
+        let gone = setup::remove(&folder, true, false, &places, &|_| {}).unwrap();
         let left: Vec<_> = fs::read_dir(&folder).unwrap().flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
         check_with("with everything only files of somebody else stay", !gone && left == ["holiday.png"], format!("{left:?}"));
         check("it does not start with Windows any more", !engine::runs_at_startup());
         fs::remove_file(folder.join("holiday.png")).unwrap();
         setup::install(&package, &wish(false, false), &places, &|_| {}).unwrap();
-        check("an empty folder goes too", setup::remove(&folder, true, &places, &|_| {}).unwrap() && !folder.exists());
+        check("an empty folder goes too", setup::remove(&folder, true, false, &places, &|_| {}).unwrap() && !folder.exists());
         shell::delete_user_key(startup_key()).ok();
 
-        // Everything the app saves is on the list of what goes
+        // The clip recorder, which is a choice
+        let recorder = folder.join(addons::FOLDER).join("Clipping");
+        let with = |clipping| Wish { folder: folder.clone(), menu: false, desktop: false, clipping };
+        check("the installer knows that it has the recorder", package.clipping());
+        setup::install(&package, &with(false), &places, &|_| {}).unwrap();
+        check("without the choice nothing of it is installed", !folder.join(addons::FOLDER).exists() && !setup::has_clipping(&folder));
+        setup::install(&package, &with(true), &places, &|_| {}).unwrap();
+        check("with it, it is", setup::has_clipping(&folder) && addons::FILES.iter().all(|name| recorder.join(name).is_file()) && fs::read_dir(&recorder).unwrap().count() == 3);
+        setup::install(&package, &with(false), &places, &|_| {}).unwrap();
+        check("installing again without it removes it", !folder.join(addons::FOLDER).exists() && folder.join(PROGRAM).is_file());
+        setup::install(&package, &with(true), &places, &|_| {}).unwrap();
+        fs::create_dir_all(folder.join(addons::FOLDER).join("New")).unwrap();
+        fs::write(folder.join(addons::FOLDER).join("New").join("Caliburn-Clipping.exe"), "half").unwrap();
+        fs::write(folder.join("AccountData.json"), "mine").unwrap();
+        fs::create_dir_all(&places.clips).unwrap();
+        let clips = ["Blox Fruits 2027-01-01 18-13-00.mp4", "Blox Fruits 2027-01-01 18-13-00 (2).mp4"];
+        let others = ["my best clip.mp4", "Blox Fruits 2027-01-01 18-13-00.png", "holiday 2027-01-01.mp4"];
+        for name in clips.iter().chain(&others) { fs::write(places.clips.join(name), "video").unwrap() }
+        let there = |name: &&str| places.clips.join(name).is_file();
+        fs::write(places.clips.join("Blox Fruits 2027-01-01 18-20-00.unfinished"), "x").unwrap();
+        check("only clips count as clips", clips::made(&places.clips, &folder.join("Clips.json")).len() == 2 && clips::made(&places.clips, &folder.join("Clips.json")).iter().all(|clip| clip.1 == 5));
+        {
+            // It still saves its last clip.
+            use std::os::windows::fs::OpenOptionsExt;
+            let held = fs::OpenOptions::new().read(true).share_mode(1).open(recorder.join("Caliburn-Clipping.exe")).unwrap();
+            let done = std::thread::spawn(move || { std::thread::sleep(Duration::from_secs(4)); drop(held) });
+            setup::remove(&folder, false, false, &places, &|_| {}).unwrap();
+            done.join().unwrap();
+        }
+        check("what is left of a clip that never got finished goes too", !places.clips.join("Blox Fruits 2027-01-01 18-20-00.unfinished").exists());
+        check("the recorder always goes with the app, also a half loaded one", !folder.join(addons::FOLDER).exists() && read("AccountData.json") == "mine");
+        check("the clips stay when nobody asked", clips.iter().all(there) && others.iter().all(there));
+        setup::install(&package, &with(true), &places, &|_| {}).unwrap();
+        check("with accounts and clips everything goes", setup::remove(&folder, true, true, &places, &|_| {}).unwrap() && !folder.exists() && !clips.iter().any(there));
+        check("but no other videos", others.iter().all(there));
+        for name in others { fs::remove_file(places.clips.join(name)).unwrap() }
+        setup::install(&package, &with(false), &places, &|_| {}).unwrap();
+        fs::write(places.clips.join(clips[0]), "video").unwrap();
+        fs::write(folder.join("AccountData.json"), "mine").unwrap();
+        setup::remove(&folder, false, true, &places, &|_| {}).unwrap();
+        check("only the clips go when only they are chosen, with their empty folder", !places.clips.exists() && read("AccountData.json") == "mine");
+        let real = paths::real_clips();
+        check("clips are saved with the videos and not in the folder of the app", real.is_absolute() && real.ends_with("Caliburn Clips") && !real.starts_with(paths::app()) && real.parent().is_some_and(|videos| videos.components().count() > 1));
+        fs::write(&file, setup::pack(&own, &zip(&[("LICENSE", "free")]))).unwrap();
+        check("an installer without it says so", !setup::package(&file).unwrap().clipping());
+
+        // Everything the app saves is on the list of what goes. Clips are with the videos, only checks have them here.
         let sources = concat!(include_str!("paths.rs"), include_str!("../main.rs"));
         let saved: Vec<_> = regex!(r#"inside\("([^"]+)"\)"#).captures_iter(sources).map(|found| found[1].to_owned()).collect();
-        let kept: Vec<_> = saved.iter().filter(|name| !setup::is_saved(name)).collect();
+        let kept: Vec<_> = saved.iter().filter(|name| *name != "Clips" && !setup::is_saved(name)).collect();
         check_with("deletes everything the app saves", saved.len() > 15 && kept.is_empty(), format!("{kept:?} of {}", saved.len()));
 
         // From the app itself
@@ -3660,9 +4282,9 @@ mod checks {
             me.friend me.block me.unblockAll me.enterCode me.confirmCode clipboard.code outfits outfits.get avatar.get avatar.wear avatar.buy log
             instances instances.do instances.grid instances.follow instances.sync instances.join afk.now discord.set discord.test discord.report accounts.window accounts.undoRemove me.private me.setPrivate \
             accounts.addGroup accounts.saveTag accounts.deleteTag accounts.tag history history.clear friends.list friends.requests friends.accept friends.decline friends.remove friends.faces inventory inventory.pictures \
-            backup.save backup.pick backup.restore proxies.list proxies.find proxies.check proxies.stop proxies.close proxies.save proxies.add proxies.remove proxies.copy cleanup.look cleanup.run";
+            addons.install addons.uninstall clips.picking clips.folder clips.open clips.list clips.show clips.rename clips.delete clips.programs clips.browse backup.save backup.pick backup.restore proxies.list proxies.find proxies.check proxies.stop proxies.close proxies.save proxies.add proxies.remove proxies.copy cleanup.look cleanup.run";
         // These open a dialog or are asked with real arguments elsewhere.
-        const DIALOGS: [&str; 6] = ["uninstall", "settings.clientFile", "theme.import", "accounts.import", "backup.save", "backup.pick"];
+        const DIALOGS: [&str; 7] = ["clips.browse", "uninstall", "settings.clientFile", "theme.import", "accounts.import", "backup.save", "backup.pick"];
 
         let accounts = fresh(&["One", "Two"]);
         let ok = |op: &str, args: Value| call(op, &args).unwrap_or_else(|error| { check_with(op, false, format!("refused: {error}")); Value::Null });
@@ -3682,11 +4304,11 @@ mod checks {
         drop(accounts);
 
         let start = ok("start.settings", json!({}));
-        check_with("start.settings", keys(&start) == "version updated data settings theme pack places games gamesBroken startup multi" && start["version"] == updater::version() && start["settings"]["General"]["AccountJoinDelay"] == "0" && keys(&start["multi"]) == "active blocker" && keys(&start["places"]) == "recent favorites checking", keys(&start));
+        check_with("start.settings", keys(&start) == "version addons updated data settings theme pack places games gamesBroken startup multi" && start["version"] == updater::version() && start["settings"]["General"]["AccountJoinDelay"] == "0" && keys(&start["multi"]) == "active blocker" && keys(&start["places"]) == "recent favorites checking", keys(&start));
         accounts::save_now();
         let door = ok("start.accounts", json!({}));
         check_with("start.accounts", keys(&door) == "state problem backup password accounts groups tags" && door["state"] == "ready" && door["accounts"].items().len() == 2, &door);
-        check_with("what the window sees of an account", keys(&door["accounts"][0]) == "id user alias desc group fav used aging state expired launching presence unsynced hasPassword savedPlace savedJob keepCookie limit fps noAfk rejoin tags startAway minimize random", &door["accounts"][0]);
+        check_with("what the window sees of an account", keys(&door["accounts"][0]) == "id user alias desc group fav used aging state expired launching presence unsynced hasPassword savedPlace savedJob keepCookie limit fps noAfk noClips rejoin tags startAway minimize random", &door["accounts"][0]);
 
         ok("settings.set", json!({ "section": "General", "name": "HideUsernames", "value": true }));
         check("a switch can be sent as true", settings::on("General", "HideUsernames"));
@@ -3975,6 +4597,70 @@ mod checks {
 mod by_hand {
     use super::*;
 
+    /// The finished installer, whose file stands in CALIBURN_SETUP: installs with and without the add-on, and uninstalls. Everything happens in the folder of the test.
+    pub fn real_setup() {
+        use super::setup::{self, PROGRAM, Places, Wish};
+        let base = pretend::folder();
+        let places = Places { key: format!(r"Software\CaliburnCheck\Setup{}", std::process::id()), menu: base.join("Menu"), desktop: base.join("Desktop"), clips: base.join("Videos") };
+        let package = setup::package(&PathBuf::from(std::env::var("CALIBURN_SETUP").expect("CALIBURN_SETUP is the file of the installer"))).expect("an installer");
+        let folder = base.join("App");
+        let recorder = folder.join("Add Ons").join("Clipping").join("Caliburn-Clipping.exe");
+        let wish = |clipping| Wish { folder: folder.clone(), menu: true, desktop: true, clipping };
+        setup::install(&package, &wish(false), &places, &|_| {}).unwrap();
+        let size = |file: &std::path::Path| file.metadata().map_or(0, |about| about.len());
+        check("installs without the add-on", size(&folder.join(PROGRAM)) > 15_000_000 && folder.join("Themes").join("Makima").join("theme.ini").is_file() && !recorder.exists());
+        setup::install(&package, &wish(true), &places, &|_| {}).unwrap();
+        let text = |ending: &str| fs::read_to_string(recorder.with_file_name(ending)).unwrap_or_default();
+        check("with it the recorder is there, in this version", size(&recorder) > 500_000 && text("version.txt") == env!("CARGO_PKG_VERSION"));
+        check("and it is signed", signature::valid_for("Caliburn Clipping", env!("CARGO_PKG_VERSION"), &updater::hash(&recorder).unwrap(), &text("Caliburn-Clipping.exe.sig")).unwrap());
+        let clip = places.clips.join("Blox Fruits 2027-01-01 14-32-05.mp4");
+        fs::create_dir_all(&places.clips).unwrap();
+        fs::write(&clip, "a clip").unwrap();
+        check("uninstalling takes the add-on along and leaves the clips", setup::remove(&folder, true, false, &places, &|_| {}).is_ok() && !recorder.exists() && !folder.join(PROGRAM).exists() && clip.is_file());
+        setup::install(&package, &wish(true), &places, &|_| {}).unwrap();
+        check("the clips too when that was picked", setup::remove(&folder, true, true, &places, &|_| {}).is_ok() && !recorder.exists() && !clip.exists());
+        check("no shortcut stays", fs::read_dir(&places.menu).map_or(0, |all| all.count()) + fs::read_dir(&places.desktop).map_or(0, |all| all.count()) == 0);
+    }
+
+    /// The app and the real recorder together. Its file stands in CALIBURN_RECORDER. The windows are beside the screen and get no focus.
+    pub fn real_recorder() {
+        let accounts = fresh(&["One"]);
+        *lock(&clipping::INSTEAD) = Some(|| Command::new(std::env::var("CALIBURN_RECORDER").expect("CALIBURN_RECORDER is the file of the recorder")));
+        settings::on_change(|section, name| if section == "Clipping" { clipping::changed(name) });
+        let data = b"recorder".to_vec();
+        let file = pretend::folder().join("digest");
+        fs::write(&file, &data).unwrap();
+        let signed = signature::sign_as("Caliburn Clipping", updater::version(), &updater::hash(&file).unwrap());
+        http::download_with(move |link| Some(if link.ends_with(".sig") { signed.clone().into_bytes() } else { data.clone() }));
+        addons::install().unwrap();
+        call("discord.set", &json!({ "link": format!("https://discord.com/api/webhooks/123456789012345678/{}", "t".repeat(60)) })).unwrap();
+        for name in ["Auto", "Send", "Delete"] { set("Clipping", name, "true") }
+
+        let files = || fs::read_dir(paths::clips()).map_or(vec![], |files| files.flatten().map(|file| file.path()).collect::<Vec<_>>());
+        let soon = |seconds: f64, done: &dyn Fn() -> bool| until_for(seconds, || { let players = players::all(); live::tick(&players); clipping::tick(&players); done() });
+        launcher::launch(&accounts[0], &to(1818), true).unwrap();
+        let player = until_for(12.0, || players::of(&accounts[0]).first().is_some_and(|player| player.window().is_some())).then(|| players::of(&accounts[0]).remove(0)).unwrap();
+        checks::joins(&player, &accounts[0], 1);
+        soon(5.0, &|| false);
+        let window = player.window().unwrap().0 as i64;
+        clipping::order(json!({ "do": "front", "window": window }));
+        check_with("the recorder holds on to the game", soon(10.0, &|| events("clip").iter().any(|card| card["kind"] == "on" && card["game"] == "Thing 1818")), format!("{:?}", events("clip")));
+        soon(3.0, &|| false);
+        clipping::order(json!({ "do": "press", "window": window }));
+        check_with("the key saves a clip", soon(15.0, &|| events("clip").iter().any(|card| card["kind"] == "saved")), format!("{:?}", events("clip")));
+        let made = files();
+        // The stand-in never changes, so its clip is a single picture.
+        check_with("with the name of the game", made.len() == 1 && paths::file_name(&made[0]).starts_with("Thing 1818 20") && made[0].extension().unwrap() == "mp4" && fs::metadata(&made[0]).unwrap().len() > 800, format!("{made:?}"));
+        check("Open finds it", events("clip").iter().any(|card| card["kind"] == "saved" && call("clips.open", &json!({ "file": card["file"] })).is_ok()));
+        checks::write_log(&player, &["[FLog::Network] Sending disconnect with reason: 267"]);
+        check_with("a kick is clipped, sent and deleted", soon(25.0, &|| roblox().posts.iter().any(|post| post.contains("ftypmp4") || post.contains("video/mp4"))) && until(|| files().len() == 1), format!("{:?} {}", files(), roblox().posts.len()));
+        check("the card only came for the key", events("clip").iter().filter(|card| card["kind"] == "saved").count() == 1);
+        let time = Instant::now();
+        clipping::stop();
+        check_with("it ends when it is asked to", time.elapsed() < Duration::from_secs(5), time.elapsed().as_secs_f64());
+        end_players();
+    }
+
     /// Takes the focus for a moment, so it only runs while nobody uses the PC. Only stand-ins get keys.
     pub fn anti_afk() {
         use windows::Win32::UI::WindowsAndMessaging::*;
@@ -4027,12 +4713,12 @@ mod by_hand {
         let package = setup::package(std::path::Path::new(&std::env::var("CALIBURN_SETUP").unwrap())).unwrap();
         let folder = setup::usual_folder(&places);
         check("a new folder for this user", folder.ends_with(r"Programs\Caliburn Account Manager") && !folder.exists() && setup::check_folder(&folder.to_string_lossy()).unwrap() == folder);
-        setup::install(&package, &Wish { folder: folder.clone(), menu: true, desktop: false }, &places, &|_| {}).unwrap();
+        setup::install(&package, &Wish { folder: folder.clone(), menu: true, desktop: false, clipping: false }, &places, &|_| {}).unwrap();
         let link = places.menu.join("Caliburn Account Manager.lnk");
         check("installed there", folder.join(PROGRAM).is_file() && setup::installed(&places) == Some(folder.clone()));
         check("in the start menu", link.is_file() && shell::shortcut_target(&link).unwrap() == folder.join(PROGRAM));
         println!("  menu {}\n  desktop {}\n  key {}", places.menu.ends_with(r"Start Menu\Programs"), places.desktop.is_dir(), places.key);
-        let gone = setup::remove(&folder, true, &places, &|_| {}).unwrap();
+        let gone = setup::remove(&folder, true, false, &places, &|_| {}).unwrap();
         check("and gone again", gone && !folder.exists() && !link.exists() && setup::installed(&places).is_none());
     }
 

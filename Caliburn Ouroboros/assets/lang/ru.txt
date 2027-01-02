@@ -442,6 +442,7 @@ Pick one	Выбери
 CPU limit, of the whole PC	Лимит CPU, от всего ПК
 Different	Разные
 No Anti-AFK	Без Anti-AFK
+No Clipping	Без записи клипов
 Move to group	Переместить в группу
 Move	Переместить
 New group	Новая группа
@@ -1221,3 +1222,106 @@ Play time	Время в игре
 Total	Всего
 Reset time	Сбросить время
 The play time starts again at 0.	Время в игре снова начнётся с 0.
+Add Ons	Дополнения
+Clipping	Запись клипов
+Clips	Клипы
+Saved clips	Сохранённые клипы
+Hotkey	Горячая клавиша
+Press 1 or 2 keys	Нажмите 1–2 клавиши
+Clip length	Длина клипа
+Clip quality	Качество клипа
+Clip FPS	FPS клипа
+Audio	Звук
+Game audio	Звук игры
+System audio	Звук системы
+Microphone	Микрофон
+Auto Clipping	Автоклипы
+Auto clip events	События автоклипов
+Kicks	Кики
+Idle kicks	Кики за бездействие
+Server shutdowns	Выключения сервера
+Crashes	Вылеты
+Rejoins	Перезаходы
+Auto length	Длина автоклипа
+Auto quality	Качество автоклипа
+Send to webhook	Отправлять в вебхук
+Auto Delete	Автоудаление
+After sending	После отправки
+Game clips	Клипы из игр
+Delete clips too	Удалить также клипы
+Your clips are deleted. This cannot be undone.	Ваши клипы будут удалены. Это нельзя отменить.
+Accounts, settings, game storage and clips are deleted. This cannot be undone.	Аккаунты, настройки, хранилище игр и клипы будут удалены. Это нельзя отменить.
+Uninstall Caliburn Clipping?	Удалить Caliburn Clipping?
+Your clips stay.	Ваши клипы останутся.
+Caliburn Clipping is installed	Caliburn Clipping установлен
+Caliburn Clipping is uninstalled	Caliburn Clipping удалён
+Clipping is on	Запись клипов включена
+Saving clip	Сохранение клипа
+Sending clip	Отправка клипа
+Clip saved	Клип сохранён
+Nothing to clip yet	Пока нечего сохранять
+The clip was not saved	Клип не сохранён
+This clip is gone	Этого клипа больше нет
+The microphone can't be recorded	Не удаётся записать микрофон
+The system audio can't be recorded	Не удаётся записать звук системы
+This PC can't record clips	Этот ПК не может записывать клипы
+Clipping stopped working	Запись клипов перестала работать
+This add-on is not signed by the maker of the app, so it was not installed	Это дополнение не подписано автором приложения, поэтому оно не установлено
+It is being installed already	Уже устанавливается
+The add-on is still in use. Try again	Дополнение ещё используется. Попробуйте снова
+Install Caliburn Clipping again	Установите Caliburn Clipping заново
+Add a webhook first	Сначала добавьте вебхук
+The download did not work. Try again later	Загрузка не удалась. Попробуйте позже
+Gallery	Галерея
+Experimental	Экспериментально
+This program can't be added	Эту программу нельзя добавить
+1 clip	1 клип
+{n} clips	Клипов: {n}
+No clips yet	Клипов пока нет
+Show in folder	Показать в папке
+Mute	Выключить звук
+Unmute	Включить звук
+Pause	Пауза
+Next clip	Следующий клип
+Previous clip	Предыдущий клип
+Back 5 seconds	Назад на 5 секунд
+Forward 5 seconds	Вперёд на 5 секунд
+Full screen	Во весь экран
+Exit full screen	Выйти из полного экрана
+This clip can't be played here	Этот клип нельзя воспроизвести здесь
+Open with Windows	Открыть в Windows
+Delete this clip?	Удалить этот клип?
+Delete {n} clips?	Удалить клипы ({n})?
+It goes to the Recycle Bin.	Он попадёт в корзину.
+They go to the Recycle Bin.	Они попадут в корзину.
+1 clip could not be deleted	Не удалось удалить 1 клип
+{n} clips could not be deleted	Не удалось удалить клипы: {n}
+All games	Все игры
+Rename clip	Переименовать клип
+Rename game	Переименовать игру
+This clip could not be renamed	Не удалось переименовать этот клип
+Add clip	Добавить клип
+Color	Цвет
+Discard	Не сохранять
+Discard changes?	Не сохранять изменения?
+Editor	Редактор
+Original	Исходный
+Redo	Повторить
+Save as new clip	Сохранить как новый клип
+Save clip	Сохранить клип
+Save replaces this clip. The old one goes to the Recycle Bin.	«Сохранить» заменит этот клип. Старый попадёт в корзину.
+Saving {n}%	Сохранение {n}%
+Shape	Формат
+Size	Размер
+Split	Разрезать
+Text	Текст
+The clip was in use, so this was saved as a new one	Клип был занят, поэтому сохранён новый
+The editor could not be started	Не удалось запустить редактор
+The editor stopped working	Редактор перестал работать
+The video could not be saved	Не удалось сохранить видео
+This PC can't edit clips	На этом компьютере нельзя редактировать клипы
+This clip can't be edited	Этот клип нельзя отредактировать
+This part	Эта часть
+Whole video	Всё видео
+The drive is almost full	Диск почти заполнен
+Close the editor first	Сначала закройте редактор

@@ -139,6 +139,7 @@ impl App {
     pub fn clear_search(&mut self) { self.search.clear(); self.group.clear(); self.stars = false }
     pub fn toggle_setting(&mut self, section: &str, name: &str) {
         if self.nobody_picked(section, name) { return self.show_picks(section, name) }
+        if self.no_webhook(section, name) { return }
         let on = !self.on(section, name);
         self.put(section, name, on)
     }
@@ -194,8 +195,10 @@ impl App {
             let c = pal();
             if !whole { shadow(ui.painter(), shell, radius, 4.0, 12.0, rgba(0x05040799)) }
             ui.painter().rect_filled(shell, radius, c.shell);
-            let top = self.draw_header(ui, inner, (radius - 1.0).max(0.0));
-            self.draw_work(ui, Rect::from_min_max(pos2(inner.left(), top), inner.max), (radius - 1.0).max(0.0));
+            if !self.player_covers() {
+                let top = self.draw_header(ui, inner, (radius - 1.0).max(0.0));
+                self.draw_work(ui, Rect::from_min_max(pos2(inner.left(), top), inner.max), (radius - 1.0).max(0.0))
+            }
             if !whole { border(ui.painter(), shell, radius, 1.0, rgba(0xffb4ce6b)) }
         });
         ui.set_opacity(1.0)
@@ -841,6 +844,14 @@ impl App {
             let face = at(r.left() + 6.0, r.center().y - 21.5, 43.0, 43.0);
             p.circle_filled(face.center(), 21.5, c.pink);
             if let Some((t, size)) = art("Face") { cover(&p, face, 21.5, t, size, Color32::WHITE) }
+            if !self.waits.is_empty() {
+                // The app closes as soon as this is done.
+                let room = Rect::from_min_max(pos2(face.right() + 8.0, r.top()), pos2(r.right() - 38.0, r.bottom()));
+                let size = 14.0 * (room.width() / width(&p, self.waits, outfit(14.0, 670)).max(1.0)).clamp(0.66, 1.0);
+                text_in(&p, room, self.waits, outfit(size, 670), c.ink);
+                let end = pos2(r.right() - 23.0, r.center().y);
+                return if self.waits == "The clip was not saved" { Mark::new("alert", 17.0, sign(0xff91ad)).draw(&p, end) } else { busy(&p, end, 17.0, c.pink) }
+            }
             let text = format!("{running} running");
             let w = width(&p, &text, outfit(14.0, 670));
             let x = r.center().x - w / 2.0 + 3.0;
@@ -856,9 +867,11 @@ impl App {
     // Keys
 
     pub fn keys(&mut self) {
+        if self.picks_hotkey() || self.top() == Some(Layer::Closing) { return }
         if self.top() == Some(Layer::Search) { return self.find_keys() }
         if self.ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::K)) { self.close_menu(true); return self.open_find() }
         if self.menu_open() { return self.menu_keys() }
+        if self.naming_keys() { return }
         let ctx = self.ctx.clone();
         let hit = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
         let plain = Modifiers::NONE;
@@ -867,9 +880,12 @@ impl App {
 
         if let Some(top) = self.top() {
             if top == Layer::Finder && self.finder_keys() { return }
+            if top == Layer::Player { self.player_keys(); return }
+            if top == Layer::Editor { self.editor_keys(); return }
+            if top == Layer::Clips && self.gallery_keys() { return }
             if top == Layer::Viewer { if hit(plain, Key::ArrowRight) { return self.turn_photo(1) } if hit(plain, Key::ArrowLeft) { return self.turn_photo(-1) } }
             if hit(Modifiers::COMMAND, Key::F) {
-                let box_ = match top { Layer::Library => "slot query", Layer::Sheet(Sheet::Servers) => self.server_search(), Layer::Sheet(Sheet::Avatars) => "outfit user", Layer::Sheet(Sheet::Friends) => "friend query", Layer::Sheet(Sheet::Items) => "item query", Layer::Sheet(Sheet::Proxies) => "proxy query", _ => "" };
+                let box_ = match top { Layer::Library => "slot query", Layer::Clips => "clip query", Layer::Sheet(Sheet::Servers) => self.server_search(), Layer::Sheet(Sheet::Avatars) => "outfit user", Layer::Sheet(Sheet::Friends) => "friend query", Layer::Sheet(Sheet::Items) => "item query", Layer::Sheet(Sheet::Proxies) => "proxy query", _ => "" };
                 if !box_.is_empty() { self.focus_text(Id::new(box_)) }
             }
             if hit(plain, Key::Escape) { if top == Layer::Library && !self.store.filter.is_empty() { self.store.filter.clear() } else { self.close_top() } }

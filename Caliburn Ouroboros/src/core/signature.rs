@@ -12,14 +12,17 @@ const KEY: [u8; 64] = [
     0x30, 0x70, 0x27, 0xdc, 0x68, 0x2a, 0x3a, 0x8b, 0xe9, 0x0d, 0xb5, 0xb6, 0xe5, 0x4c, 0xcc, 0xf6,
 ];
 
-/// What is signed: the version belongs to it, so an old update can't be offered as a new one.
-fn message(version: &str, digest: &str) -> String { format!("Caliburn Account Manager {version}\n{digest}") }
+/// What is signed: the name and the version belong to it, so an old update can't be offered as a new one, and no file as another.
+fn message(name: &str, version: &str, digest: &str) -> String { format!("{name} {version}\n{digest}") }
+const APP: &str = "Caliburn Account Manager";
 
 /// Whether the text of a .sig file fits this version and the checksum of its file.
-pub fn valid(version: &str, digest: &str, signature: &str) -> Out<bool> {
+pub fn valid(version: &str, digest: &str, signature: &str) -> Out<bool> { valid_for(APP, version, digest, signature) }
+/// The same for an add-on.
+pub fn valid_for(name: &str, version: &str, digest: &str, signature: &str) -> Out<bool> {
     let Ok(signature) = base64::engine::general_purpose::STANDARD.decode(signature.trim()) else { return Ok(false) };
     if signature.len() != 64 { return Ok(false) }
-    let hash = Sha256::digest(message(version, digest).as_bytes());
+    let hash = Sha256::digest(message(name, version, digest).as_bytes());
 
     // The header of the key: its kind ("ECS1") and the length of each half.
     let blob = [b"ECS1".as_slice(), &32u32.to_le_bytes(), &key()].concat();
@@ -43,8 +46,10 @@ pub static TEST_KEY: std::sync::Mutex<Option<[u8; 64]>> = std::sync::Mutex::new(
 
 /// Signs with a new key and makes it the one to check with.
 #[cfg(test)]
-pub fn sign_for_test(version: &str, digest: &str) -> String {
-    let hash = Sha256::digest(message(version, digest).as_bytes());
+pub fn sign_for_test(version: &str, digest: &str) -> String { sign_as(APP, version, digest) }
+#[cfg(test)]
+pub fn sign_as(name: &str, version: &str, digest: &str) -> String {
+    let hash = Sha256::digest(message(name, version, digest).as_bytes());
     unsafe {
         let mut key = BCRYPT_KEY_HANDLE::default();
         BCryptGenerateKeyPair(BCRYPT_ECDSA_P256_ALG_HANDLE, &mut key, 256, 0).ok().unwrap();

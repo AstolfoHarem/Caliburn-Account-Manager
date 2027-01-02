@@ -194,10 +194,17 @@ impl App {
                 if b.show(col.ui, at(r.right() - 11.0 - w, r.center().y - 16.0, w, 32.0), Id::new("login again")) { self.login_again(a.clone()) }
             } else {
                 let all = self.targets();
+                let clips = self.addons.clipping && self.on("Clipping", "Enabled");
                 for (own, text) in [(&RANDOM, "Random server"), (&MINIMIZE, "Auto Minimize"), (&REJOIN, "Auto Rejoin")] {
                     if own.name == RANDOM.name && !matches!(self.join_by, PLACE | SAVED) { continue }
                     let on = !all.is_empty() && all.iter().all(|a| self.does(own, a));
                     if switch_line(col, text, own.name, on) { self.set_own(own, App::ids(&all), !on) }
+                    // With one more of them they still fit without scrolling.
+                    if clips { col.y -= 4.0 }
+                }
+                if clips {
+                    let on = !all.is_empty() && all.iter().all(|a| !a.no_clips);
+                    if switch_line(col, "Clipping", "clips", on) { self.tell("accounts.window", json!({"ids": App::ids(&all), "values": {"noClips": on}})) }
                 }
             }
             if go { self.join(None) }

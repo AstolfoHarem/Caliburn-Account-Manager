@@ -1,5 +1,5 @@
-//! The card on the screen that asks whether the settings count for a Roblox that was opened without this app.
-//! The app is mostly minimized or behind the game then, so the card has a window and a thread of its own. It never takes the focus, and without a question neither of them exists.
+//! The cards on the screen: whether the settings count for a Roblox that was opened without this app, and news about clips.
+//! The app is mostly minimized or behind the game then, so a card has a window and a thread of its own. It never takes the focus, and without anything to show neither of them exists.
 use super::{app::{App, Msg, flag, int, list, text}, kit::{self, Btn}, lang::{self, own, tr}, layers::notice_back, motion, paint::{self, *}, raster::{self, Canvas}, sound, themes, tones::{self, Tones}};
 use crate::core::{log, tools::lock};
 use egui::{Color32, Id, Rect, Vec2, pos2, vec2};
@@ -11,32 +11,49 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, Tr
 
 /// Without an answer the card leaves after this many seconds, and the window stays as it is.
 const PATIENCE: f32 = if cfg!(test) { 6.0 } else { 30.0 };
-/// The room for the card in points. What it does not fill is not there for the mouse either.
-const ROOM: Vec2 = vec2(470.0, 200.0);
+/// The room for the card in points. What it does not fill is not there for the mouse either. News go above a question.
+const ROOMS: [Vec2; 2] = [vec2(470.0, 200.0), vec2(470.0, 340.0)];
+/// Questions and news each have a line of their own, so a question does not hold up the news.
+const ASK: usize = 0;
+const TELL: usize = 1;
 const FACE: f32 = 50.0;
 
 #[derive(Clone, PartialEq, Debug)]
-pub struct Question { pub window: i64, pub name: String, /** The window itself, for its screen */ pub at: isize }
+pub enum About { Settings, /** A game is being recorded */ On, /** A clip, with its file */ Saved(String), /** Nothing was recorded yet */ Empty, Lost }
+impl About {
+    fn patience(&self) -> f32 { match self { About::Settings => PATIENCE, About::Saved(_) => 8.0, _ => 5.0 } }
+    fn title(&self) -> &'static str { match self { About::Settings => "Apply Caliburn settings?", About::On => "Clipping is on", About::Saved(_) => "Clip saved", About::Empty => "Nothing to clip yet", About::Lost => "The clip was not saved" } }
+    fn sound(&self) -> &'static str { match self { About::Saved(_) => "ok", About::Lost => "bad", _ => "info" } }
+}
+/// What one card is about. `window` tells them apart.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Question { pub window: i64, pub about: About, pub name: String, /** The window itself, for its screen */ pub at: isize }
 /// The app as it looks right now.
 #[derive(Clone)]
 pub struct Look { pub pal: Pal, pub tones: Tones, pub pack: Value, pub language: String, pub sounds: f32, pub still: bool, pub scale: f32, pub text: f32, pub hide: bool, pub away: Option<(i32, i32)> }
 /// The window, and yes, no or no answer.
-type Answer = Arc<dyn Fn(i64, Option<bool>) + Send + Sync>;
+type Answer = Arc<dyn Fn(&Question, Option<bool>) + Send + Sync>;
 
 /// `done` = answered here, while the list from before still has them.
 struct Shared { questions: Vec<Question>, done: Vec<i64>, running: bool }
-static SHARED: Mutex<Shared> = Mutex::new(Shared { questions: vec![], done: vec![], running: false });
+static SHARED: [Mutex<Shared>; 2] = [const { Mutex::new(Shared { questions: vec![], done: vec![], running: false }) }; 2];
+/// The corner a question is in, and how high it is there.
+static BELOW: Mutex<Option<(i32, i32, f32)>> = Mutex::new(None);
 
 /// Asks these questions, one after the other. Ones that are not in the list anymore are taken back.
-pub fn ask(questions: Vec<Question>, look: Look, answer: Answer) {
-    let mut shared = lock(&SHARED);
+pub fn ask(questions: Vec<Question>, look: Look, answer: Answer) { show(ASK, questions, look, answer) }
+/// Shows some news. The newest one takes the place of the one before.
+pub fn tell(news: Question, look: Look, answer: Answer) { show(TELL, vec![news], look, answer) }
+fn show(line: usize, questions: Vec<Question>, look: Look, answer: Answer) {
+    let mut shared = lock(&SHARED[line]);
     shared.done.retain(|id| questions.iter().any(|question| question.window == *id));
     shared.questions = questions;
     if shared.running || next(&shared).is_none() { return }
     shared.running = true;
     std::thread::spawn(move || {
-        let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&look, &answer)));
-        if !matches!(ended, Ok(Ok(()))) { lock(&SHARED).running = false; log::warn("The question about the settings could not be shown") }
+        let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(line, &look, &answer)));
+        if line == ASK { *lock(&BELOW) = None }
+        if !matches!(ended, Ok(Ok(()))) { lock(&SHARED[line]).running = false; log::warn("A card could not be shown") }
     });
 }
 fn next(shared: &Shared) -> Option<Question> { shared.questions.iter().find(|question| !shared.done.contains(&question.window)).cloned() }
@@ -49,16 +66,26 @@ impl App {
         let Some(data) = self.outside.take() else { return };
         let questions = list(&data).iter().map(|v| {
             let account = self.account(&text(v, "id"));
-            Question { window: int(v, "window"), name: account.map_or(if flag(v, "other") { "Other account".into() } else { "Roblox".into() }, |account| own(&self.name(&account))), at: int(v, "at") as isize }
+            Question { window: int(v, "window"), about: About::Settings, name: account.map_or(if flag(v, "other") { "Other account".into() } else { "Roblox".into() }, |account| own(&self.name(&account))), at: int(v, "at") as isize }
         }).collect();
+        let (tx, ctx) = (Mutex::new(self.tx.clone()), self.ctx.clone());
+        ask(questions, self.card_look(), Arc::new(move |question, yes| { lock(&tx).send(Msg::Event("answered".into(), json!({ "window": question.window, "on": yes == Some(true), "ignored": yes.is_none() }))).ok(); ctx.request_repaint() }))
+    }
+    fn card_look(&self) -> Look {
         let scale = self.number("General", "WindowScale", 1.0).clamp(0.5, 3.0);
-        let look = Look {
+        Look {
             pal: self.look_to.0, tones: self.look_to.1, pack: self.pack.clone(), language: self.setting("Interface", "Language").to_owned(), sounds: self.number("Interface", "Sounds", 50.0),
             still: self.setting("Interface", "Animations").eq_ignore_ascii_case("false"), scale, text: if self.setting("General", "ScaleFonts").eq_ignore_ascii_case("false") { 1.0 / scale } else { 1.0 },
             hide: self.on("General", "HideCapture"), away: self.window.away,
-        };
+        }
+    }
+    /// What the clip recorder has to say. Open plays the clip.
+    pub fn clip_news(&mut self, v: &Value) {
+        static COUNT: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(1);
+        let about = match text(v, "kind").as_str() { "on" => About::On, "saved" => About::Saved(text(v, "file")), "empty" => About::Empty, _ => About::Lost };
+        let news = Question { window: COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed), about, name: own(&text(v, "game")), at: int(v, "at") as isize };
         let (tx, ctx) = (Mutex::new(self.tx.clone()), self.ctx.clone());
-        ask(questions, look, Arc::new(move |window, yes| { lock(&tx).send(Msg::Event("answered".into(), json!({ "window": window, "on": yes == Some(true), "ignored": yes.is_none() }))).ok(); ctx.request_repaint() }))
+        tell(news, self.card_look(), Arc::new(move |news, yes| if let (About::Saved(file), Some(true)) = (&news.about, yes) { lock(&tx).send(Msg::Event("watch".into(), json!(file))).ok(); ctx.request_repaint() }))
     }
     pub fn answered(&mut self, data: &Value) { self.follow_settings(int(data, "window"), flag(data, "on"), flag(data, "ignored")) }
 }
@@ -141,7 +168,7 @@ impl Glass {
 }
 
 /// The corner at the bottom right of the screen the game is on, how large the picture is there, and pixels per point.
-fn corner(question: &Question, look: &Look) -> (POINT, [usize; 2], f32) {
+fn corner(line: usize, question: &Question, look: &Look) -> (POINT, [usize; 2], f32) {
     unsafe {
         let screen = MonitorFromWindow(HWND(question.at as _), MONITOR_DEFAULTTOPRIMARY);
         let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
@@ -149,8 +176,8 @@ fn corner(question: &Question, look: &Look) -> (POINT, [usize; 2], f32) {
         let (mut x, mut y) = (96, 96);
         _ = GetDpiForMonitor(screen, MDT_EFFECTIVE_DPI, &mut x, &mut y);
         let scale = x as f32 / 96.0 * look.scale;
-        let size = [(ROOM.x * scale).ceil() as i32, (ROOM.y * scale).ceil() as i32];
-        let at = look.away.map_or(POINT { x: info.rcWork.right - size[0], y: info.rcWork.bottom - size[1] }, |(x, y)| POINT { x, y });
+        let size = [(ROOMS[line].x * scale).ceil() as i32, (ROOMS[line].y * scale).ceil() as i32];
+        let at = look.away.map_or(POINT { x: info.rcWork.right - size[0], y: info.rcWork.bottom - size[1] }, |(x, y)| POINT { x, y: y + ((ROOMS[ASK].y - ROOMS[line].y) * scale) as i32 });
         (at, size.map(|size| size as usize), scale)
     }
 }
@@ -158,7 +185,7 @@ fn corner(question: &Question, look: &Look) -> (POINT, [usize; 2], f32) {
 /// The question that is shown now.
 struct Shown { question: Question, left: f32, leaving: bool }
 
-fn run(look: &Look, answer: &Answer) -> windows::core::Result<()> {
+fn run(line: usize, look: &Look, answer: &Answer) -> windows::core::Result<()> {
     let ctx = egui::Context::default();
     lang::choose(&look.language);
     tones::choose(look.tones, look.tones, 1.0);
@@ -177,7 +204,7 @@ fn run(look: &Look, answer: &Answer) -> windows::core::Result<()> {
         unsafe { let mut message = MSG::default(); while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() { DispatchMessageW(&message); } }
 
         {
-            let mut shared = lock(&SHARED);
+            let mut shared = lock(&SHARED[line]);
             match &mut shown {
                 Some(now) if now.leaving => if !motion::running(Id::new(("question out", now.question.window)), 0.22) { shown = None },
                 Some(now) => match shared.questions.iter().find(|question| question.window == now.question.window) {
@@ -190,15 +217,15 @@ fn run(look: &Look, answer: &Answer) -> windows::core::Result<()> {
             if shown.is_none() {
                 let Some(question) = next(&shared) else { shared.running = false; return Ok(()) };
                 motion::start(Id::new(("question", question.window)));
-                sound::play_in("info", 1.0, 0.12);
-                shown = Some(Shown { question, left: PATIENCE, leaving: false });
+                sound::play_in(question.about.sound(), 1.0, 0.12);
+                shown = Some(Shown { left: question.about.patience(), question, leaving: false });
                 unsafe { _ = SetWindowPos(glass.window, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) }
                 new = true;
             }
         }
         let Some(now) = &mut shown else { continue };
 
-        let there = corner(&now.question, look);
+        let there = corner(line, &now.question, look);
         let (at, size, scale) = there;
         if place != Some(there) { place = Some(there); new = true; SCALE.set(scale); canvas.resize(size) }
         if !std::mem::replace(&mut face, true) { bring_face(&ctx, look, scale) }
@@ -210,12 +237,14 @@ fn run(look: &Look, answer: &Answer) -> windows::core::Result<()> {
         let mut input = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(size[0] as f32, size[1] as f32) / scale)), time: Some(begin.elapsed().as_secs_f64()), events, max_texture_side: Some(4096), ..Default::default() };
         input.viewports.entry(egui::ViewportId::ROOT).or_default().native_pixels_per_point = Some(scale);
 
+        let low = (at.x + size[0] as i32, at.y + size[1] as i32);
+        let lift = if line == TELL { lock(&BELOW).filter(|below| (below.0 - low.0).abs() < 4 && (below.1 - low.1).abs() < 4).map_or(0.0, |below| below.2) } else { 0.0 };
         let (mut said, mut card, mut busy) = (None, Rect::NOTHING, false);
         let mut output = ctx.run_ui(input, |ui| {
             motion::begin(&ctx, look.still, false, 0.0);
             kit::begin(&ctx);
             paint::more_fonts(&ctx);
-            (said, card) = draw(ui, now, step);
+            (said, card) = draw(ui, now, step, lift);
             busy = motion::moving();
             motion::end(&ctx)
         });
@@ -228,9 +257,10 @@ fn run(look: &Look, answer: &Answer) -> windows::core::Result<()> {
         glass.show(&canvas, at)?;
         HAND.set(output.platform_output.cursor_icon == egui::CursorIcon::PointingHand);
         #[cfg(any(debug_assertions, feature = "checks"))]
-        check::seen(&canvas, glass.window, now, busy);
+        check::seen(line, &canvas, glass.window, now, busy);
+        if line == ASK { *lock(&BELOW) = (!now.leaving).then(|| (low.0, low.1, card.height() + 8.0)) }
 
-        if !now.leaving && (said.is_some() || now.left <= 0.0) { lock(&SHARED).done.push(now.question.window); answer(now.question.window, said); leave(now) }
+        if !now.leaving && (said.is_some() || now.left <= 0.0) { lock(&SHARED[line]).done.push(now.question.window); answer(&now.question, said); leave(now) }
         // One more look after something moved, because the last step is drawn as a whole.
         new |= busy;
         let next = output.viewport_output.get(&egui::ViewportId::ROOT).map_or(Duration::MAX, |view| view.repaint_delay);
@@ -249,19 +279,26 @@ fn bring_face(ctx: &egui::Context, look: &Look, scale: f32) {
 }
 
 /// Returns what was clicked and where the card is.
-fn draw(ui: &mut egui::Ui, now: &mut Shown, step: f32) -> (Option<bool>, Rect) {
+fn draw(ui: &mut egui::Ui, now: &mut Shown, step: f32, lift: f32) -> (Option<bool>, Rect) {
     let c = pal();
     let id = Id::new(("question", now.question.window));
     let p = ui.painter().clone();
-    let (words, name) = (tr("Apply Caliburn settings?"), tr(&now.question.name).into_owned());
+    let (words, name) = (tr(now.question.about.title()), tr(&now.question.name).into_owned());
     read_letters(&words);
     read_letters(&name);
-    let title = p.layout(words.into_owned(), outfit(15.0, 670), rgb(0xfff8fb), 320.0);
-    let name = line(&p, &own(&name), outfit(13.5, 430), rgb(0xf1e2ec), 320.0);
-    let (yes, no) = (Btn::new("Yes", "check").small().pink(), Btn::new("No", "x").small());
-    let (first, second) = (yes.width(ui).max(86.0), no.width(ui).max(86.0));
-    let size = vec2(title.size().x.max(name.size().x).max(first + second + 8.0) + 92.0, title.size().y + name.size().y + 32.0 + 11.0 + 28.0);
-    let r = Rect::from_min_size(ui.max_rect().max - vec2(16.0, 16.0) - size, size);
+    let buttons = match now.question.about { About::Settings => vec![Btn::new("Yes", "check").small().pink(), Btn::new("No", "x").small()], About::Saved(_) => vec![Btn::new("Open", "play").small().pink()], _ => vec![] };
+    let widths: Vec<f32> = buttons.iter().map(|button| button.width(ui).max(86.0)).collect();
+    // A question has its buttons below the words. News stay low, with the button beside them.
+    let news = now.question.about != About::Settings;
+    let beside = if news { widths.iter().map(|wide| wide + 14.0).sum::<f32>() } else { 0.0 };
+    let title = p.layout(words.into_owned(), outfit(15.0, 670), rgb(0xfff8fb), 320.0 - beside);
+    let name = line(&p, &own(&name), outfit(13.5, 430), rgb(0xf1e2ec), 320.0 - beside);
+    let texts = title.size().y + name.size().y;
+    let text_wide = title.size().x.max(name.size().x);
+    let row = if news { 0.0 } else { 43.0 };
+    let size = vec2(if news { text_wide + beside } else { text_wide.max(widths.iter().map(|wide| wide + 8.0).sum::<f32>() - 8.0) } + 92.0, (texts + row + 28.0).max(FACE + 24.0));
+    let lift = motion::spring(Id::new("card lift"), lift);
+    let r = Rect::from_min_size(ui.max_rect().max - vec2(16.0, 16.0 + lift) - size, size);
 
     let (shift, scale, alpha) = if now.leaving { let t = motion::part(Id::new(("question out", now.question.window)), 0.22); (1.15 * t * t, 1.0, 1.0 - t) } else { let b = motion::bounce(motion::part(id, 0.6)); (1.2 * (1.0 - b), 0.8 + 0.2 * b, 1.0) };
     let over = ui.rect_contains_pointer(r);
@@ -271,23 +308,29 @@ fn draw(ui: &mut egui::Ui, now: &mut Shown, step: f32) -> (Option<bool>, Rect) {
     let mut spots = [Rect::NOTHING; 2];
     moved(ui, r.center(), scale, vec2(shift * r.width(), 0.0), |ui| {
         let p = ui.painter().clone();
+        // News go away with a click, like the messages in the app. A question waits for its answer.
+        if news && ui.interact(r, id.with("card"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { said = Some(false) }
         notice_back(&p, r);
-        let low = p.with_clip_rect(Rect::from_min_max(pos2(r.left(), r.bottom() - 3.0), pos2(r.left() + r.width() * now.left / PATIENCE, r.bottom())).intersect(p.clip_rect()));
+        let low = p.with_clip_rect(Rect::from_min_max(pos2(r.left(), r.bottom() - 3.0), pos2(r.left() + r.width() * now.left / now.question.about.patience(), r.bottom())).intersect(p.clip_rect()));
         low.rect_filled(r, 17.0, c.pink);
         border(&p, r, 17.0, 1.0, rgba(0xff9bbc99));
         let middle = pos2(r.left() + 36.0, r.center().y);
         if let Some((texture, _)) = art("Chibi") { turned(&p, middle, Vec2::splat(FACE), texture, WHOLE, 0.0, Color32::WHITE) }
         let mark = middle + vec2(19.0, 19.0);
         p.circle_filled(mark, 10.0, c.pink);
-        Mark::new("spark", 12.0, rgb(0x201018)).thick(3.0).draw(&p, mark);
-        let (x, mut y) = (r.left() + 74.0, r.top() + 13.0);
+        if now.question.about == About::Settings { Mark::new("spark", 12.0, rgb(0x201018)).thick(3.0).draw(&p, mark) } else { Mark::new("video", 12.0, rgb(0x201018)).thick(2.6).draw(&p, mark) }
+        let (x, mut y) = (r.left() + 74.0, r.center().y - (texts + row) / 2.0 - 1.0);
         for words in [title, name] { let high = words.size().y; p.galley(pos2(x, y), words, Color32::WHITE); y += high }
-        spots = [Rect::from_min_size(pos2(x, y + 11.0), vec2(first, 32.0)), Rect::from_min_size(pos2(x + first + 8.0, y + 11.0), vec2(second, 32.0))];
-        if yes.show(ui, spots[0], id.with("yes")) { said = Some(true) }
-        if no.show(ui, spots[1], id.with("no")) { said = Some(false) }
+        let mut x = x;
+        for (i, (button, wide)) in buttons.iter().zip(&widths).enumerate() {
+            spots[i] = if news { Rect::from_min_size(pos2(r.right() - 16.0 - wide, r.center().y - 17.0), vec2(*wide, 32.0)) } else { Rect::from_min_size(pos2(x, y + 11.0), vec2(*wide, 32.0)) };
+            if button.show(ui, spots[i], id.with(("button", i))) { said = Some(i == 0) }
+            x += wide + 8.0
+        }
+        if news { spots[1] = Rect::from_center_size(middle, Vec2::splat(20.0)) }
     });
     #[cfg(any(debug_assertions, feature = "checks"))]
-    { *lock(&check::SPOTS) = spots.map(|spot| spot.center()) }
+    { *lock(&check::SPOTS[(now.question.about != About::Settings) as usize]) = spots.map(|spot| spot.center()) }
     #[cfg(not(any(debug_assertions, feature = "checks")))]
     { _ = spots }
     (said, r)
@@ -297,21 +340,23 @@ fn draw(ui: &mut egui::Ui, now: &mut Shown, step: f32) -> (Option<bool>, Rect) {
 #[cfg(any(debug_assertions, feature = "checks"))]
 pub mod check {
     use super::*;
-    pub static SPOTS: Mutex<[egui::Pos2; 2]> = Mutex::new([egui::Pos2::ZERO; 2]);
-    pub static SHOT: Mutex<Option<String>> = Mutex::new(None);
+    /// Each for questions and for news
+    pub static SPOTS: [Mutex<[egui::Pos2; 2]>; 2] = [const { Mutex::new([egui::Pos2::ZERO; 2]) }; 2];
+    pub static SHOT: [Mutex<Option<String>>; 2] = [const { Mutex::new(None) }; 2];
     /// The window, the pixels per point, whose question it is, and whether it moves.
-    pub static SEEN: Mutex<Option<(isize, f32, i64, bool)>> = Mutex::new(None);
+    pub static SEEN: [Mutex<Option<(isize, f32, i64, bool)>>; 2] = [const { Mutex::new(None) }; 2];
 
-    pub(super) fn seen(canvas: &Canvas, window: HWND, now: &Shown, busy: bool) {
-        *lock(&SEEN) = Some((window.0 as isize, SCALE.get(), now.question.window, busy || now.leaving));
-        let Some(file) = lock(&SHOT).take() else { return };
+    pub(super) fn seen(line: usize, canvas: &Canvas, window: HWND, now: &Shown, busy: bool) {
+        *lock(&SEEN[line]) = Some((window.0 as isize, SCALE.get(), now.question.window, busy || now.leaving));
+        let Some(file) = lock(&SHOT[line]).take() else { return };
         // On a grey ground like a dark game
         let picture: Vec<u8> = canvas.pixels.iter().flat_map(|[b, g, r, a]| { let under = |x: u8| (x as u32 + 96 * (255 - *a as u32) / 255).min(255) as u8; [under(*r), under(*g), under(*b), 255] }).collect();
         if let Err(error) = image::save_buffer(&file, &picture, canvas.size[0] as u32, canvas.size[1] as u32, image::ColorType::Rgba8) { eprintln!("{file}: {error}") }
     }
-    pub fn mouse(yes: bool, messages: &[u32]) {
-        let Some((window, scale, ..)) = *lock(&SEEN) else { return };
-        let at = lock(&SPOTS)[!yes as usize] * scale;
+    pub fn mouse(yes: bool, messages: &[u32]) { mouse_on(ASK, yes, messages) }
+    pub fn mouse_on(line: usize, yes: bool, messages: &[u32]) {
+        let Some((window, scale, ..)) = *lock(&SEEN[line]) else { return };
+        let at = lock(&SPOTS[line])[!yes as usize] * scale;
         for message in messages { unsafe { _ = PostMessageW(Some(HWND(window as _)), *message, WPARAM(0), LPARAM(((at.y as isize) << 16) | at.x as isize & 0xffff)) } }
     }
 
@@ -319,19 +364,19 @@ pub mod check {
     #[test]
     fn asks_and_leaves_the_focus_alone() {
         let until = |what: &str, done: &dyn Fn() -> bool| { let end = Instant::now() + Duration::from_secs(12); while !done() { assert!(Instant::now() < end, "{what}"); std::thread::sleep(Duration::from_millis(15)) } };
-        let resting = |id: i64| lock(&SEEN).is_some_and(|seen| seen.2 == id && !seen.3);
+        let resting = |id: i64| lock(&SEEN[ASK]).is_some_and(|seen| seen.2 == id && !seen.3);
         let look = Look { pal: Pal::day(), tones: tones::NONE, pack: crate::core::packs::view(crate::core::packs::FIRST), language: "en".into(), sounds: 0.0, still: false, scale: 1.0, text: 1.0, hide: false, away: Some((-4000, 60)) };
-        let question = |window: i64, name: &str| Question { window, name: name.into(), at: 0 };
+        let question = |window: i64, name: &str| Question { window, about: About::Settings, name: name.into(), at: 0 };
         let heard: Arc<Mutex<Vec<(i64, Option<bool>)>>> = Arc::default();
-        let answer: Answer = { let heard = heard.clone(); Arc::new(move |window, yes| lock(&heard).push((window, yes))) };
-        let gone = || !lock(&SHARED).running;
+        let answer: Answer = { let heard = heard.clone(); Arc::new(move |question, yes| lock(&heard).push((question.window, yes))) };
+        let gone = || !lock(&SHARED[ASK]).running;
 
         ask(vec![], look.clone(), answer.clone());
         assert!(gone(), "without a question there is no card");
 
         ask(vec![question(1, "Main"), question(2, "Roblox")], look.clone(), answer.clone());
         until("the first question", &|| resting(1));
-        let id = lock(&SEEN).unwrap().0;
+        let id = lock(&SEEN[ASK]).unwrap().0;
         let window = HWND(id as _);
         unsafe {
             let style = GetWindowLongW(window, GWL_EXSTYLE) as u32;
@@ -364,8 +409,24 @@ pub mod check {
         assert_eq!(lock(&heard).len(), 2, "nobody answered that one");
 
         // Nobody looks at it.
-        ask(vec![question(4, "Main")], look, answer);
+        ask(vec![question(4, "Main")], look.clone(), answer.clone());
         until("it leaves by itself", &gone);
         assert_eq!(*lock(&heard).last().unwrap(), (4, None));
+
+        // News: the button opens the clip, a click anywhere else only sends the card away.
+        let click = |window: i64, about: About, button: bool| {
+            tell(Question { about, ..question(window, "Blox Fruits") }, look.clone(), answer.clone());
+            until("the news", &|| lock(&SEEN[TELL]).is_some_and(|seen| seen.2 == window && !seen.3));
+            mouse_on(TELL, button, &[WM_MOUSEMOVE]);
+            std::thread::sleep(Duration::from_millis(100));
+            let start = Instant::now();
+            mouse_on(TELL, button, &[WM_LBUTTONDOWN, WM_LBUTTONUP]);
+            until("the news to be gone", &|| !lock(&SHARED[TELL]).running);
+            assert!(start.elapsed() < Duration::from_secs(2), "the click sent it away, not the time");
+            *lock(&heard).last().unwrap()
+        };
+        assert_eq!(click(5, About::Saved("clip.mp4".into()), false), (5, Some(false)));
+        assert_eq!(click(6, About::Saved("clip.mp4".into()), true), (6, Some(true)));
+        assert_eq!(click(7, About::On, false), (7, Some(false)));
     }
 }

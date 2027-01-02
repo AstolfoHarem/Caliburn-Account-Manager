@@ -282,11 +282,14 @@ impl App {
         let same = accounts.iter().all(|a| a.limit == first.limit);
         let limit = if !same { String::new() } else if first.limit.is_empty() { "0".into() } else { first.limit.clone() };
         let fps = if !accounts.iter().all(|a| a.fps == first.fps) { String::new() } else if first.fps.is_empty() { "0".into() } else { first.fps.clone() };
-        let before = [("limit", limit.clone()), ("startAway", all(|a| a.start_away).to_string()), ("noAfk", all(|a| a.no_afk).to_string()), ("rejoin", accounts.iter().all(|a| self.does(&REJOIN, a)).to_string()), ("minimize", accounts.iter().all(|a| self.does(&MINIMIZE, a)).to_string()), ("fps", fps.clone())];
+        let mut before = vec![("limit", limit.clone()), ("startAway", all(|a| a.start_away).to_string()), ("noAfk", all(|a| a.no_afk).to_string()), ("rejoin", accounts.iter().all(|a| self.does(&REJOIN, a)).to_string()), ("minimize", accounts.iter().all(|a| self.does(&MINIMIZE, a)).to_string()), ("fps", fps.clone())];
+        let (clips, no_clips) = (self.addons.clipping, all(|a| a.no_clips));
+        if clips { before.push(("noClips", no_clips.to_string())) }
         let running = accounts.iter().any(|a| a.running());
         let d = d.choice("CPU limit, of the whole PC", "limit", limits(&limit), limit, true, "Different").choice("FPS limit", "fps", frames(&fps), fps, true, "Different")
-            .check("minimize", "Auto Minimize", before[4].1 == "true").check("startAway", "Start in background", before[1].1 == "true").check("noAfk", "No Anti-AFK", before[2].1 == "true").check("rejoin", "Auto Rejoin", before[3].1 == "true")
-            .submit("Save", move |app, form| {
+            .check("minimize", "Auto Minimize", before[4].1 == "true").check("startAway", "Start in background", before[1].1 == "true").check("noAfk", "No Anti-AFK", before[2].1 == "true").check("rejoin", "Auto Rejoin", before[3].1 == "true");
+        let d = if clips { d.check("noClips", "No Clipping", no_clips) } else { d };
+        let d = d.submit("Save", move |app, form| {
                 // Accounts keep what was not touched.
                 let values: serde_json::Map<String, Value> = before.iter().filter(|(name, old)| form.get(name) != old).map(|(name, _)| (name.to_string(), json!(form.get(name)))).collect();
                 if values.is_empty() { return true }

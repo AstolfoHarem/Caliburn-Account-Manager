@@ -83,6 +83,51 @@ fn on_own_thread<T: Send + 'static>(work: impl FnOnce() -> Out<T> + Send + 'stat
     thread.join().unwrap_or_else(|_| Err(Fail::Error("The thread stopped".into())))
 }
 
+/// What a picture from Windows begins with. Then its width, its height, and its colours.
+pub const PLAIN: &[u8] = b"plain picture";
+
+/// A picture Windows has of a file: a moment of a video, or the icon of a program. It is at most this large.
+pub fn picture(file: &Path, width: i32, height: i32, icon: bool) -> Out<Vec<u8>> {
+    let file = HSTRING::from(file);
+    on_own_thread(move || unsafe {
+        use windows::Win32::Foundation::SIZE;
+        use windows::Win32::Graphics::Gdi::{BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDIBits, GetObjectW};
+        let item: IShellItemImageFactory = SHCreateItemFromParsingName(&file, None)?;
+        let bitmap = item.GetImage(SIZE { cx: width, cy: height }, if icon { SIIGBF_ICONONLY } else { SIIGBF_THUMBNAILONLY })?;
+
+        let mut about = BITMAP::default();
+        GetObjectW(bitmap.into(), size_of::<BITMAP>() as i32, Some(&mut about as *mut _ as _));
+        let (wide, high) = (about.bmWidth.max(0) as usize, about.bmHeight.unsigned_abs() as usize);
+        let mut colors = vec![0u8; wide * high * 4];
+        let mut how = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: wide as i32, biHeight: -(high as i32), biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0, ..Default::default() }, ..Default::default() };
+        let screen = CreateCompatibleDC(None);
+        let lines = GetDIBits(screen, bitmap, 0, high as u32, Some(colors.as_mut_ptr() as _), &mut how, DIB_RGB_COLORS);
+        let _ = DeleteDC(screen);
+        let _ = DeleteObject(bitmap.into());
+        if lines as usize != high || colors.is_empty() { return problem("This picture can't be shown") }
+
+        // Blue comes first, and see-through parts are darker. Old pictures have no see-through parts at all.
+        let solid = !icon || colors.chunks_exact(4).all(|dot| dot[3] == 0);
+        for dot in colors.chunks_exact_mut(4) {
+            dot.swap(0, 2);
+            if solid { dot[3] = 255 } else if dot[3] > 0 { for part in 0..3 { dot[part] = (dot[part] as u32 * 255 / dot[3] as u32).min(255) as u8 } }
+        }
+        Ok([PLAIN, &(wide as u32).to_le_bytes(), &(high as u32).to_le_bytes(), &colors].concat())
+    })
+}
+
+/// Moves files into the recycle bin.
+pub fn recycle(files: &[PathBuf]) {
+    use std::os::windows::ffi::OsStrExt;
+    // The list ends with an empty name.
+    let list: Vec<u16> = files.iter().flat_map(|file| file.as_os_str().encode_wide().chain([0])).chain([0]).collect();
+    let _ = on_own_thread(move || unsafe {
+        let mut what = SHFILEOPSTRUCTW { wFunc: FO_DELETE, pFrom: PCWSTR(list.as_ptr()), fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT).0 as u16, ..Default::default() };
+        SHFileOperationW(&mut what);
+        Ok(())
+    });
+}
+
 // Picking a file
 
 static OWNER: AtomicIsize = AtomicIsize::new(0);

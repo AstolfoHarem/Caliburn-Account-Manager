@@ -442,6 +442,7 @@ Pick one	Pilih satu
 CPU limit, of the whole PC	Batas CPU, dari seluruh PC
 Different	Berbeda
 No Anti-AFK	Tanpa Anti-AFK
+No Clipping	Tanpa Clipping
 Move to group	Pindah ke grup
 Move	Pindah
 New group	Grup baru
@@ -1221,3 +1222,106 @@ Play time	Waktu bermain
 Total	Total
 Reset time	Reset waktu
 The play time starts again at 0.	Waktu bermain mulai lagi dari 0.
+Add Ons	Add-on
+Clipping	Clipping
+Clips	Klip
+Saved clips	Klip tersimpan
+Hotkey	Tombol pintas
+Press 1 or 2 keys	Tekan 1 atau 2 tombol
+Clip length	Durasi klip
+Clip quality	Kualitas klip
+Clip FPS	FPS klip
+Audio	Audio
+Game audio	Audio game
+System audio	Audio sistem
+Microphone	Mikrofon
+Auto Clipping	Klip Otomatis
+Auto clip events	Pemicu klip otomatis
+Kicks	Kick
+Idle kicks	Kick karena AFK
+Server shutdowns	Server dimatikan
+Crashes	Crash
+Rejoins	Masuk ulang
+Auto length	Durasi otomatis
+Auto quality	Kualitas otomatis
+Send to webhook	Kirim ke webhook
+Auto Delete	Hapus Otomatis
+After sending	Setelah dikirim
+Game clips	Klip game kamu
+Delete clips too	Hapus juga klip
+Your clips are deleted. This cannot be undone.	Klip kamu akan dihapus. Ini tidak bisa diurungkan.
+Accounts, settings, game storage and clips are deleted. This cannot be undone.	Akun, pengaturan, penyimpanan game, dan klip akan dihapus. Ini tidak bisa diurungkan.
+Uninstall Caliburn Clipping?	Hapus instalan Caliburn Clipping?
+Your clips stay.	Klip kamu tetap ada.
+Caliburn Clipping is installed	Caliburn Clipping terpasang
+Caliburn Clipping is uninstalled	Caliburn Clipping sudah dihapus
+Clipping is on	Klip aktif
+Saving clip	Menyimpan klip
+Sending clip	Mengirim klip
+Clip saved	Klip disimpan
+Nothing to clip yet	Belum ada yang bisa disimpan
+The clip was not saved	Klip tidak tersimpan
+This clip is gone	Klip ini sudah tidak ada
+The microphone can't be recorded	Mikrofon tidak bisa direkam
+The system audio can't be recorded	Audio sistem tidak bisa direkam
+This PC can't record clips	PC ini tidak bisa merekam klip
+Clipping stopped working	Klip berhenti bekerja
+This add-on is not signed by the maker of the app, so it was not installed	Add-on ini tidak ditandatangani oleh pembuat aplikasi, jadi tidak dipasang
+It is being installed already	Sedang dipasang
+The add-on is still in use. Try again	Add-on masih digunakan. Coba lagi
+Install Caliburn Clipping again	Pasang Caliburn Clipping lagi
+Add a webhook first	Tambahkan webhook dulu
+The download did not work. Try again later	Unduhan gagal. Coba lagi nanti
+Gallery	Galeri
+Experimental	Eksperimental
+This program can't be added	Program ini tidak bisa ditambah
+1 clip	1 klip
+{n} clips	{n} klip
+No clips yet	Belum ada klip
+Show in folder	Tampilkan di folder
+Mute	Bisukan
+Unmute	Bunyikan
+Pause	Jeda
+Next clip	Klip berikutnya
+Previous clip	Klip sebelumnya
+Back 5 seconds	Mundur 5 detik
+Forward 5 seconds	Maju 5 detik
+Full screen	Layar penuh
+Exit full screen	Keluar dari layar penuh
+This clip can't be played here	Klip ini tidak bisa diputar di sini
+Open with Windows	Buka dengan Windows
+Delete this clip?	Hapus klip ini?
+Delete {n} clips?	Hapus {n} klip?
+It goes to the Recycle Bin.	Klip ini masuk ke Recycle Bin.
+They go to the Recycle Bin.	Klip ini masuk ke Recycle Bin.
+1 clip could not be deleted	1 klip tidak bisa dihapus
+{n} clips could not be deleted	{n} klip tidak bisa dihapus
+All games	Semua game
+Rename clip	Ganti nama klip
+Rename game	Ganti nama game
+This clip could not be renamed	Klip ini tidak bisa diganti namanya
+Add clip	Tambah klip
+Color	Warna
+Discard	Buang
+Discard changes?	Buang perubahan?
+Editor	Editor
+Original	Asli
+Redo	Ulangi
+Save as new clip	Simpan sebagai klip baru
+Save clip	Simpan klip
+Save replaces this clip. The old one goes to the Recycle Bin.	Simpan akan mengganti klip ini. Klip lama masuk ke Recycle Bin.
+Saving {n}%	Menyimpan {n}%
+Shape	Bentuk
+Size	Ukuran
+Split	Potong
+Text	Teks
+The clip was in use, so this was saved as a new one	Klip sedang dipakai, jadi ini disimpan sebagai klip baru
+The editor could not be started	Editor tidak bisa dimulai
+The editor stopped working	Editor berhenti bekerja
+The video could not be saved	Video tidak bisa disimpan
+This PC can't edit clips	PC ini tidak bisa mengedit klip
+This clip can't be edited	Klip ini tidak bisa diedit
+This part	Bagian ini
+Whole video	Seluruh video
+The drive is almost full	Drive hampir penuh
+Close the editor first	Tutup editor dulu

@@ -6,7 +6,8 @@ use std::collections::HashSet;
 
 /// Marks a row the search opened.
 pub const FOUND: &str = "found row";
-pub const TABS: [(&str, &str); 11] = [("General", "gear"), ("Launch", "play"), ("AFK", "clock"), ("Performance", "bolt"), ("Browser", "globe"), ("Look", "palette"), ("Language", "chat"), ("Sounds", "sound"), ("Security", "lock"), ("Developer", "code"), ("About", "info")];
+/// "Clipping" is only there with its add-on.
+pub const TABS: [(&str, &str); 13] = [("General", "gear"), ("Launch", "play"), ("AFK", "clock"), ("Performance", "bolt"), ("Browser", "globe"), ("Look", "palette"), ("Language", "chat"), ("Sounds", "sound"), ("Security", "lock"), ("Add Ons", "puzzle"), ("Clipping", "video"), ("Developer", "code"), ("About", "info")];
 
 #[derive(Clone)]
 struct Browser { id: String, name: String, note: String, ready: bool, extras: bool }
@@ -140,6 +141,7 @@ impl App {
         })
     }
 
+    pub fn has_tab(&self, tab: &str) -> bool { tab != "Clipping" || self.addons.clipping }
     pub fn open_settings(&mut self, tab: Option<&str>) {
         if let Some(i) = tab.and_then(|t| TABS.iter().position(|x| x.0 == t)) { self.set.tab = i }
         self.mark_selected();
@@ -148,13 +150,17 @@ impl App {
     pub fn draw_settings(&mut self, ui: &mut Ui, r: Rect) {
         let room = self.sheet_frame(ui, r, "Settings", |_, _, _| 0.0);
         let side = side_back(ui, room);
-        if let Some(i) = seg(ui, at(side.left() + 16.0, side.top() + 16.0, 172.0, side.height() - 32.0), Id::new("settings tabs"), &TABS, self.set.tab, Tabs::Side) { self.set.way = if i > self.set.tab { 1.0 } else { -1.0 }; self.set.tab = i; motion::start(Id::new("settings swap")) }
+        if TABS[self.set.tab].0 == "Clipping" && !self.addons.clipping { self.set.tab = TABS.iter().position(|x| x.0 == "Add Ons").unwrap_or(0) }
+        let shown: Vec<usize> = (0..TABS.len()).filter(|i| self.has_tab(TABS[*i].0)).collect();
+        let items: Vec<(&str, &str)> = shown.iter().map(|i| TABS[*i]).collect();
+        let now = shown.iter().position(|i| *i == self.set.tab).unwrap_or(0);
+        if let Some(i) = seg(ui, at(side.left() + 16.0, side.top() + 16.0, 172.0, side.height() - 32.0), Id::new("settings tabs"), &items, now, Tabs::Side).map(|i| shown[i]) { self.set.way = if i > self.set.tab { 1.0 } else { -1.0 }; self.set.tab = i; motion::start(Id::new("settings swap")) }
         let pane = Rect::from_min_max(pos2(side.right() + 1.0, room.top()), room.max - vec2(1.0, 1.0));
         let (tab, way) = (self.set.tab, self.set.way);
         App::swapped(ui, Id::new("settings swap"), way, pane, |ui| {
             Col::scroll(ui, pane, Id::new(("settings", tab)), vec2(22.0, 14.0), 12.0, |col| match TABS[tab].0 {
                 "General" => self.general_tab(col), "Launch" => self.start_tab(col), "AFK" => self.away_tab(col), "Performance" => self.power_tab(col, true), "Browser" => self.browser_tab(col), "Look" => self.look_tab(col),
-                "Language" => self.language_tab(col), "Sounds" => self.sounds_tab(col), "Security" => self.security_tab(col), "Developer" => self.developer_tab(col), _ => self.about_tab(col),
+                "Language" => self.language_tab(col), "Sounds" => self.sounds_tab(col), "Security" => self.security_tab(col), "Developer" => self.developer_tab(col), "Add Ons" => self.addons_tab(col), "Clipping" => self.clipping_tab(col), _ => self.about_tab(col),
             });
         })
     }
@@ -442,7 +448,7 @@ impl App {
         col.y += 62.0;
         panel(self, col, "a1", |app, col| {
             if app.button_row(col, "License", "GNU GPL v3", vec![Btn::new("Open", "link")]).is_some() { app.tell("link", json!({"name": "license"})) }
-            if app.button_row(col, "Uninstall", "", vec![Btn::new("Remove", "trash").danger()]).is_some() { app.tell("uninstall", json!({})) }
+            if app.button_row(col, "Uninstall", "", vec![Btn::new("Remove", "trash").danger()]).is_some() && !app.editor_busy() { app.tell("uninstall", json!({})) }
         })
     }
 
@@ -523,6 +529,7 @@ impl App {
         })
     }
     fn install_update(&mut self) {
+        if self.editor_busy() { return }
         self.toast(Toast::new("info", "").title("Downloading update").id("update").stay().share(0.0));
         self.ask("update.install", json!({}), |app, v| if let Err(e) = v { app.toast_leave("update"); app.bad(&e) })
     }
@@ -530,7 +537,7 @@ impl App {
     pub fn toast_share(&mut self, id: &str, share: f32) -> bool { match self.toasts.iter_mut().find(|t| t.id == id && !t.leaving) { Some(t) => { t.share = Some(share); true } None => false } }
     pub fn progress(&mut self, v: &Value) {
         let (done, total) = (v["done"].as_f64().unwrap_or(0.0) as f32, v["total"].as_f64().unwrap_or(0.0) as f32);
-        let (id, title) = match text(v, "name").as_str() { "update" => { self.toast_share("update", done); return } "cookies" => ("cookies", "Adding accounts"), "logins" => ("logins", "Logging in"), _ => return };
+        let (id, title) = match text(v, "name").as_str() { "update" => { self.toast_share("update", done); return } "clipping" => return self.addon_share(done), "cookies" => ("cookies", "Adding accounts"), "logins" => ("logins", "Logging in"), _ => return };
         if done >= total { return self.toast_leave(id) }
         if total < 2.0 || self.toast_share(id, done / total) { return }
         let mut t = Toast::new("info", "").title(title).id(id).stay().share(done / total);

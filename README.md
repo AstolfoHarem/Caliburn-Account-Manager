@@ -33,6 +33,7 @@
 | **[Screenshots and status](#screenshots-and-status-on-discord)** | Sends pictures of every window and what it is doing to your Discord channel |
 | **[Game info](#game-info-for-each-account)** | Game, time, CPU and memory of each account, a history, and play time and notes for each game |
 | **[Servers](#servers-and-games)** | Private servers with names and a status, server list with regions, game search |
+| **[Clipping](#clipping)** | Saves the last seconds of your game with a hotkey. With a gallery, a player and an editor |
 | **[Themes](#themes)** | Astolfo, Giselle, Juuzou, Makima, Minimalistic or your own. Changes the colors and every picture |
 | **[Roblox cleanup](#roblox-cleanup)** | Deletes the cache, old versions and logs that Roblox leaves on the disk |
 
@@ -104,6 +105,19 @@ Anti-AFK, Auto Rejoin, performance and Discord are off until you turn them on. M
 - Minimized windows are opened for a moment for the picture, then minimized again.
 - Messages when an account joins, disconnects, rejoins or could not rejoin.
 
+### Clipping
+
+An add-on. Turn it on in the installer, or later in Settings > Add Ons. Without it nothing is recorded.
+
+- Press the hotkey and the last 10 seconds to 5 minutes of the game you are in are saved as a video. Up to 1440p and 60 FPS.
+- Every Roblox window is recorded on its own, so changing between accounts loses nothing. Turn it off for accounts that only farm.
+- Game audio, system audio and microphone are separate switches.
+- Auto Clipping saves a clip after a kick, disconnect, server shutdown, crash or rejoin, and can send it to your Discord webhook.
+- **Gallery**: search, filter by game or tag, rename, and play clips in the app.
+- **Editor**: cut and join clips, change speed and volumes, add text, and make them vertical for phones.
+- Other games can be added. That part is experimental.
+- The graphics chip does the recording. It only runs while a game is open, plus up to 5 minutes after you close it so the hotkey still works.
+
 ### Game info for each account
 
 - **Instances**: every open window with its game, time, CPU and memory, and whether it is playing, joining or disconnected.
@@ -159,6 +173,10 @@ To make your own:
   <tr>
     <td align="center" width="50%"><img src="Images/AutoRejoin.jpg" alt="Auto Rejoin"><br><b>Auto Rejoin</b></td>
     <td align="center" width="50%"><img src="Images/Performance.jpg" alt="Minimizing and performance"><br><b>Minimizing and performance</b></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="Images/Gallery.jpg" alt="Clip gallery"><br><b>Clip gallery</b></td>
+    <td align="center" width="50%"><img src="Images/Editor.jpg" alt="Clip editor"><br><b>Clip editor</b></td>
   </tr>
   <tr>
     <td align="center" width="50%"><img src="Images/Discord.jpg" alt="Discord reports"><br><b>Discord reports</b></td>
@@ -229,6 +247,7 @@ The app is `target\release\caliburn-ouroboros.exe`.
 | Folder | What is in it |
 | --- | --- |
 | [`Caliburn Ouroboros`](Caliburn%20Ouroboros) | The app, in Rust. Its [README](Caliburn%20Ouroboros/README.md) says more about the code |
+| [`addons/clipping`](Caliburn%20Ouroboros/addons/clipping) in it | The recorder and the editor of Caliburn Clipping |
 | `Caliburn Account Manager`, `Tests` | The older .NET version |
 
 ## License

@@ -119,6 +119,7 @@ pub fn view(account: &Account) -> Value {
             "limit": data.field(super::power::LIMIT),
             "fps": data.field(super::client_settings::FPS),
             "noAfk": !data.field(super::afk::LEFT_OUT).is_empty(),
+            "noClips": !data.field(super::clipping::LEFT_OUT).is_empty(),
             "rejoin": !data.field(super::live::COMES_BACK).is_empty(),
             "tags": data.tags(),
             "startAway": !data.field(super::stage::START_AWAY).is_empty(),
@@ -512,10 +513,10 @@ pub fn undo_remove() -> Out<Vec<String>> {
 pub fn undos() -> usize { lock(&REMOVED).len() }
 
 /// The settings an account has for its window.
-pub const WINDOW: [(&str, &str); 7] = [("limit", super::power::LIMIT), ("fps", super::client_settings::FPS), ("noAfk", super::afk::LEFT_OUT), ("rejoin", super::live::COMES_BACK), ("startAway", super::stage::START_AWAY), ("minimize", super::account_control::MINIMIZES), ("random", super::launcher::RANDOM)];
+pub const WINDOW: [(&str, &str); 8] = [("limit", super::power::LIMIT), ("fps", super::client_settings::FPS), ("noAfk", super::afk::LEFT_OUT), ("rejoin", super::live::COMES_BACK), ("startAway", super::stage::START_AWAY), ("minimize", super::account_control::MINIMIZES), ("random", super::launcher::RANDOM), ("noClips", super::clipping::LEFT_OUT)];
 
-/// Whether an account has settings of its own for its window.
-pub fn has_own(account: &Account) -> bool { account.read(|data| WINDOW.iter().any(|(_, field)| !data.field(field).is_empty())) }
+/// Whether an account has settings of its own for its window. Being left out of the clips changes nothing about the window.
+pub fn has_own(account: &Account) -> bool { account.read(|data| WINDOW.iter().any(|(_, field)| *field != super::clipping::LEFT_OUT && !data.field(field).is_empty())) }
 
 pub fn edit_window(ids: &[String], values: &Value) -> Out {
     let limit = match values.get("limit").map(|limit| limit.words().trim().replace(['%', ','], "")) {

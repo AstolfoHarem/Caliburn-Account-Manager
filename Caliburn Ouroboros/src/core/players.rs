@@ -92,6 +92,8 @@ fn all_open() -> Vec<String> {
     if !cfg!(test) && lock(&NAMES).is_none() { all.push("RobloxStudioBeta".into()) }
     all
 }
+/// Whether this is how the file of a player or its helper is called.
+pub fn is_player(name: &str) -> bool { let (player, helper, _) = names(); name.eq_ignore_ascii_case(&player) || name.eq_ignore_ascii_case(&helper) }
 /// Whether a player or Studio is open, also without a window. What only reports crashes doesn't count.
 pub fn any_open() -> bool { let helper = names().1; all_open().iter().any(|name| *name != helper && !processes(name).is_empty()) }
 /// The folders of the versions that run now.
@@ -148,6 +150,8 @@ fn read_processes(name: &str, (kind, number, text): Shape) -> Option<Vec<u32>> {
     None
 }
 
+/// Only for programs this app started.
+pub fn end_process(id: u32) { let _ = end(id); }
 fn end(id: u32) -> Out { let process = Handle::open(id, PROCESS_TERMINATE)?; Ok(unsafe { TerminateProcess(process.0, 1) }?) }
 
 /// Waits until a process is gone, at most this long.

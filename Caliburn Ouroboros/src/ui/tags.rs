@@ -19,7 +19,7 @@ pub fn tag_chip(p: &Painter, at_: Pos2, tag: &Tag) -> f32 {
     p.galley(pos2(r.left() + 8.0, r.center().y - g.size().y / 2.0), g, Color32::WHITE);
     r.width()
 }
-fn tag_width(p: &Painter, name: &str) -> f32 { width(p, name, outfit(11.0, 670)).min(170.0) + 16.0 }
+pub fn tag_width(p: &Painter, name: &str) -> f32 { width(p, name, outfit(11.0, 670)).min(170.0) + 16.0 }
 
 /// Colors to click, with the chosen one marked.
 fn swatches(ui: &mut Ui, r: Rect, form: &mut Form) {

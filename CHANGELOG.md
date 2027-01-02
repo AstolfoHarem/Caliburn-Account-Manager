@@ -1,5 +1,18 @@
 # Changelog
 
+## 5.5.0
+
+- Settings has a tab Add Ons. Add-ons are separate, signed downloads that you install and uninstall there
+- First add-on: Caliburn Clipping. It records the game you play and saves the last 10 seconds to 5 minutes when you press the hotkey
+  - Every Roblox window is recorded on its own, and the hotkey saves the one you are in. Each account has a switch
+  - Quality up to 1440p and 60 FPS, with game audio, system audio and microphone as separate switches
+  - Auto Clipping for kicks, disconnects, server shutdowns, crashes and rejoins. Clips can go to your Discord webhook and be deleted after that
+  - Other games can be added too. This part is experimental
+- Gallery for your clips, with search, filters by game and tag, renaming, and a player with volume, speed and full screen
+- Editor for clips: cut, join, change the speed, add text, make them vertical or square, and set the volume of game, system and microphone separately. Saving replaces the clip or makes a new one
+- The installer has a switch for Clipping, and the uninstaller can delete your clips too. They stay unless you choose that
+- The app waits until a clip is saved before it closes
+
 ## 5.4.4
 
 - New Anti-AFK switch: Press in exclusive full screen. Right before a kick it minimizes your full screen game for a moment, presses the key for your accounts and brings the game back. Off by default

@@ -54,12 +54,12 @@ const SELECTED: &str = "\n";
 
 /// Which accounts a list of accounts is about.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
-enum Who { Sync, Relaunch, Afk, Rejoin, /** ticked on the page Performance, only to change several at once */ Marked }
+pub enum Who { Sync, Relaunch, Afk, Rejoin, Clips, /** ticked on the page Performance, only to change several at once */ Marked }
 
 /// The setting with the accounts of a list.
 fn list_of(who: Who) -> &'static str { if who == Who::Relaunch { "RelaunchTargets" } else { "SyncTargets" } }
 
-fn head(col: &mut Col, icon: &'static str, text: &str) {
+pub fn head(col: &mut Col, icon: &'static str, text: &str) {
     let c = pal();
     let r = col.next(32.0);
     mark(col.ui.painter(), pos2(r.left() + 8.0, r.center().y), icon, 16.0, c.pink);
@@ -372,7 +372,7 @@ impl App {
     }
 
     /// A few choices next to each other at the end of a row.
-    fn pick_row(&mut self, col: &mut Col, section: &str, name: &str, label: &str, choices: &[(&'static str, &'static str, &'static str)]) {
+    pub fn pick_row(&mut self, col: &mut Col, section: &str, name: &str, label: &str, choices: &[(&'static str, &'static str, &'static str)]) {
         let r = row(col, label, "");
         let items: Vec<(&str, &'static str)> = choices.iter().map(|x| (x.1, x.2)).collect();
         let now = choices.iter().position(|x| x.0 == self.setting(section, name)).unwrap_or(0);
@@ -383,11 +383,11 @@ impl App {
     /// What is selected in the list is also ticked on the page Performance when it opens.
     pub fn mark_selected(&mut self) { if !matches!(self.top(), Some(Layer::Sheet(Sheet::Control | Sheet::Settings))) { self.control.marked = self.checked.clone(); self.control.only.clear() } }
     fn picked(&self, who: Who) -> HashSet<String> {
-        match who { Who::Marked => self.control.marked.clone(), Who::Sync | Who::Relaunch => self.setting("AccountControl", list_of(who)).split(',').filter(|x| !x.is_empty()).map(str::to_owned).collect(), Who::Afk => self.accounts.iter().filter(|a| !a.no_afk).map(|a| a.id.clone()).collect(), Who::Rejoin => self.accounts.iter().filter(|a| a.rejoin).map(|a| a.id.clone()).collect() }
+        match who { Who::Marked => self.control.marked.clone(), Who::Sync | Who::Relaunch => self.setting("AccountControl", list_of(who)).split(',').filter(|x| !x.is_empty()).map(str::to_owned).collect(), Who::Afk => self.accounts.iter().filter(|a| !a.no_afk).map(|a| a.id.clone()).collect(), Who::Clips => self.accounts.iter().filter(|a| !a.no_clips).map(|a| a.id.clone()).collect(), Who::Rejoin => self.accounts.iter().filter(|a| a.rejoin).map(|a| a.id.clone()).collect() }
     }
     fn pick(&mut self, who: Who, ids: HashSet<String>) {
-        let name = match who { Who::Marked => { self.control.marked = ids; return } Who::Sync | Who::Relaunch => { let mut ids: Vec<String> = ids.into_iter().collect(); ids.sort(); return self.put("AccountControl", list_of(who), ids.join(",")) }, Who::Afk => "noAfk", Who::Rejoin => "rejoin" };
-        let leaves = who == Who::Afk;
+        let name = match who { Who::Marked => { self.control.marked = ids; return } Who::Sync | Who::Relaunch => { let mut ids: Vec<String> = ids.into_iter().collect(); ids.sort(); return self.put("AccountControl", list_of(who), ids.join(",")) }, Who::Afk => "noAfk", Who::Clips => "noClips", Who::Rejoin => "rejoin" };
+        let leaves = matches!(who, Who::Afk | Who::Clips);
         let before = self.picked(who);
         let more = ids.difference(&before).next().is_some();
         for (value, changed) in [(leaves, before.difference(&ids).cloned().collect::<Vec<_>>()), (!leaves, ids.difference(&before).cloned().collect())] { if !changed.is_empty() { self.tell("accounts.window", json!({"ids": changed, "values": {name: value}})) } }
@@ -432,8 +432,8 @@ impl App {
         if selected > 0 { options.extend([Opt::line(), Opt::new("Selected in the list", "check").count(selected).value(SELECTED)]) }
         Menu { width: 250.0, ..Menu::new(options, self.only(who), move |app, o| { app.control.only.insert(who, o.value.clone()); }) }
     }
-    /// The accounts that follow or are started again.
-    fn target_list(&mut self, col: &mut Col, id: &'static str, who: Who) {
+    /// The accounts something counts for.
+    pub fn target_list(&mut self, col: &mut Col, id: &'static str, who: Who) {
         panel(self, col, id, |app, col| {
             let c = pal();
             let picked = app.picked(who);

@@ -236,6 +236,8 @@ pub fn network(request: &Request) -> Result<Answer, Trouble> {
     let broken = |error: ureq::http::Error| Trouble::Offline(error.to_string());
 
     let reply = match &request.body {
+        // A clip takes longer on a slow line.
+        Some(body) if body.len() > 1_000_000 => { let agent = agent(); let time = Duration::from_secs(30 + body.len() as u64 / 25_000); agent.run(agent.configure_request(ready.body(body.as_slice()).map_err(broken)?).timeout_global(Some(time)).build()) }
         Some(body) => agent().run(ready.body(body.as_slice()).map_err(broken)?),
         None => agent().run(ready.body(()).map_err(broken)?),
     };

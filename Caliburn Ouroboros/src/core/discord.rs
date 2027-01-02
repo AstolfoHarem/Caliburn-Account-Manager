@@ -56,19 +56,24 @@ pub fn tell(kind: Kind, account: &Account, text: String) {
     SEND.after(1200);
 }
 
-enum Answer { Sent, Wait(f64), Refused(String) }
+pub enum Answer { Sent, Wait(f64), /** It took too long, so the line is slow */ Slow, Refused(String) }
 
-/// Sends one message. The pictures go along as files.
-fn post(hook: &str, mut message: Value, pictures: &[Vec<u8>]) -> Answer {
+/// A file that goes along with a message.
+struct File<'a> { name: String, kind: &'static str, data: &'a [u8] }
+
+/// Sends one message with pictures.
+fn post(hook: &str, message: Value, pictures: &[Vec<u8>]) -> Answer { post_files(hook, message, &pictures.iter().enumerate().map(|(index, data)| File { name: format!("window{index}.jpg"), kind: "image/jpeg", data }).collect::<Vec<_>>()) }
+
+fn post_files(hook: &str, mut message: Value, files: &[File]) -> Answer {
     message["username"] = NAME.into();
     message["allowed_mentions"] = json!({ "parse": [] });
 
-    let (kind, body) = if pictures.is_empty() { ("application/json".to_string(), message.to_string().into_bytes()) } else {
+    let (kind, body) = if files.is_empty() { ("application/json".to_string(), message.to_string().into_bytes()) } else {
         let edge = format!("caliburn{}", new_id());
         let mut body = format!("--{edge}\r\nContent-Disposition: form-data; name=\"payload_json\"\r\nContent-Type: application/json\r\n\r\n{message}\r\n").into_bytes();
-        for (index, picture) in pictures.iter().enumerate() {
-            body.extend(format!("--{edge}\r\nContent-Disposition: form-data; name=\"files[{index}]\"; filename=\"window{index}.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n").bytes());
-            body.extend(picture);
+        for (index, File { name, kind, data }) in files.iter().enumerate() {
+            body.extend(format!("--{edge}\r\nContent-Disposition: form-data; name=\"files[{index}]\"; filename=\"{name}\"\r\nContent-Type: {kind}\r\n\r\n").bytes());
+            body.extend(*data);
             body.extend(b"\r\n");
         }
         body.extend(format!("--{edge}--\r\n").bytes());
@@ -82,7 +87,8 @@ fn post(hook: &str, mut message: Value, pictures: &[Vec<u8>]) -> Answer {
         Ok(answer) if answer.status >= 500 => Answer::Wait(30.0),
         Ok(answer) if matches!(answer.status, 401 | 403 | 404) => Answer::Refused("Discord does not know this webhook anymore".into()),
         Ok(answer) => Answer::Refused(format!("Discord answered {}", answer.status)),
-        Err(Trouble::Slow | Trouble::Offline(_)) => Answer::Wait(30.0),
+        Err(Trouble::Slow) => Answer::Slow,
+        Err(Trouble::Offline(_)) => Answer::Wait(30.0),
     }
 }
 
@@ -96,7 +102,7 @@ fn send_waiting() -> Out {
 
         match post(&hook, json!({ "embeds": &part }), &[]) {
             Answer::Sent => {}
-            Answer::Wait(seconds) => { lock(&QUEUE).splice(..0, part); SEND.after((seconds * 1000.0) as u64); return Ok(()) }
+            answer @ (Answer::Wait(_) | Answer::Slow) => { let seconds = if let Answer::Wait(seconds) = answer { seconds } else { 30.0 }; lock(&QUEUE).splice(..0, part); SEND.after((seconds * 1000.0) as u64); return Ok(()) }
             Answer::Refused(text) => { lock(&QUEUE).clear(); refused(&hook, &text); return Ok(()) }
         }
     }
@@ -118,12 +124,22 @@ fn send_now(message: Value, pictures: &[Vec<u8>]) -> Out {
         match post(&hook, message.clone(), pictures) {
             Answer::Sent => return Ok(()),
             Answer::Wait(seconds) if seconds <= 10.0 => pause((seconds * 1000.0) as u64),
-            Answer::Wait(30.0) => return problem("No connection to Discord"),
+            Answer::Wait(30.0) | Answer::Slow => return problem("No connection to Discord"),
             Answer::Wait(_) => return problem("Discord is limiting messages. Try again in a few minutes"),
             Answer::Refused(text) => return problem(text),
         }
     }
     problem("Discord is limiting messages. Try again in a minute")
+}
+
+/// Sends a clip. Without a link there is nobody to send it to.
+pub fn clip(data: Vec<u8>, name: &str, account: Option<&Account>, reason: &str, game: &str) -> Answer {
+    let Some(hook) = hook() else { return Answer::Refused("Add a webhook first".into()) };
+    // Names of games can have signs in them that would end the name of the file.
+    let name: String = name.chars().filter(|letter| !letter.is_control() && !matches!(letter, '"' | '\\')).collect();
+    let mut card = json!({ "title": "Clip", "description": format!("{}\n{}", plain(reason), plain(game)), "color": Kind::Lost.color(), "timestamp": chrono::Utc::now().to_rfc3339() });
+    if let Some(account) = account { card["author"] = json!({ "name": live::shown(account) }) }
+    post_files(&hook, json!({ "embeds": [card] }), &[File { name, kind: "video/mp4", data: &data }])
 }
 
 pub fn test() -> Out { send_now(json!({ "embeds": [{ "title": "It works", "description": "Messages from the account manager arrive here.", "color": Kind::Joined.color() }] }), &[]) }

@@ -73,12 +73,12 @@ pub fn natural_key(text: &str) -> (Vec<(u64, String)>, String) {
 
 #[derive(Clone, Default, PartialEq)]
 pub struct Account { pub id: String, pub user: String, pub alias: String, pub desc: String, pub group: String, pub fav: bool, pub tags: Vec<String>, pub used: f64, pub aging: f32, pub state: String, pub expired: bool, pub launching: String, pub presence: i64, pub playing: String, /// Its Roblox was opened without the app and got a no
-    pub unsynced: bool, pub has_password: bool, pub limit: String, pub fps: String, pub no_afk: bool, pub rejoin: bool, pub start_away: bool, pub minimize: bool, pub random: bool, pub saved_place: String, pub saved_job: String, pub keep_cookie: bool }
+    pub unsynced: bool, pub has_password: bool, pub limit: String, pub fps: String, pub no_afk: bool, pub no_clips: bool, pub rejoin: bool, pub start_away: bool, pub minimize: bool, pub random: bool, pub saved_place: String, pub saved_job: String, pub keep_cookie: bool }
 impl Account {
     fn read(v: &Value) -> Rc<Account> {
         Rc::new(Account {
             id: text(v, "id"), user: text(v, "user"), alias: text(v, "alias"), desc: text(v, "desc"), group: text(v, "group"), fav: flag(v, "fav"), used: v["used"].as_f64().unwrap_or(0.0), aging: v["aging"].as_f64().unwrap_or(-1.0) as f32,
-            state: text(v, "state"), expired: flag(v, "expired"), launching: text(v, "launching"), presence: int(&v["presence"], "type"), playing: text(&v["presence"], "text"), unsynced: flag(v, "unsynced"), has_password: flag(v, "hasPassword"), limit: text(v, "limit"), fps: text(v, "fps"), no_afk: flag(v, "noAfk"), rejoin: flag(v, "rejoin"), start_away: flag(v, "startAway"), minimize: flag(v, "minimize"), random: flag(v, "random"),
+            state: text(v, "state"), expired: flag(v, "expired"), launching: text(v, "launching"), presence: int(&v["presence"], "type"), playing: text(&v["presence"], "text"), unsynced: flag(v, "unsynced"), has_password: flag(v, "hasPassword"), limit: text(v, "limit"), fps: text(v, "fps"), no_afk: flag(v, "noAfk"), no_clips: flag(v, "noClips"), rejoin: flag(v, "rejoin"), start_away: flag(v, "startAway"), minimize: flag(v, "minimize"), random: flag(v, "random"),
             tags: list(&v["tags"]).iter().filter_map(|x| x.as_str().map(str::to_owned)).collect(), saved_place: text(v, "savedPlace"), saved_job: text(v, "savedJob"), keep_cookie: flag(v, "keepCookie"),
         })
     }
@@ -144,10 +144,12 @@ pub struct App {
     /// The time of the last picture, on both clocks
     drawn: (f64, std::time::Instant),
     pub shell: Rect, pub open: bool, pub pill: bool, pub leaving: bool, pub exiting: bool,
+    /// What the app still waits for before it closes, and whether somebody closed it
+    pub waits: &'static str, pub finishing: bool,
     pub menu: Option<OpenMenu>, pub layers: Vec<Layer>, pub dialog: Option<Dialog>, pub toasts: Vec<Toast>, pub toast_count: u64,
     pub loading: Option<Loading>, pub servers: ServerView, pub avatars: AvatarView, pub friends: super::friends::FriendView, pub items: super::items::ItemView, pub proxies: super::proxies::ProxyView, pub find: super::find::FindView, pub icons: Icons, pub control: ControlView, /// New questions about Roblox that was opened without the app
     pub outside: Option<Value>, /// When somebody last pressed Sync
-    pub synced: f64, /** When the room for the Sync button moved last, and how much it is */ pub sync_room: Cell<(f64, f32)>, pub set: SettingsView, pub store: Store,
+    pub synced: f64, /** When the room for the Sync button moved last, and how much it is */ pub sync_room: Cell<(f64, f32)>, pub set: SettingsView, pub addons: super::addons::AddonsView, pub clips: super::clips::ClipsView, pub desk: Option<super::editor::Desk>, pub store: Store,
     pub look_from: (Pal, Tones), pub look_to: (Pal, Tones), pub look_key: String, pub inputs: HashMap<Id, String>,
     remember_at: f64, had_focus: bool, saved_bounds: Option<[i32; 4]>, /** The screens changed, until when it adapts */ screens: f64, pub dropped: Arc<Mutex<Vec<super::drop::Dropped>>>, pub shots: Vec<(f64, String)>, pub steps: Vec<(f64, String)>, pub swap_way: f32, pub keep_count: u64,
 }
@@ -201,8 +203,8 @@ impl App {
             tab: 0, join_by: 0, place: String::new(), target: String::new(), queue: None, version: String::new(), blocker: String::new(), locked: false, problem: String::new(),
             search: String::new(), undos: 0, facts: HashMap::new(), news: 1, drag: None, fresh: String::new(), rows_top: false, show_row: String::new(),
             drawn: (0.0, std::time::Instant::now()),
-            shell: Rect::NOTHING, open: false, pill: false, leaving: false, exiting: false, menu: None, layers: vec![], dialog: None, toasts: vec![], toast_count: 0,
-            loading: None, servers: Default::default(), avatars: Default::default(), friends: Default::default(), items: Default::default(), proxies: Default::default(), find: Default::default(), icons: Default::default(), control: Default::default(), outside: None, synced: -9.0, sync_room: Cell::new((-1.0, 0.0)), set: Default::default(), store: Default::default(),
+            shell: Rect::NOTHING, open: false, pill: false, leaving: false, exiting: false, waits: "", finishing: false, menu: None, layers: vec![], dialog: None, toasts: vec![], toast_count: 0,
+            loading: None, servers: Default::default(), avatars: Default::default(), friends: Default::default(), items: Default::default(), proxies: Default::default(), find: Default::default(), addons: Default::default(), clips: super::clips::ClipsView::new(), desk: None, icons: Default::default(), control: Default::default(), outside: None, synced: -9.0, sync_room: Cell::new((-1.0, 0.0)), set: Default::default(), store: Default::default(),
             look_from: (Pal::day(), tones::NONE), look_to: (Pal::day(), tones::NONE), look_key: String::new(), inputs: HashMap::new(), remember_at: 0.0, had_focus: false, saved_bounds: None, screens: 0.0, dropped: Default::default(), shots: vec![], steps: vec![], swap_way: 1.0, keep_count: 0,
         }
     }
@@ -229,14 +231,17 @@ impl App {
     pub fn call_ok(&mut self, op: &str, args: Value, message: impl Into<String>) { let message = message.into(); self.call(op, args, move |app, _| app.ok(message)) }
     pub fn later(&mut self, seconds: f64, act: impl FnOnce(&mut App) + 'static) { self.timers.push((motion::now() + seconds, Box::new(act))) }
 
-    fn receive(&mut self) {
+    pub fn receive(&mut self) {
         while let Ok(message) = self.rx.try_recv() {
             match message {
                 Msg::Reply(id, result) => if let Some(answer) = self.waiting.remove(&id) { self.news += 1; answer(self, result) },
                 Msg::Event(name, data) => { self.news += 1; self.event(&name, data) }
                 Msg::Art(name, picture) => self.art_in(name, picture),
                 Msg::Pack(pack, pictures, icon) => self.pack_loaded(pack, pictures, icon),
+                // Nobody waits for it anymore when the gallery was closed in between.
+                Msg::Picture(url, _) if of_clip(&url) && !self.pics.contains_key(&url) => {}
                 Msg::Picture(url, frames) => {
+                    if of_clip(&url) { self.drop_covers() }
                     let tries = if let Some(Pic::Wait(tries)) = self.pics.get(&url) { *tries } else { 0 };
                     let pic = if frames.is_empty() { Pic::Gone(motion::now() + 15.0 * 4f64.powi(tries.min(5) as i32), tries + 1) } else { Pic::Ready { used: motion::now(), bytes: frames.iter().map(|(p, _)| p.width() * p.height() * 4).sum(), frames: frames.into_iter().map(|(p, t)| (paint::upload(&self.ctx, "picture", p), t)).collect() } };
                     self.pics.insert(url, pic);
@@ -263,6 +268,9 @@ impl App {
             "history" => self.history_news(&data),
             "outside" => self.outside_news(data),
             "answered" => self.answered(&data),
+            "addons" => self.read_addons(&data),
+            "clip" => { self.clip_news(&data); if text(&data, "kind") == "saved" { self.load_clips() } }
+            "watch" => self.watch_clip(data.as_str().unwrap_or("")),
             "timer" => self.timer_news(&data),
             "prompt" => self.question(data),
             "progress" => self.progress(&data),
@@ -271,7 +279,8 @@ impl App {
             "maximize" => if self.window.mode == Mode::Full { let top = self.on("Interface", "AlwaysOnTop"); self.window.toggle_maximized(top) },
             "screens" => { super::closed::look(); self.screens = motion::now() + 3.0; motion::stop(Id::new("screens")) }
             "reveal" => { self.window.show(); self.leave_pill() }
-            "exit" => self.leave_app(),
+            "closing" => self.closing_news(data.as_str().unwrap_or_default()),
+            "exit" => { self.finishing = false; self.forget_edits(); self.leave_app() }
             _ => {}
         }
     }
@@ -384,12 +393,24 @@ impl App {
             }
             Some(Pic::Gone(again, tries)) => {
                 let (rest, tries) = (*again - now, *tries);
-                if rest > 0.0 { self.ctx.request_repaint_after_secs(rest as f32) } else { self.pics.insert(url.to_owned(), Pic::Wait(tries)); self.pictures.send(url.to_owned()).ok(); }
+                if rest > 0.0 { self.ctx.request_repaint_after_secs(rest as f32) } else if !self.crowded(url) { self.pics.insert(url.to_owned(), Pic::Wait(tries)); self.pictures.send(url.to_owned()).ok(); }
                 None
             }
             Some(Pic::Wait(_)) => None,
-            None => { self.pics.insert(url.to_owned(), Pic::Wait(0)); self.pictures.send(url.to_owned()).ok(); None }
+            None => { if !self.crowded(url) { self.pics.insert(url.to_owned(), Pic::Wait(0)); self.pictures.send(url.to_owned()).ok(); } None }
         }
+    }
+    /// Only a few pictures of clips are made at a time. Each one costs memory for a whole video, and the ones that can be seen come first when somebody scrolls.
+    fn crowded(&self, url: &str) -> bool { of_clip(url) && self.pics.iter().filter(|(url, pic)| matches!(pic, Pic::Wait(_)) && of_clip(url)).count() >= 5 }
+    /// Keeps the pictures of the clips that were seen last.
+    fn drop_covers(&mut self) {
+        const MOST: usize = 60;
+        let mut all: Vec<(f64, String)> = self.pics.iter().filter_map(|(url, pic)| if let Pic::Ready { used, .. } = pic && of_clip(url) { Some((*used, url.clone())) } else { None }).collect();
+        if all.len() < MOST { return }
+        all.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // What was drawn last is on the screen and stays, however much that is.
+        let (last, more) = (all.last().map_or(0.0, |one| one.0), all.len() + 1 - MOST);
+        for (_, url) in all.into_iter().take(more).filter(|old| last - old.0 > 0.1) { self.pics.remove(&url); }
     }
     /// A stored picture, as large as it is shown there. Until that one is loaded another size of it is shown.
     pub fn photo(&mut self, name: &str, room: Vec2) -> Option<(TextureId, Vec2)> {
@@ -485,6 +506,8 @@ impl App {
             app.open = false;
             app.leaving = false;
             app.pill = true;
+            app.rest_clips();
+            app.rest_editor();
             motion::start(Id::new("pill in"));
             sound::play("pop", 1.2);
         });
@@ -495,11 +518,25 @@ impl App {
         self.pill = false;
         self.open_shell();
     }
+    /// A clip that is still being saved is finished first. After that it closes by itself.
+    fn waits_for_clips(&mut self) -> bool {
+        use crate::core::{clipping, ui};
+        if !clipping::working() { return false }
+        if !std::mem::replace(&mut self.finishing, true) { std::thread::spawn(|| { clipping::finish(); ui::push("exit", Value::Null) }); }
+        true
+    }
+    fn closing_news(&mut self, step: &str) {
+        let text = match step { "saving" => "Saving clip", "sending" => "Sending clip", "lost" => "The clip was not saved", _ => { self.waits = ""; return self.close_layer(Layer::Closing) } };
+        if std::mem::replace(&mut self.waits, text) == text { return }
+        motion::start(Id::new("closing text"));
+        if self.open { self.open_layer(Layer::Closing) }
+        if step == "lost" { sound::play("bad", 1.0) }
+    }
     pub fn leave_app(&mut self) {
-        if self.exiting { return }
+        if self.exiting || self.editor_holds() || self.waits_for_clips() { return }
         self.exiting = true;
         self.leaving = true;
-        sound::play("close", 1.0);
+        if self.top() == Some(Layer::Closing) { self.close_layer(Layer::Closing) } else { sound::play("close", 1.0) }
         motion::start(Id::new("shell out"));
         self.later(if motion::still() || self.window.minimized() { 0.0 } else { 0.21 }, |app| { app.remember_bounds(); app.ctx.send_viewport_cmd(egui::ViewportCommand::Close) });
     }
@@ -507,7 +544,7 @@ impl App {
     /// Things the page kept in the browser: the open account, closed groups, the open game of every account.
     pub fn remember(&mut self) { self.remember_at = motion::now() + 0.5; self.ctx.request_repaint_after_secs(0.55) }
     fn memory(&self) -> Value {
-        json!({"active": self.active, "closed": self.closed.iter().collect::<Vec<_>>(), "games": self.chosen_games, "playTime": self.store.range})
+        json!({"active": self.active, "closed": self.closed.iter().collect::<Vec<_>>(), "games": self.chosen_games, "playTime": self.store.range, "volume": self.clips.volume, "muted": self.clips.muted})
     }
     fn write_memory(&self) { if let Some(path) = super::MEMORY.get() { std::fs::write(path, self.memory().to_string()).ok(); } }
     pub fn read_memory(&mut self) {
@@ -518,6 +555,8 @@ impl App {
         self.active = text(v, "active");
         self.closed = list(&v["closed"]).iter().filter_map(|x| x.as_str().map(str::to_owned)).collect();
         self.store.range = v["playTime"].as_u64().unwrap_or(0).min(3) as usize;
+        self.clips.volume = v["volume"].as_f64().unwrap_or(1.0).clamp(0.0, 1.0) as f32;
+        self.clips.muted = flag(v, "muted");
         self.chosen_games = v["games"].as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_owned())).collect()).unwrap_or_default();
     }
 
@@ -531,7 +570,7 @@ impl App {
         let focus = self.ctx.input(|i| i.viewport().focused.unwrap_or(true));
         if self.had_focus && !focus { self.close_menu(false) }
         // Somebody may have worked on a theme in the meantime.
-        if !self.had_focus && focus && self.open && self.loading.is_none() { self.look_at_themes() }
+        if !self.had_focus && focus && self.open && self.loading.is_none() { self.look_at_themes(); self.load_clips() }
         self.had_focus = focus;
         if !self.ctx.input(|i| i.pointer.any_down()) && motion::over(Id::new("bounds"), 1.0) && (self.open || self.pill) && self.saved_bounds != Some(self.window.bounds()) { motion::start(Id::new("bounds")); self.later(1.1, |app| app.remember_bounds()) }
     }
@@ -542,10 +581,15 @@ const PHOTO_SIZES: [u32; 8] = [160, 240, 320, 480, 640, 800, 1200, 1600];
 const VERY_BIG: usize = 12 << 20;
 
 /// Reads a picture. More than one part = it moves.
+fn of_clip(url: &str) -> bool { url.starts_with("clip:") }
 fn load_picture(url: &str) -> Vec<(egui::ColorImage, f32)> {
     let (url, largest) = url.strip_prefix("photo:").and_then(|rest| rest.split_once(':')).map_or((url, PHOTO_SIZES[7]), |(size, url)| (url, size.parse().unwrap_or(PHOTO_SIZES[7])));
     let moving = largest.min(700);
     let Some(bytes) = super::PICTURES.get().and_then(|load| load(url)) else { return vec![] };
+    if let Some((head, colors)) = bytes.strip_prefix(crate::core::shell::PLAIN).and_then(|rest| rest.split_at_checked(8)) {
+        let side = |at: usize| u32::from_le_bytes([head[at], head[at + 1], head[at + 2], head[at + 3]]) as usize;
+        return if colors.len() == side(0) * side(4) * 4 { vec![(egui::ColorImage::from_rgba_unmultiplied([side(0), side(4)], colors), 1.0)] } else { vec![] }
+    }
     if bytes.starts_with(b"GIF8") {
         use image::AnimationDecoder;
         if let Ok(gif) = image::codecs::gif::GifDecoder::new(std::io::Cursor::new(&bytes)) {
@@ -573,15 +617,18 @@ impl eframe::App for App {
         if !self.window.minimized() { return }
         motion::pass_time(self.drawn.0 + self.drawn.1.elapsed().as_secs_f64());
         self.receive();
+        self.rest_clips();
+        self.rest_editor();
+        self.tell_editor();
+        self.stop_picking();
         // Nobody sees the closing animation, so it closes right away.
-        if ctx.input(|i| i.viewport().close_requested()) { self.exiting = true }
+        if ctx.input(|i| i.viewport().close_requested()) { if !self.exiting && (self.editor_holds() || self.waits_for_clips()) { ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose) } else { self.exiting = true } }
         if self.remember_at > 0.0 && motion::now() >= self.remember_at { self.remember_at = 0.0; self.write_memory() }
     }
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let waited = super::screen::pace(self.window.handle, motion::calm());
         #[cfg(any(debug_assertions, feature = "checks"))]
         super::demo::count(self, ui.ctx(), frame);
-        _ = &frame;
         let ctx = self.ctx.clone();
         // Behind other windows nothing has to move. It looks again every second.
         let behind = (self.open || self.pill) && self.loading.is_none() && !self.leaving && self.window.behind();
@@ -594,6 +641,8 @@ impl eframe::App for App {
         self.receive();
         self.apply_look();
         self.fit_screens();
+        self.tend_editor(frame);
+        self.tend_clips(frame);
         // Windows asked to close it, for example from the taskbar.
         if ctx.input(|i| i.viewport().close_requested()) && !self.exiting { ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose); self.leave_app() }
 
@@ -649,6 +698,32 @@ pub mod check {
     pub fn settle(app: &mut App) { let from = Instant::now(); while !app.waiting.is_empty() && from.elapsed() < Duration::from_secs(5) { app.receive(); std::thread::sleep(Duration::from_millis(3)) } }
     fn count(asked: &Asked, op: &str) -> usize { asked.lock().unwrap().iter().filter(|x| x.0 == op).count() }
 
+    /// Somebody who scrolls through a thousand clips doesn't get a thousand pictures into the memory, and the ones that are seen come first.
+    #[test]
+    fn covers_stay_few() {
+        let (mut app, _) = app(|_, _, _| Ok(Value::Null));
+        let cover = |i: usize| format!("clip:C:\\{i}.mp4");
+        let picture = || Pic::Ready { frames: vec![], used: 0.0, bytes: 1 };
+        motion::pass_time(1000.0);
+        for i in 0..50 { app.pic(&cover(i)); }
+        assert_eq!(app.pics.len(), 5, "only a few at a time");
+        assert!(app.pic("other").is_none() && app.pics.contains_key("other"), "everything else is loaded as always");
+        app.pics.clear();
+        app.tx.send(Msg::Picture(cover(1), vec![])).unwrap();
+        app.receive();
+        assert!(!app.pics.contains_key(&cover(1)), "one that comes after the gallery was closed is dropped");
+        app.pics.clear();
+        for i in 0..300 { app.pics.insert(cover(i), if let Pic::Ready { frames, bytes, .. } = picture() { Pic::Ready { frames, used: i as f64, bytes } } else { unreachable!() }); }
+        app.pics.insert("other".into(), picture());
+        app.drop_covers();
+        assert_eq!(app.pics.len(), 60);
+        assert!(app.pics.contains_key("other") && app.pics.contains_key(&cover(299)) && !app.pics.contains_key(&cover(240)));
+        for pic in app.pics.values_mut() { if let Pic::Ready { used, .. } = pic { *used = motion::now() } }
+        for i in 400..440 { app.pics.insert(cover(i), if let Pic::Ready { frames, bytes, .. } = picture() { Pic::Ready { frames, used: motion::now(), bytes } } else { unreachable!() }); }
+        app.drop_covers();
+        assert_eq!(app.pics.len(), 100, "what is on the screen stays");
+    }
+
     /// The rows make room for the Sync button at the same speed, no matter how many there are.
     #[test]
     fn room_for_sync() {
@@ -700,10 +775,13 @@ pub mod check {
         app.active = "2".into();
         app.store.range = 2;
         app.chosen_games.insert("2".into(), "g1".into());
+        (app.clips.volume, app.clips.muted) = (0.35, true);
         let kept: Value = serde_json::from_str(&app.memory().to_string()).unwrap();
         let (mut next, _) = self::app(|_, _, _| Ok(Value::Null));
         assert_eq!(next.store.range, 0, "today at first");
+        assert_eq!((next.clips.volume, next.clips.muted), (1.0, false), "loud at first");
         next.take_memory(&kept);
+        assert_eq!((next.clips.volume, next.clips.muted), (0.35, true));
         assert_eq!((next.active.as_str(), next.store.range, next.chosen_games["2"].as_str()), ("2", 2, "g1"));
         next.take_memory(&json!({"playTime": 99}));
         assert_eq!(next.store.range, 3);

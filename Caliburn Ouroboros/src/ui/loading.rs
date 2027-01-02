@@ -32,6 +32,7 @@ impl App {
         if l.visible { l.waiting.push((share, Box::new(act))) } else { act(self) }
     }
     fn restored(&mut self, first: Value) {
+        self.read_addons(&first["addons"]);
         self.use_settings(first["settings"].clone());
         self.theme = first["theme"].clone();
         self.pack = first["pack"].clone();

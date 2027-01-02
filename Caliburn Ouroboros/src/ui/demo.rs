@@ -23,6 +23,7 @@ fn settings() -> Value {
         "Interface":{"Theme":"sakura","Pack":"Astolfo","Sounds":"0","Animations":"true","LoadingScreen":"true","AlwaysOnTop":"false","Language":"","ServerView":"grid"},"Developer":{"DevMode":"false"},
         "AccountControl":{"StartOnLaunch":"false","AutoMinimize":"false","MinimizePicked":"true","Opacity":"100","AutoCloseExcess":"false","MaximumInstances":"0","AutoRelaunch":"false","RelaunchWait":"30","RelaunchDelay":"60","RelaunchPlaceId":"","RelaunchJobId":"","SyncSource":"1000","SyncTargets":"1001,1002","RelaunchTargets":"1000,1004","PersistenceFollow":"false","AutoGrid":"false","WindowSize":"Auto","WindowWidth":"800","WindowHeight":"600"},
         "AntiAfk":{"Enabled":"true","Way":"press","Key":"zoom","Minutes":"17","NotFullScreen":"false","LeaveFullScreen":"false","Reset":"false"},"Rejoin":{"Enabled":"true","SameServer":"true","Wait":"5","Tries":"5"},"Performance":{"MuteBackground":"true","SavePower":"false"},
+        "Clipping":{"Enabled":"true","Hotkey":"119","Seconds":"30","Quality":"1080","Fps":"60","Game":"true","System":"false","Microphone":"false","Auto":"false","AutoSeconds":"30","AutoQuality":"720","Kick":"true","Idle":"true","Disconnect":"true","Shutdown":"true","Crash":"true","Rejoin":"true","Send":"false","Delete":"false"},
         "Discord":{"Webhook":"","Joined":"true","Lost":"true","Rejoined":"true","Failed":"true","Opened":"false","Closed":"false","Report":"false","Pictures":"false","Minutes":"30"},
         "Watcher":{"Enabled":"false","ScanInterval":"6","ReadInterval":"250","ExitOnBeta":"false","ExitIfNoConnection":"false","NoConnectionTimeout":"60","VerifyDataModel":"true","IgnoreExistingProcesses":"true","CloseRbxMemory":"false","MemoryLowValue":"200","CloseRbxWindowTitle":"false","ExpectedWindowTitle":"Roblox","SaveWindowPositions":"false"}}"#).expect("fixed");
     // Interface.Theme=midnight General.WindowScale=1.2 …
@@ -64,7 +65,23 @@ fn answer(state: &Mutex<Demo>, op: &str, a: &Value) -> Result<Value, String> {
     let places = || push("places", state.lock().unwrap().places.clone());
     if op == "start.accounts" && std::env::var("CALIBURN_DEMO").is_ok_and(|v| v.contains("fail")) { return Err("The account file could not be read".into()) }
     Ok(match op {
-        "start.settings" => json!({"version": env!("CARGO_PKG_VERSION"), "settings": settings(), "theme": theme(), "pack": packs::view(&pack()), "places": state.lock().unwrap().places, "games": games(), "startup": false, "multi": {"active": true, "blocker": ""}}),
+        // `clipping` in CALIBURN_DEMO: the add-on is there from the start.
+        "addons.install" => { for i in 0..=20 { push("progress", json!({"name": "clipping", "done": i as f64 / 20.0, "total": 1})); wait(90) } push("addons", json!({"clipping": true, "trouble": ""})); Value::Null }
+        // CALIBURN_CLIPS = a folder with sample clips
+        "clips.list" => std::env::var_os("CALIBURN_CLIPS").map(std::path::PathBuf::from).map_or(json!([]), |folder| crate::core::clips::list_in(&folder, &folder.join("Clips.json"), &[])),
+        "clips.rename" => {
+            let file = std::path::PathBuf::from(text(a, "file"));
+            return crate::core::clips::rename_in(&file, &text(a, "name"), &text(a, "tag"), &file.with_file_name("Clips.json"), &[]).map_err(|error| error.to_string())
+        }
+        "clips.delete" => {
+            let folder = std::env::var_os("CALIBURN_CLIPS").unwrap_or_default();
+            let gone = |file: &std::path::Path| file.parent() == Some(std::path::Path::new(&folder)) && std::fs::remove_file(file).is_ok();
+            json!(list(&a["files"]).iter().filter(|file| !gone(std::path::Path::new(file.as_str().unwrap_or("")))).count())
+        }
+        "clips.programs" => json!([{"file": "C:\\Windows\\explorer.exe", "name": "Minecraft"}, {"file": "C:\\Windows\\regedit.exe", "name": "Hollow Knight"}, {"file": "C:\\Windows\\notepad.exe", "name": "Terraria"}]),
+        "clips.browse" => json!({"file": "C:\\Windows\\write.exe", "name": "Celeste"}),
+        "addons.uninstall" => { wait(700); push("addons", json!({"clipping": false, "trouble": ""})); Value::Null }
+        "start.settings" => json!({"addons": {"clipping": std::env::var("CALIBURN_DEMO").is_ok_and(|v| v.contains("clipping")), "trouble": std::env::var("CALIBURN_TROUBLE").unwrap_or_default()}, "version": env!("CARGO_PKG_VERSION"), "settings": settings(), "theme": theme(), "pack": packs::view(&pack()), "places": state.lock().unwrap().places, "games": games(), "startup": false, "multi": {"active": true, "blocker": ""}}),
         "start.accounts" => json!({"state": "ready", "password": false, "groups": state.lock().unwrap().groups.clone(), "tags": state.lock().unwrap().tags.clone(), "accounts": state.lock().unwrap().accounts}),
         "browsers" => json!({"current": "builtin", "list": [{"id": "builtin", "name": "Built-in", "note": "Nothing to download", "ready": true}, {"id": "firefox:firefox", "name": "Mozilla Firefox", "note": "Installed", "ready": true}, {"id": "installed:msedge", "name": "Microsoft Edge", "note": "Installed", "ready": true, "extras": true}, {"id": "installed:launcher", "name": "Opera GX", "note": "Installed", "ready": true, "extras": true}, {"id": "chromium", "name": "Chromium", "note": "Downloads about 150 MB", "extras": true}, {"id": "cefsharp", "name": "CefSharp", "note": "Downloads about 170 MB", "ready": true}]}),
         "browsers.pick" | "browsers.reinstall" => { let id = text(a, "id"); if id == "chromium" || id == "cefsharp" { for i in 0..=10 { push("browser", json!({"id": id, "name": id, "share": i as f64 / 10.0})); wait(200) } push("browser", json!({"id": id, "name": id, "share": 1, "done": true})) } Value::Null }
@@ -213,6 +230,23 @@ fn answer(state: &Mutex<Demo>, op: &str, a: &Value) -> Result<Value, String> {
 
 /// Moves the mouse and types by itself, for tests: `move 10,20`, `click 10,20`, `right 10,20`, `down 10,20`, `up 10,20`, `wheel -100`, `type abc`, `key Escape`, `ctrl F`, `size 900,700`, `quit`.
 pub fn steps(app: &mut super::app::App, ctx: &egui::Context, input: &mut egui::RawInput) {
+    // `gallery`, and a second later `edit` or `play 3`, which open a clip, `leave` what is open, `minimize`, `restore`, `small` for the small bar and `large`
+    let now = ctx.input(|i| i.time);
+    const MINE: [&str; 8] = ["gallery", "edit", "play", "leave", "minimize", "restore", "small", "large"];
+    while let Some(i) = app.steps.iter().position(|step| step.0 <= now && MINE.contains(&step.1.split(' ').next().unwrap_or(""))) {
+        let step = app.steps.remove(i).1;
+        let (word, rest) = step.split_once(' ').unwrap_or((&step, "0"));
+        let show = |how| unsafe { _ = windows::Win32::UI::WindowsAndMessaging::ShowWindowAsync(app.window.handle, how) };
+        match word {
+            "gallery" => app.open_clips(),
+            "leave" => app.close_top(),
+            "minimize" => show(windows::Win32::UI::WindowsAndMessaging::SW_SHOWMINNOACTIVE),
+            "restore" => show(windows::Win32::UI::WindowsAndMessaging::SW_SHOWNOACTIVATE),
+            "small" => app.show_pill(),
+            "large" => app.leave_pill(),
+            _ => if let Some(clip) = app.clips.named().get(rest.parse().unwrap_or(0)).cloned() { app.open_clip(&clip.0); if word == "edit" { app.open_editor() } }
+        }
+    }
     if app.window.away.is_some() && play(&mut app.steps, &app.window, ctx, input) { app.exiting = true }
 }
 /// Does what is due. Returns true when the window should close.
@@ -257,7 +291,7 @@ pub fn play(list: &mut Vec<(f64, String)>, window: &super::window::Window, ctx: 
                 eprintln!("minimized {}", unsafe { IsIconic(HWND(window as _)).as_bool() });
                 push("outside", json!([{"window": 950, "id": "1002", "other": false, "at": 0}]));
                 wait(1800);
-                *super::notice::check::SHOT.lock().unwrap() = Some(file);
+                *super::notice::check::SHOT[0].lock().unwrap() = Some(file);
                 wait(200);
                 super::notice::check::mouse(true, &[0x0200, 0x0201, 0x0202]);
                 wait(1500);
@@ -265,7 +299,28 @@ pub fn play(list: &mut Vec<(f64, String)>, window: &super::window::Window, ctx: 
                 show(SW_SHOWNOACTIVATE)
             });
         }
-        "card" => *super::notice::check::SHOT.lock().unwrap() = Some(rest.into()),
+        "card" => *super::notice::check::SHOT[0].lock().unwrap() = Some(rest.into()),
+        // News about clips: `clip on`, `clip saved`, `clip empty`, `clip lost`, then `clipcard file.png` and `open`
+        "clip" => push("clip", json!({"kind": rest, "id": 1, "game": "Blox Fruits", "at": 0, "file": std::env::var("CALIBURN_CLIPS").map_or("C:\\Clips".into(), |folder| folder) + "\\Blox Fruits 2027-01-01 21-14-05.mp4"})),
+        // What is said while the app closes: `closing saving`, `closing sending`, `closing lost`
+        "closing" => push("closing", json!(rest)),
+        // As if a clip was being sent: `busy 3000`, then `close`, which is what the X does, or `taskbar`, which is what Windows asks for
+        "busy" => crate::core::clipping::seem_busy(rest.parse().unwrap_or(3000)),
+        "close" => push("exit", json!(null)),
+        "taskbar" | "sleepy" => {
+            use windows::Win32::{Foundation::{HWND, LPARAM, WPARAM}, UI::WindowsAndMessaging::*};
+            let (window, sleepy) = (window.handle.0 as isize, word == "sleepy");
+            std::thread::spawn(move || unsafe {
+                if sleepy { _ = ShowWindowAsync(HWND(window as _), SW_SHOWMINNOACTIVE); wait(700) }
+                eprintln!("asked to close, minimized {}", IsIconic(HWND(window as _)).as_bool());
+                _ = PostMessageW(Some(HWND(window as _)), WM_CLOSE, WPARAM(0), LPARAM(0))
+            });
+        }
+        "clipcard" => *super::notice::check::SHOT[1].lock().unwrap() = Some(rest.into()),
+        "open" => super::notice::check::mouse_on(1, true, &[0x0200, 0x0201, 0x0202]),
+        "dismiss" => super::notice::check::mouse_on(1, false, &[0x0200, 0x0201, 0x0202]),
+        // The keys that are held for the hotkey: `hold 17,70`, `hold`
+        "hold" => *super::addons::PRETEND.lock().unwrap() = Some(rest.split(',').filter_map(|key| key.trim().parse().ok()).collect()),
         "over" => super::notice::check::mouse(rest == "yes", &[0x0200]),
         "yes" | "no" => super::notice::check::mouse(word == "yes", &[0x0200, 0x0201, 0x0202]),
         _ => eprintln!("unknown step {step}"),

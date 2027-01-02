@@ -1,6 +1,6 @@
 //! Everything that runs by itself while the app is open.
 use super::tools::{Stop, lock, pause};
-use super::{Fail, Out, account_control, accounts, afk, avatars, cleanup, discord, launcher, live, log, multi_roblox, paths, players, power, presence, settings, setup, shell, stage, ui, updater, watcher};
+use super::{Fail, Out, account_control, accounts, addons, afk, avatars, cleanup, clipping, discord, launcher, live, log, multi_roblox, paths, players, power, presence, settings, setup, shell, stage, ui, updater, watcher};
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{LazyLock, Mutex, TryLockError};
@@ -31,9 +31,12 @@ pub fn start() {
         Ok(())
     });
 
+    ui::background("Add-ons", || { addons::refresh(); Ok(()) });
+
     settings::on_change(|section, name| match (section, name) {
         ("General", "ShowPresence") => ui::background("Presence", || presence::update(&accounts::all(), false)),
         ("General", "EnableMultiRbx") => ui::background("Multi Roblox", || check_multi(false)),
+        ("Clipping", name) => clipping::changed(name),
         ("AccountControl", "Opacity") => stage::fade(&players::all(), stage::opacity()),
         ("AccountControl", "WindowSize" | "WindowWidth" | "WindowHeight") => stage::new_size(),
         _ => {}
@@ -95,6 +98,7 @@ pub fn end() {
     };
 
     let players = players::all();
+    clipping::finish();
     power::end(&players);
     stage::end(&players);
     discord::end();
@@ -136,6 +140,7 @@ fn watch() {
                 super::client_settings::tick();
                 stage::tick(&players);
                 discord::tick();
+                clipping::tick(&players);
             }
 
             afk::tick(&players);

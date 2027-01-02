@@ -24,6 +24,7 @@ Everything is under Account control or Settings, or in the tools of an account.
 - Friends with their requests, and the items of several accounts next to each other.
 - A backup file with a password.
 - A cleanup for what Roblox leaves on the disk.
+- Add-ons, which are installed and uninstalled in the settings. The first one is Caliburn Clipping: a hotkey saves the last seconds of a game, with automatic clips, a gallery, a player and an editor.
 - Themes: folders with pictures and a `theme.ini`, each with a light and a dark side. Minimalistic has plain colors and no background picture.
 - A list of proxies for the login browser that finds and tests free ones.
 - Seven languages.
@@ -50,7 +51,16 @@ cargo run -- --pack target\release\caliburn-ouroboros.exe files.zip Setup.exe
 - `src/browsers`: the browsers for logging in
 - `src/ui`: windows, animations, sounds
 - `themes`: Astolfo is part of the program. The other folders go into a folder `Themes` next to it. `src/core/packs.rs` reads themes, `src/ui/tones.rs` works out their colors
+- `addons/clipping`: the recorder and the editor of Caliburn Clipping, a program of its own. `src/core/clipping.rs` and `src/core/editor.rs` talk to it line by line
 - `assets/lang`: the languages. One text per line: English, a tab, the translation. `src/ui/lang.rs` explains the placeholders, and `cargo test ui::lang` checks the files
+
+The recorder is built on its own:
+
+```powershell
+cargo build --release --manifest-path addons\clipping\Cargo.toml
+```
+
+The app downloads it from the release of its own version as `Caliburn-Clipping.exe`, and only installs it with a matching `Caliburn-Clipping.exe.sig`.
 
 An update is only installed with a file `<name of the zip>.sig` next to the zip in the release. It is made with a private key that is not in this repository. If you publish your own version, put your own public key into `src/core/signature.rs`.
 

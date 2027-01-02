@@ -225,6 +225,13 @@ mod tests {
         }
     }
     #[test]
+    fn clips_are_translated() {
+        for language in &LANGUAGES[1..] {
+            let table = Table::new(language.0);
+            for text in ["Saving clip", "Sending clip", "The clip was not saved", "Add Ons", "Clipping", "Clips", "Saved clips", "All games", "Tags", "Tag", "Rename", "Rename clip", "Rename game", "Renamed", "Enter a name", "This clip could not be renamed", "Hotkey", "Press 1 or 2 keys", "Clip length", "Clip quality", "Clip FPS", "Audio", "Game audio", "System audio", "Microphone", "Auto Clipping", "Auto clip events", "Kicks", "Idle kicks", "Disconnects", "Server shutdowns", "Crashes", "Rejoins", "Auto length", "Auto quality", "Send to webhook", "Auto Delete", "After sending", "Game clips", "Gallery", "Other games", "Experimental", "This program can't be added", "1 clip", "7 clips", "No clips yet", "Show in folder", "Mute", "Unmute", "Pause", "Next clip", "Previous clip", "Back 5 seconds", "Forward 5 seconds", "Full screen", "Exit full screen", "This clip can't be played here", "Open with Windows", "Delete this clip?", "Delete 7 clips?", "It goes to the Recycle Bin.", "They go to the Recycle Bin.", "1 clip could not be deleted", "7 clips could not be deleted", "Add game", "Browse", "Select all", "7 selected", "Play", "Open folder", "Speed", "Nothing found", "Loading", "Remove", "Delete clips too", "Your clips are deleted. This cannot be undone.", "Accounts, settings, game storage and clips are deleted. This cannot be undone.", "Uninstall Caliburn Clipping?", "Your clips stay.", "Caliburn Clipping is installed", "Caliburn Clipping is uninstalled", "Clipping is on", "Clip saved", "Nothing to clip yet", "The clip was not saved", "This clip is gone", "The microphone can't be recorded", "The system audio can't be recorded", "This PC can't record clips", "Clipping stopped working", "This add-on is not signed by the maker of the app, so it was not installed", "It is being installed already", "The add-on is still in use. Try again", "Install Caliburn Clipping again", "Add a webhook first", "The download did not work. Try again later"] { assert!(table.find(text).is_some(), "{}: {text}", language.0) }
+        }
+    }
+    #[test]
     fn window_size_is_translated() {
         for language in &LANGUAGES[1..] {
             let table = Table::new(language.0);

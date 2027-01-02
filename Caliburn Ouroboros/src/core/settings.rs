@@ -133,6 +133,29 @@ const DEFAULTS: &[(&str, &[(&str, &str)])] = &[
         ("Pictures", "false"),
         ("Minutes", "30"),
     ]),
+    ("Clipping", &[ // the add-on
+        ("Enabled", "true"),
+        ("Hotkey", "119"), // one or two numbers of keys, this is F8
+        ("Seconds", "30"),
+        ("Quality", "1080"),
+        ("Fps", "60"),
+        ("Game", "true"),
+        ("System", "false"),
+        ("Microphone", "false"),
+        ("Others", "false"), // other games than Roblox
+        ("Games", ""), // the ones that were added, as JSON
+        ("Auto", "false"),
+        ("AutoSeconds", "30"),
+        ("AutoQuality", "720"),
+        ("Kick", "true"),
+        ("Idle", "true"),
+        ("Disconnect", "true"),
+        ("Shutdown", "true"),
+        ("Crash", "true"),
+        ("Rejoin", "true"), // by hand
+        ("Send", "false"), // only the automatic ones
+        ("Delete", "false"), // after they were sent
+    ]),
     ("Watcher", &[
         ("Enabled", "false"),
         ("ScanInterval", "6"),

@@ -7,7 +7,7 @@ use super::http::Ask;
 use super::players::{self, Player};
 use super::tools::{Json, lines_with, lock, now, pause, reading_time};
 use super::watcher::Follower;
-use super::{Fail, Out, afk, discord, history, in_use, launcher, log, places, playtime, power, problem, servers, settings, stage, ui};
+use super::{Fail, Out, afk, clipping, discord, history, in_use, launcher, log, places, playtime, power, problem, servers, settings, stage, ui};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -71,6 +71,11 @@ impl Loss {
         Some(Loss::of(code))
     }
 
+    /// Which kind of automatic clip this is, by the name of its setting. Nothing for leaving by hand.
+    pub fn event(&self) -> Option<&'static str> {
+        Some(match self.code { 285 => return None, 1 => "Crash", 267 | 268 | 286 | 600 => "Kick", 278 => "Idle", 274 | 275 | 280 | 287 | 288 | 289 | 292 => "Shutdown", _ => "Disconnect" })
+    }
+
     /// Whether joining again can work. Not after leaving, after a ban, or when the account plays somewhere else now.
     pub fn can_return(&self) -> bool { !matches!(self.code, 264 | 270 | 273 | 276 | 281 | 282 | 285 | 287 | 293..=295) && !regex!(r"(?i)\bbann?ed\b").is_match(&self.text) }
 }
@@ -90,6 +95,8 @@ struct Live {
     behind: bool,
     /// The processor time at the last look, for the share it uses.
     used: Option<(u64, Instant)>,
+    /// The game it was in last, until it joins one again.
+    been: i64,
     /// Its log just said who joined.
     said: Option<i64>,
     /// What the list shows: who it is, and whether they are in a game.
@@ -97,10 +104,10 @@ struct Live {
 }
 
 #[derive(Debug, PartialEq)]
-enum News { Opened, Joining, Joined, Left, Lost(Loss), Closed }
+enum News { Opened, Joining, /** The same game once more, without the app */ Again, Joined, Left, Lost(Loss), Closed }
 
 impl Live {
-    fn new(player: Arc<Player>, old: bool) -> Self { Live { log: Follower::new(player.clone()), player, phase: Phase::Starting, place: 0, job: String::new(), since: Instant::now(), loss: None, old, behind: false, used: None, said: None, shown: (0, false) } }
+    fn new(player: Arc<Player>, old: bool) -> Self { Live { log: Follower::new(player.clone()), player, phase: Phase::Starting, place: 0, job: String::new(), since: Instant::now(), loss: None, old, behind: false, used: None, been: 0, said: None, shown: (0, false) } }
 
     fn turn(&mut self, phase: Phase) { if self.phase != phase { self.phase = phase; self.since = Instant::now(); } }
 
@@ -141,18 +148,22 @@ impl Live {
     fn not_its_log(&mut self) {
         self.log.is_wrong();
         self.player.set_user(0);
-        (self.phase, self.place, self.job, self.loss, self.said) = (Phase::Starting, 0, String::new(), None, None);
+        (self.phase, self.place, self.job, self.loss, self.been, self.said) = (Phase::Starting, 0, String::new(), None, 0, None);
     }
 
     fn line(&mut self, line: &str) -> Option<News> {
         if let Some(join) = regex!(r"\[FLog::Output\] ! Joining game '([\w\-]{36})' place (\d+) at").captures(line) {
             (self.job, self.place, self.loss) = (join[1].into(), join[2].parse().unwrap_or(0), None);
+            let again = std::mem::take(&mut self.been) == self.place && self.place > 0 && (self.phase == Phase::Playing || self.phase == Phase::Menu && self.since.elapsed() < AWAY);
             self.turn(Phase::Joining);
-            return Some(News::Joining);
+            return Some(if again { News::Again } else { News::Joining });
         }
 
         let inside = regex!(r"\[FLog::Network\].*Connection accepted from|\[FLog::GameJoinLoadTime\] Report game_join_loadtime").is_match(line);
-        if inside && self.phase == Phase::Joining { self.turn(Phase::Playing); return Some(News::Joined) }
+        if inside && self.phase == Phase::Joining { self.turn(Phase::Playing); self.been = self.place; return Some(News::Joined) }
+
+        // The game itself sent it to another server. That is no rejoin.
+        if line.contains("[FLog::Network]") && line.contains("disconnect") && line.to_lowercase().contains("teleport") { self.been = 0 }
 
         if let Some(loss) = Loss::read(line) {
             if self.phase == Phase::Lost { if loss.code != 285 && self.loss.as_ref().is_some_and(|known| known.code != loss.code && loss.code != 277) { self.loss = Some(loss) } return None }
@@ -271,10 +282,17 @@ impl Live {
 fn happened(player: &Arc<Player>, new: News, server: Destination) {
     let (account, noted) = (player.account(), player.noted());
 
+    match &new {
+        News::Again => clipping::happened(player, "Rejoin", "Rejoined"),
+        // With this Anti-AFK it is kicked on purpose.
+        News::Lost(loss) if !player.was_ended() && !(loss.code == 278 && afk::enabled() && afk::only_rejoins() && afk::takes(account.as_deref())) => if let Some(event) = loss.event() { clipping::happened(player, event, &loss.text) },
+        _ => {}
+    }
+
     match new {
         News::Opened => if noted && let Some(account) = &account && !coming_back(account.user_id) { discord::tell(discord::Kind::Opened, account, "Roblox was started".into()) },
 
-        News::Joining => if let Some(account) = &account && let Some(again) = lock(&AGAIN).get_or_insert_default().get_mut(&account.user_id) && !again.busy {
+        News::Joining | News::Again => if let Some(account) = &account && let Some(again) = lock(&AGAIN).get_or_insert_default().get_mut(&account.user_id) && !again.busy {
             // Somebody pressed Reconnect, or it is the window that was started for it.
             again.next = None;
             again.until = Some(Instant::now() + PATIENCE);
@@ -526,6 +544,13 @@ fn settle(account: &Account, old: u32, before: windows::Win32::Foundation::HWND,
 pub fn could_be_kicked(id: u32) -> bool { lock(&WINDOWS).as_ref().and_then(|windows| windows.get(&id)).is_none_or(|live| matches!(live.phase, Phase::Playing | Phase::Joining) || live.behind || !live.log.found()) }
 
 static NAMES: Mutex<Option<HashMap<i64, String>>> = Mutex::new(None);
+/// The windows that are in a game or on the way into one, with the game.
+pub fn games() -> Vec<(u32, i64)> {
+    let mut games: Vec<_> = lock(&WINDOWS).iter().flat_map(|windows| windows.values()).filter(|live| matches!(live.now(), Phase::Joining | Phase::Playing | Phase::Lost) && !live.player.left()).map(|live| (live.player.id, live.place)).collect();
+    games.sort();
+    games
+}
+
 /// The name of a game, if it was asked for already.
 pub fn known_name(place: i64) -> Option<String> { lock(&NAMES).as_ref()?.get(&place).cloned() }
 

@@ -48,6 +48,12 @@ pub const SETTINGS: &[Setting] = &[
     s("Mute in background", "Performance", "Performance", "MuteBackground", "sound windows"), s("Efficiency mode in background", "Performance", "Performance", "SavePower", "cpu power eco"), s("Auto Minimize", "Performance", "AccountControl", "MinimizePicked", "after joining efficiency"), s("Keep minimized", "Performance", "AccountControl", "AutoMinimize", ""), s("Auto Arrange", "Performance", "AccountControl", "AutoGrid", "grid tile windows"), o("Roblox window size", "Performance", "small scale width height dimensions pixels auto arrange grid minimize"), o("Window opacity", "Performance", "see-through transparent"),
     s("Stealth mode", "Browser", "General", "Stealth", "automation"), s("Proxies", "Browser", "General", "UseProxies", ""), o("Proxy list", "Browser", "proxies socks http"), o("Proxy timeout", "Browser", ""), o("Proxies tested", "Browser", ""), o("NopeCHA key", "Browser", "captcha"), s("Auto solve", "Browser", "General", "NopechaAutoSolve", "captcha"), o("Extensions and proxies", "Browser", "folder"),
     o("Theme", "Look", "pack folder skin pictures astolfo"), o("Mode", "Look", "light dark sakura midnight colors theme"), o("Window size", "Look", "scale zoom"), s("Scale text", "Look", "General", "ScaleFonts", "font"), s("Animations", "Look", "Interface", "Animations", "motion"), s("Loading screen", "Look", "Interface", "LoadingScreen", ""),
+    o("Caliburn Clipping", "Add Ons", "add-on addon install uninstall clips record video"),
+    s("Clipping", "Clipping", "Clipping", "Enabled", "clips record video replay"), o("Saved clips", "Clipping", "clip folder gallery videos player watch open"), s("Other games", "Clipping", "Clipping", "Others", "clip programs experimental add"), o("Hotkey", "Clipping", "clip key shortcut"), o("Clip length", "Clipping", "duration seconds minutes"), o("Clip quality", "Clipping", "resolution 720p 1080p"), o("Clip FPS", "Clipping", "framerate"),
+    s("Game audio", "Clipping", "Clipping", "Game", "clip sound"), s("System audio", "Clipping", "Clipping", "System", "clip sound desktop"), s("Microphone", "Clipping", "Clipping", "Microphone", "clip voice mic"),
+    s("Auto Clipping", "Clipping", "Clipping", "Auto", "kick disconnect crash rejoin"), o("Auto length", "Clipping", "clip duration seconds"), o("Auto quality", "Clipping", "clip resolution"), s("Send to webhook", "Clipping", "Clipping", "Send", "discord clips"), s("Auto Delete", "Clipping", "Clipping", "Delete", "clips sent webhook"),
+    s("Kicks", "Clipping", "Clipping", "Kick", "auto clip events"), s("Idle kicks", "Clipping", "Clipping", "Idle", "auto clip events afk"), s("Disconnects", "Clipping", "Clipping", "Disconnect", "auto clip events connection"),
+    s("Server shutdowns", "Clipping", "Clipping", "Shutdown", "auto clip events update"), s("Crashes", "Clipping", "Clipping", "Crash", "auto clip events"), s("Rejoins", "Clipping", "Clipping", "Rejoin", "auto clip events"),
     o("Uninstall", "About", "remove delete app"), o("Volume", "Sounds", "sounds mute"), o("Protection", "Security", "password lock encryption"), s("Hide from screenshots", "Security", "General", "HideCapture", "stream obs discord recording capture"), s("Developer mode", "Developer", "Developer", "DevMode", ""), o("Log", "Developer", "errors"),
     c("Name in title", control::INSTANCES, "General", "WindowNames", "window rename"), c("Close over limit", control::INSTANCES, "AccountControl", "AutoCloseExcess", "maximum"), oc("Window limit", control::INSTANCES, "maximum instances"), c("Show this page on start", control::INSTANCES, "AccountControl", "StartOnLaunch", "account control"),
     c("Save history", control::HISTORY, "General", "History", "log"), oc("Webhook", control::DISCORD, "discord"), c("Follow server changes", control::SYNC, "AccountControl", "PersistenceFollow", "server sync"), oc("Main account", control::SYNC, "server sync follow"),
@@ -116,11 +122,16 @@ impl App {
             e.image = self.faces.get(&a.id).cloned().unwrap_or_else(|| "assets/Face.png".into());
             all.push(e)
         }
-        for (tab, icon) in super::settings::TABS { all.push(Entry::new(tab, "Settings", icon, move |app| app.go_to(Home::Settings(tab), ""))) }
+        for (tab, icon) in super::settings::TABS.into_iter().filter(|tab| self.has_tab(tab.0)) { all.push(Entry::new(tab, "Settings", icon, move |app| app.go_to(Home::Settings(tab), ""))) }
         for (i, (tab, icon)) in control::TABS.into_iter().enumerate() { all.push(Entry::new(tab, "Account control", icon, move |app| app.go_to(Home::Control(i), ""))) }
         for (i, (tab, icon)) in servers::TABS.into_iter().enumerate() { all.push(Entry::new(tab, "Servers", icon, move |app| app.open_servers(Some(i)))) }
 
         for &(label, home, flips, also) in SETTINGS {
+            let clips = matches!(home, Home::Settings("Clipping"));
+            if clips && !self.addons.clipping { continue }
+            // What is greyed out on the page can't be switched here either.
+            let needs: &[&str] = match flips { Some((_, "Enabled")) => &[], Some((_, "Send" | "Kick" | "Idle" | "Disconnect" | "Shutdown" | "Crash" | "Rejoin")) => &["Enabled", "Auto"], Some((_, "Delete")) => &["Enabled", "Auto", "Send"], _ => &["Enabled"] };
+            let flips = flips.filter(|_| !clips || needs.iter().all(|name| self.on("Clipping", name)));
             let (place, icon) = match home { Home::Settings(tab) => (tab, super::settings::TABS.iter().find(|t| t.0 == tab).map_or("gear", |t| t.1)), Home::Control(tab) => control::TABS[tab] };
             let run: Rep = match flips { Some((section, name)) => Rc::new(move |app| app.toggle_setting(section, name)), None => Rc::new(move |app| app.go_to(home, label)) };
             all.push(Entry { run, flips, ..Entry::new(label, place, icon, |_| {}).also(also) })
@@ -225,13 +236,13 @@ impl App {
 #[cfg(test)]
 #[test]
 fn finds_every_setting() {
-    let source = concat!(include_str!("settings.rs"), include_str!("control.rs"));
+    let source = concat!(include_str!("settings.rs"), include_str!("control.rs"), include_str!("addons.rs"));
     let rows = regex::Regex::new(r#"toggle_row\(col, "([A-Za-z]+)", "([A-Za-z]+)", "([^"]+)""#).unwrap();
     let missing: Vec<String> = rows.captures_iter(source).filter(|row| &row[1] != "Discord" && !SETTINGS.iter().any(|known| known.2 == Some((&row[1], &row[2])) && known.0 == &row[3])).map(|row| row[3].to_owned()).collect();
     assert!(missing.is_empty(), "missing: {missing:?}");
     for (label, _, flips, _) in SETTINGS { if let Some((section, name)) = flips { assert!(crate::core::settings::known(section, name), "{label} has no setting") } }
     // And every label is one that is really shown, or opening it could not point at it.
-    for (label, ..) in SETTINGS { assert!(concat!(include_str!("settings.rs"), include_str!("control.rs"), include_str!("tags.rs"), include_str!("themes.rs")).contains(&format!("\"{label}\"")), "{label} is not on a page") }
+    for (label, ..) in SETTINGS { assert!(concat!(include_str!("settings.rs"), include_str!("control.rs"), include_str!("tags.rs"), include_str!("themes.rs"), include_str!("addons.rs")).contains(&format!("\"{label}\"")), "{label} is not on a page") }
 }
 #[cfg(test)]
 #[test]

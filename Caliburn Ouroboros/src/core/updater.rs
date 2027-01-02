@@ -3,7 +3,7 @@ use super::http::{self, Ask};
 use super::shell::{self, Program};
 use super::tools::{Json, lock, pause};
 use super::setup::PROGRAM;
-use super::{Fail, Out, log, packs, paths, players, problem, signature, ui};
+use super::{Fail, Out, clipping, log, packs, paths, players, problem, signature, ui};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -82,12 +82,14 @@ pub fn install() -> Out {
 
     let folder = |path: PathBuf| path.to_string_lossy().trim_end_matches('\\').to_string();
     let arguments = format!("--replace \"{}\" {} \"{}\"", folder(paths::app()), std::process::id(), folder(paths::data()));
-    shell::start(&Program { file: program.to_string_lossy().into(), arguments, shell: true, folder: None })?;
+    // The new version doesn't wait forever for this one to close, so the clips come first.
+    clipping::finish();
+    shell::start(&Program { file: program.to_string_lossy().into(), arguments, shell: true, folder: None }).inspect_err(|_| clipping::go_on())?;
     ui::push("exit", Value::Null);
     Ok(())
 }
 
-fn hash(file: &Path) -> Out<String> {
+pub fn hash(file: &Path) -> Out<String> {
     let mut hash = Sha256::new();
     std::io::copy(&mut fs::File::open(file)?, &mut hash)?;
     Ok(hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect())

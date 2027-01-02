@@ -389,6 +389,13 @@ pub fn select_all(ctx: &egui::Context, id: Id, len: usize) {
     egui::TextEdit::store_state(ctx, id, state);
 }
 
+/// Puts the cursor of a text box somewhere.
+pub fn put_cursor(ctx: &egui::Context, id: Id, place: egui::text::CCursor) {
+    let mut state = egui::TextEdit::load_state(ctx, id).unwrap_or_default();
+    state.cursor.set_char_range(Some(egui::text::CCursorRange::one(place)));
+    egui::TextEdit::store_state(ctx, id, state);
+}
+
 /// Minus, a number, plus. Returns the new number.
 #[allow(clippy::too_many_arguments)]
 pub fn stepper(ui: &mut Ui, r: Rect, id: Id, text: &mut String, min: f64, max: f64, step: f64) -> Option<f64> {

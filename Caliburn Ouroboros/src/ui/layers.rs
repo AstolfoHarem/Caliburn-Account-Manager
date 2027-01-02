@@ -7,8 +7,12 @@ use std::{cell::RefCell, collections::{HashMap, HashSet}, rc::Rc};
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Sheet { Settings, Servers, Control, Avatars, Friends, Items, Proxies }
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
-pub enum Layer { Library, Sheet(Sheet), Finder, Popup, Viewer, /// Ctrl K
-    Search }
+pub enum Layer { Library, Sheet(Sheet), Finder, Popup, Viewer, /// The gallery with the saved clips
+    Clips, /// One clip, large
+    Player, /// The same one while it is edited
+    Editor, /// Ctrl K
+    Search, /// The app closes as soon as its clips are saved
+    Closing }
 
 type LeavingKey = (&'static str, Layer);
 fn out_id(layer: Layer) -> Id { let key: LeavingKey = ("layer out", layer); Id::new(key) }
@@ -22,7 +26,7 @@ thread_local! {
 /// What is noted here is forgotten together with its form.
 pub fn once(ui: &Ui, id: Id) {
     let here = ui.layer_id().id;
-    if [Layer::Popup, Layer::Finder].iter().any(|layer| here == Id::new(("layer", *layer))) { ONCE.with_borrow_mut(|all| { all.insert((here, id)); }) }
+    if [Layer::Popup, Layer::Finder, Layer::Editor].iter().any(|layer| here == Id::new(("layer", *layer))) { ONCE.with_borrow_mut(|all| { all.insert((here, id)); }) }
 }
 fn forget(ctx: &egui::Context, layer: Layer) {
     let here = Id::new(("layer", layer));
@@ -39,12 +43,13 @@ impl App {
         self.close_menu(true);
         if self.set.leaving.remove(&layer) { self.layers.retain(|l| *l != layer) }
         if let Layer::Sheet(_) = layer { for old in self.layers.clone() { if matches!(old, Layer::Sheet(_)) && old != layer { self.layers.retain(|l| *l != old); self.set.leaving.remove(&old); match old { Layer::Sheet(Sheet::Proxies) => self.leave_proxies(), Layer::Sheet(Sheet::Servers) => self.leave_servers(), _ => {} } } } }
-        if self.layers.contains(&layer) { return }
+        // One that lies under another comes to the front.
+        if self.layers.contains(&layer) { if !self.covered(layer) { return } self.layers.retain(|l| *l != layer) }
         self.layers.push(layer);
         motion::start(in_id(layer));
         self.ctx.memory_mut(|m| if let Some(id) = m.focused() { m.surrender_focus(id) });
         self.ctx.move_to_top(egui::LayerId::new(Order::Middle, Id::new(("layer", layer))));
-        let pitch = if matches!(layer, Layer::Popup | Layer::Search) { 1.2 } else { 1.0 };
+        let pitch = if matches!(layer, Layer::Popup | Layer::Search | Layer::Closing) { 1.2 } else { 1.0 };
         sound::play("open", pitch);
         sound::play_in("pop", pitch, 0.15);
     }
@@ -56,6 +61,8 @@ impl App {
         sound::play("close", if layer == Layer::Popup { 1.15 } else { 1.0 });
         self.ctx.memory_mut(|m| if let Some(id) = m.focused() { m.surrender_focus(id) });
     }
+    /// Whether another page lies over this one. A question or the search only covers a part of it.
+    pub fn covered(&self, layer: Layer) -> bool { self.layers.iter().skip_while(|l| **l != layer).skip(1).any(|l| !matches!(l, Layer::Popup | Layer::Search) && !self.set.leaving.contains(l)) }
     /// The popup on top that is not closing.
     pub fn top(&self) -> Option<Layer> { self.layers.iter().rev().find(|l| !self.set.leaving.contains(l)).copied() }
     pub fn close_sheet(&mut self) { if let Some(l) = self.layers.iter().find(|l| matches!(l, Layer::Sheet(_)) && !self.set.leaving.contains(l)).copied() { self.close_layer(l) } }
@@ -66,6 +73,10 @@ impl App {
             Some(Layer::Finder) => self.close_finder(),
             Some(Layer::Sheet(Sheet::Servers)) => self.close_servers(),
             Some(Layer::Sheet(Sheet::Proxies)) => self.close_proxies(),
+            Some(Layer::Closing) => {}
+            Some(Layer::Player) => self.close_player(),
+            Some(Layer::Editor) => self.close_editor(),
+            Some(Layer::Clips) => self.close_clips(),
             Some(l) => self.close_layer(l),
             None => {}
         }
@@ -84,6 +95,8 @@ impl App {
                 forget(&ctx, layer);
                 continue
             }
+            // Nothing can be seen through the player.
+            if self.layers.iter().skip_while(|l| **l != layer).skip(1).any(|above| self.covers(*above)) { continue }
             let id = Id::new(("layer", layer));
             layer_(id, Order::Middle, shell).show(&ctx, |ui| {
                 ui.set_clip_rect(shell);
@@ -94,14 +107,17 @@ impl App {
                 };
                 ui.set_opacity(fade_);
                 let radius = if self.window.before.is_some() { 0.0 } else { 24.0 };
-                ui.painter().rect_filled(shell, radius, match layer { Layer::Viewer => rgba(0x09050be8), _ if is_day() => rawa(0x18181b73), Layer::Popup => rgba(0x0d0811b8), _ => rgba(0x0c0711ab) });
+                ui.painter().rect_filled(shell, radius, match layer { Layer::Player | Layer::Editor => rgb(0x0b070d), Layer::Viewer => rgba(0x09050be8), _ if is_day() => rawa(0x18181b73), Layer::Popup | Layer::Closing => rgba(0x0d0811b8), _ => rgba(0x0c0711ab) });
                 ui.set_opacity(fade_ * alpha);
                 let (w, h) = (shell.width(), shell.height());
                 let section = match layer {
                     Layer::Popup => self.dialog_rect(),
                     Layer::Finder => Rect::from_center_size(shell.center(), vec2((w * 0.95).min(1120.0), (h * 0.95).min(900.0))),
                     Layer::Viewer => self.viewer_rect(ui),
+                    Layer::Player => self.player_rect(),
+                    Layer::Editor => self.editor_rect(),
                     Layer::Search => self.find_rect(),
+                    Layer::Closing => Rect::from_center_size(shell.center(), vec2(self.closing_width(ui), 84.0)),
                     _ => Rect::from_center_size(shell.center(), vec2((w * 0.95).min(1230.0), (h * 0.95).min(950.0))),
                 };
                 moved(ui, section.center(), scale, vec2(0.0, down), |ui| {
@@ -111,7 +127,11 @@ impl App {
                         Layer::Library => self.draw_library(ui, section),
                         Layer::Finder => self.draw_finder(ui, section),
                         Layer::Viewer => self.draw_viewer(ui, section),
+                        Layer::Clips => self.draw_clips(ui, section),
+                        Layer::Player => self.draw_player(ui, section),
+                        Layer::Editor => self.draw_editor(ui, section),
                         Layer::Search => self.draw_find(ui, section),
+                        Layer::Closing => self.draw_closing(ui, section),
                         Layer::Sheet(Sheet::Settings) => self.draw_settings(ui, section),
                         Layer::Sheet(Sheet::Servers) => self.draw_servers(ui, section),
                         Layer::Sheet(Sheet::Control) => self.draw_control(ui, section),
@@ -126,6 +146,28 @@ impl App {
             });
         }
         if let Some(top) = self.top() { ctx.memory_mut(|m| m.set_modal_layer(egui::LayerId::new(Order::Middle, Id::new(("layer", top))))) }
+    }
+
+    /// Whether the player lies over everything else, without a part that still moves.
+    pub fn player_covers(&self) -> bool { self.covers(Layer::Player) || self.covers(Layer::Editor) }
+    fn covers(&self, layer: Layer) -> bool { matches!(layer, Layer::Player | Layer::Editor) && self.layers.contains(&layer) && !self.set.leaving.contains(&layer) && motion::over(in_id(layer), 0.17) }
+
+    fn closing_width(&self, ui: &Ui) -> f32 { (width(ui.painter(), self.waits, outfit(18.0, 680)) + 156.0).clamp(276.0, self.shell.width() * 0.95) }
+    /// A small card while the last clips are saved
+    fn draw_closing(&mut self, ui: &mut Ui, r: Rect) {
+        let c = pal();
+        let p = ui.painter().clone();
+        shadow(&p, r, 42.0, 14.0, 44.0, rgba(0x00000090));
+        p.rect_filled(r, 42.0, c.light);
+        dots(&p, r.shrink(2.0), 40.0, 6.0, 115.0, &[(0.62, NONE), (1.0, rgba(0xff75a57a))]);
+        border(&p, r, 42.0, 2.0, c.pink);
+        let face = at(r.left() + 11.0, r.center().y - 31.0, 62.0, 62.0);
+        p.circle_filled(face.center(), 31.0, c.pink);
+        if let Some((t, size)) = art("Face") { cover(&p, face, 31.0, t, size, Color32::WHITE) }
+        let e = motion::out(motion::part(Id::new("closing text"), 0.3));
+        text_in(&p, Rect::from_min_max(pos2(face.right() + 15.0 + 8.0 * (1.0 - e), r.top()), pos2(r.right() - 58.0, r.bottom())), self.waits, outfit(18.0, 680), fade(c.ink, e));
+        let end = pos2(r.right() - 36.0, r.center().y);
+        if self.waits == "The clip was not saved" { Mark::new("alert", 24.0, sign(0xff91ad)).draw(&p, end) } else { busy(&p, end, 24.0, c.pink) }
     }
 
     /// The frame of a big popup: its background, the header with the picture, and the title. Returns the room below.
@@ -382,11 +424,14 @@ impl App {
         false
     }
     /// The main work of a form: asks for something, shows a problem in the form, and closes it when all went well.
-    pub fn form_call(&mut self, op: &str, args: Value, done: impl FnOnce(&mut App, Value) + 'static) -> bool {
+    pub fn form_call(&mut self, op: &str, args: Value, done: impl FnOnce(&mut App, Value) + 'static) -> bool { self.form_ask(op, args, |app, v| if let Some(v) = v { done(app, v) }) }
+    /// The same, but it also hears when that did not work.
+    pub fn form_ask(&mut self, op: &str, args: Value, done: impl FnOnce(&mut App, Option<Value>) + 'static) -> bool {
         let serial = self.dialog.as_mut().map_or(0, |d| { d.busy = true; d.error.clear(); d.form.serial });
         self.ask(op, args, move |app, result| {
             let open = app.dialog.as_ref().is_some_and(|d| d.form.serial == serial);
-            match result { Ok(v) => { app.finish_dialog(serial); done(app, v) } Err(e) if open => { app.form_error(e); } Err(e) => app.bad(&e) }
+            match result { Ok(v) => { app.finish_dialog(serial); return done(app, Some(v)) } Err(e) if open => { app.form_error(e); } Err(e) => app.bad(&e) }
+            done(app, None)
         });
         false
     }
@@ -515,7 +560,10 @@ impl App {
                 let b = Btn::new(d.cancel.as_str(), "").mute();
                 let w = b.width(ui);
                 if b.show(ui, at(right - w, tools.top() + 12.0, w, 36.0), Id::new(("cancel", serial))) { close = true }
+                right -= w + 9.0;
             }
+            // In some languages the buttons need more room.
+            if !d.extras.is_empty() && x > right + 0.5 && d.width < self.shell.width() - 24.0 { d.width += x - right; self.ctx.request_repaint() }
         });
         if d.fresh { d.fresh = false; motion::start(in_id(Layer::Popup)); if let Some(first) = &d.first { let id = d.form.id(first); self.ctx.memory_mut(|m| m.request_focus(id)) } }
         let nothing = self.ctx.memory(|m| m.focused().is_none());

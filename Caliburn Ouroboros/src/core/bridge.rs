@@ -3,7 +3,7 @@ use super::account::{Account, SAVED_JOB, SAVED_PLACE};
 use super::accounts::{self, Login, State};
 use super::destination::{Destination, place_in};
 use super::tools::{Gate, Json, Stop, lock, together};
-use super::{Fail, Out, account_control, afk, avatars, backup, cleanup, client_settings, closing, discord, engine, friends, game_store, history, in_use, inventory, launcher, live, local, log, multi_roblox, outside, packs, paths, places, players, playtime, presence, private_servers, problem, program, servers, settings, setup, shell, stage, theme, ui, updater, watcher};
+use super::{Fail, Out, account_control, addons, afk, avatars, backup, cleanup, client_settings, clipping, clips, closing, discord, engine, friends, game_store, history, in_use, inventory, launcher, live, local, log, multi_roblox, outside, packs, paths, places, players, playtime, presence, private_servers, problem, program, programs, servers, settings, setup, shell, stage, theme, ui, updater, watcher};
 use crate::browsers::{self, Job, scraper};
 use base64::Engine;
 use serde_json::{Value, json};
@@ -47,11 +47,11 @@ fn done(result: Out) -> Out<Value> { result.map(|_| Value::Null) }
 
 fn answer(op: &str, a: &Arguments) -> Out<Value> {
     match op.split('.').next().unwrap_or_default() {
-        "answer" | "start" | "backup" | "settings" | "theme" | "themes" | "update" | "uninstall" | "link" | "log" | "copy" | "faces" | "clipboard" | "cleanup" => app(op, a),
+        "answer" | "start" | "backup" | "settings" | "theme" | "themes" | "update" | "uninstall" | "addons" | "link" | "log" | "copy" | "faces" | "clipboard" | "cleanup" => app(op, a),
         "accounts" => account_list(op, a),
         "browsers" | "login" | "browse" | "proxies" => logins(op, a),
         "launch" | "players" | "timer" | "multi" | "version" | "control" | "watcher" => launching(op, a),
-        "instances" | "afk" | "discord" | "history" => windows(op, a),
+        "instances" | "afk" | "discord" | "history" | "clips" => windows(op, a),
         "places" | "favorites" | "servers" | "store" => games(op, a),
         _ => people(op, a),
     }
@@ -72,6 +72,7 @@ fn app(op: &str, a: &Arguments) -> Out<Value> {
 
             return Ok(json!({
                 "version": updater::version(),
+                "addons": addons::view(),
                 "updated": program::updated(),
                 "data": paths::data().to_string_lossy(),
                 "settings": settings::all(),
@@ -130,7 +131,10 @@ fn app(op: &str, a: &Arguments) -> Out<Value> {
         "update.check" => return Ok(updater::check()?.unwrap_or_default()),
         "update.install" => updater::install()?,
         // A copy waits for this window to close, then asks.
-        "uninstall" => { setup::start_removal(true)?; ui::push("exit", Value::Null) }
+        "uninstall" => { clipping::finish(); setup::start_removal(true).inspect_err(|_| clipping::go_on())?; ui::push("exit", Value::Null) }
+
+        "addons.install" => addons::install()?,
+        "addons.uninstall" => addons::uninstall()?,
 
         "link" => shell::open(match a.text("name").as_str() {
             "license" => "https://github.com/AstolfoHarem/Caliburn-Account-Manager/blob/main/LICENSE",
@@ -502,6 +506,16 @@ fn windows(op: &str, a: &Arguments) -> Out<Value> {
             return Ok(link.into());
         }
         "discord.test" => discord::test()?,
+
+        "clips.folder" => clipping::open_folder()?,
+        "clips.picking" => clipping::picking(a.flag("on")),
+        "clips.open" => clipping::open(&a.text("file"))?,
+        "clips.list" => return Ok(clips::list()),
+        "clips.show" => clips::show(&a.text("file"))?,
+        "clips.rename" => return clips::rename(&a.text("file"), &a.text("name"), &a.text("tag")),
+        "clips.delete" => return clips::delete(a.get("files").items()),
+        "clips.programs" => return Ok(programs::list()),
+        "clips.browse" => return programs::browse(),
         "discord.report" => discord::report(true)?,
 
         _ => return unknown(op),

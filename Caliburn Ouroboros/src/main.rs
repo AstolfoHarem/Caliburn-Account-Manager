@@ -133,7 +133,17 @@ mod checks {
     fn demo(args: &[String]) {
         // CALIBURN_THEMES = a folder with a folder Themes in it
         if let Ok(folder) = std::env::var("CALIBURN_THEMES") { paths::choose(Some(&folder)).ok(); }
-        ui::PICTURES.set(|url| packs::sample(url.strip_prefix("theme:")?)).ok();
+        // CALIBURN_CLIPS = a folder "Clips" with sample clips, CALIBURN_RECORDER = the add-on, for the editor
+        if let Some(folder) = std::env::var_os("CALIBURN_CLIPS").map(std::path::PathBuf::from).and_then(|clips| clips.parent().map(|folder| folder.to_path_buf())) {
+            if std::env::var_os("CALIBURN_THEMES").is_none() { paths::choose(folder.to_str()).ok(); }
+            paths::choose_roblox(&folder)
+        }
+        if std::env::var_os("CALIBURN_RECORDER").is_some() { *crate::core::tools::lock(&crate::core::clipping::INSTEAD) = Some(|| std::process::Command::new(std::env::var_os("CALIBURN_RECORDER").unwrap_or_default())) }
+        ui::PICTURES.set(|url| {
+            if let Some(name) = url.strip_prefix("clip:") { return shell::picture(&std::path::Path::new(&std::env::var_os("CALIBURN_CLIPS")?).join(name), 480, 270, false).ok() }
+            if let Some(file) = url.strip_prefix("program:") { return pictures::icon(file).ok() }
+            packs::sample(url.strip_prefix("theme:")?)
+        }).ok();
         let mut start = Start { backend: ui::demo::backend(), news: Box::new(ui::demo::connect), scale: 1.0, pack: ui::demo::pack(), show: 0, away: None, shots: vec![], steps: vec![], ready: Box::new(|_| {}) };
         plan(args, &mut start);
         if let Err(error) = ui::run::run(start) { eprintln!("{error}") }
@@ -146,7 +156,7 @@ mod checks {
         let package = install.then(|| crate::core::setup::package(std::path::Path::new(&args[1])).expect("an installer"));
         let rest = &args[if install { 2 } else { 1 }..];
         let base = std::path::absolute(&rest[0]).expect("a folder");
-        let places = crate::core::setup::Places { key: format!(r"Software\CaliburnCheck\{}", base.file_name().unwrap_or_default().to_string_lossy()), menu: base.join("Menu"), desktop: base.join("Desktop") };
+        let places = crate::core::setup::Places { key: format!(r"Software\CaliburnCheck\{}", base.file_name().unwrap_or_default().to_string_lossy()), menu: base.join("Menu"), desktop: base.join("Desktop"), clips: base.join("Clips") };
         let folder = base.join("Caliburn Account Manager");
         shell::start_with(|program| { println!("started: {} {}", program.file, program.arguments); Ok(()) });
         let mut plans = Start { backend: ui::demo::backend(), news: Box::new(ui::demo::connect), scale: 1.0, pack: ui::demo::pack(), show: 0, away: None, shots: vec![], steps: vec![], ready: Box::new(|_| {}) };

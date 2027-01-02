@@ -1,7 +1,7 @@
 //! Installing and removing the app. The installer is the program itself with its other files packed behind it.
 use super::program::TITLE;
 use super::tools::pause;
-use super::{Fail, Out, engine, packs, paths, players, problem, program, shell, updater};
+use super::{Fail, Out, addons, clipping, clips, engine, packs, paths, players, problem, program, shell, updater};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -19,9 +19,9 @@ const LARGEST: u64 = 64 << 20;
 /// What a release puts into the folder besides the program.
 const FILES: [&str; 7] = [UNINSTALLER, "LICENSE", "README.txt", r"Licenses\CefSharp.txt", r"Licenses\Exo 2 font.txt", r"Licenses\Outfit font.txt", r"Licenses\Rust libraries.txt"];
 /// What the app saves. Only removed when the person asks for it.
-const SAVED: [&str; 18] = [
+const SAVED: [&str; 19] = [
     "AccountData.json", "RAMSettings.ini", "RAMTheme.ini", "RecentGames.json", "History.json", "FavoriteGames.json", "BrowserConfig.json", "LoginChecks.json", "proxies.txt", "CustomClientAppSettings.json",
-    "NoEncryption.IUnderstandTheRisks.iautamor", "no773fix.txt", "Interface.json", "log.txt",
+    "NoEncryption.IUnderstandTheRisks.iautamor", "no773fix.txt", "Interface.json", "Clips.json", "log.txt",
     // Downloaded by hand for the watcher.
     r"Tools\handle64.exe", r"Tools\handle.exe", r"Tools\handle64a.exe", r"Tools\Eula.txt",
 ];
@@ -30,14 +30,14 @@ const SAVED: [&str; 18] = [
 pub fn is_saved(name: &str) -> bool { SAVED.contains(&name) || SAVED_FOLDERS.contains(&name) }
 /// Copies of these files have one of these behind the name.
 const COPIES: [&str; 5] = [".backup", ".bak", ".old", ".tmp", ".1"];
-const SAVED_FOLDERS: [&str; 7] = ["GameData", "AccountDumps", "Browsers", "WebView", "Update", "extension", "Themes"];
+const SAVED_FOLDERS: [&str; 8] = [addons::FOLDER, "GameData", "AccountDumps", "Browsers", "WebView", "Update", "extension", "Themes"];
 
-/// Where Windows lists the app and its shortcuts. Tests use other places.
+/// Where Windows lists the app and its shortcuts, and where the clips are. Tests use other places.
 #[derive(Clone, Debug)]
-pub struct Places { pub key: String, pub menu: PathBuf, pub desktop: PathBuf }
+pub struct Places { pub key: String, pub menu: PathBuf, pub desktop: PathBuf, pub clips: PathBuf }
 
 impl Places {
-    pub fn real() -> Places { Places { key: format!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{TITLE}"), menu: paths::start_menu(), desktop: paths::desktop() } }
+    pub fn real() -> Places { Places { key: format!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{TITLE}"), menu: paths::start_menu(), desktop: paths::desktop(), clips: paths::clips() } }
     fn links(&self) -> [PathBuf; 2] { [&self.menu, &self.desktop].map(|folder| folder.join(format!("{TITLE}.lnk"))) }
     /// The uninstaller in the start menu.
     fn uninstaller(&self) -> PathBuf { self.menu.join(format!("Uninstall {TITLE}.lnk")) }
@@ -45,7 +45,7 @@ impl Places {
 
 /// What the person chose.
 #[derive(Clone, Debug)]
-pub struct Wish { pub folder: PathBuf, pub menu: bool, pub desktop: bool }
+pub struct Wish { pub folder: PathBuf, pub menu: bool, pub desktop: bool, pub clipping: bool }
 
 // The installer file
 
@@ -102,11 +102,32 @@ impl Package {
         Ok(files)
     }
 
+    /// Whether the clip recorder is in it.
+    pub fn clipping(&self) -> bool {
+        let mut packed = vec![0; self.packed as usize];
+        let there = fs::File::open(&self.file).and_then(|mut file| { file.seek(SeekFrom::Start(self.program))?; file.read_exact(&mut packed) });
+        there.is_ok() && zip::ZipArchive::new(std::io::Cursor::new(packed)).is_ok_and(|files| files.file_names().flatten().any(|name| is_clipping(&name) && name.ends_with(addons::FILES[0])))
+    }
+
     /// About how much room the app needs.
     pub fn size(&self) -> u64 { self.program + self.packed * 3 }
 }
 
 // Folders
+
+/// Where the clip recorder goes, inside the folder of the app.
+fn clipping_folder() -> PathBuf { Path::new(addons::FOLDER).join(addons::PLACES[0]) }
+fn is_clipping(name: &str) -> bool { Path::new(name).starts_with(clipping_folder()) }
+pub fn has_clipping(folder: &Path) -> bool { folder.join(clipping_folder()).join(addons::FILES[0]).is_file() }
+/// Also what an interrupted download left. A recorder that still saves its last clip ends by itself soon.
+fn remove_clipping(folder: &Path) {
+    for place in addons::PLACES {
+        let place = folder.join(addons::FOLDER).join(place);
+        for name in addons::FILES { let file = place.join(name); if file.is_file() { let _ = patient(100, || fs::remove_file(&file)); } }
+        let _ = fs::remove_dir(place);
+    }
+    let _ = fs::remove_dir(folder.join(addons::FOLDER));
+}
 
 /// The folder it is installed in, if it still is.
 pub fn installed(places: &Places) -> Option<PathBuf> { shell::user_text(&places.key, "InstallLocation").map(PathBuf::from).filter(|folder| folder.join(PROGRAM).is_file()) }
@@ -138,7 +159,8 @@ pub fn check_folder(text: &str) -> Out<PathBuf> {
 /// Writes the files, the shortcuts and the entry in Windows. `step` hears how much is done.
 pub fn install(package: &Package, wish: &Wish, places: &Places, step: &dyn Fn(f32)) -> Out {
     if program::running() { return problem(format!("{TITLE} is open. Close it first")) }
-    let files = package.read()?;
+    let mut files = package.read()?;
+    if !wish.clipping { files.retain(|(name, _)| !is_clipping(name)) }
     step(0.1);
 
     let refused = |error: std::io::Error| if error.kind() == std::io::ErrorKind::PermissionDenied { Fail::Problem("Windows does not allow writing to this folder. Pick another one".into()) } else { error.into() };
@@ -157,10 +179,12 @@ pub fn install(package: &Package, wish: &Wish, places: &Places, step: &dyn Fn(f3
             for part in bytes.chunks(1 << 20) { stream.write_all(part)?; done += part.len(); step(0.1 + 0.75 * done as f32 / all as f32) }
             stream.sync_all()?;
             drop(stream);
-            patient(|| fs::rename(&new, &to))
+            patient(if is_clipping(name) { 100 } else { 20 }, || fs::rename(&new, &to))
         })();
         if let Err(error) = written { let _ = fs::remove_file(&new); return Err(refused(error)) }
     }
+
+    if !wish.clipping { remove_clipping(&wish.folder) }
 
     let target = wish.folder.join(PROGRAM);
     for (link, wanted) in places.links().iter().zip([wish.menu, wish.desktop]) {
@@ -205,8 +229,8 @@ pub fn refresh(places: &Places, app: &Path) -> Out {
 fn plain(path: &Path) -> String { path.to_string_lossy().trim_end_matches('\\').to_lowercase() }
 
 /// A virus scanner, or the app that is still closing, can hold a file for a moment.
-fn patient(work: impl Fn() -> std::io::Result<()>) -> std::io::Result<()> {
-    for _ in 0..20 { if work().is_ok() { return Ok(()) } pause(150) }
+fn patient(tries: u32, work: impl Fn() -> std::io::Result<()>) -> std::io::Result<()> {
+    for _ in 0..tries { if work().is_ok() { return Ok(()) } pause(150) }
     work()
 }
 
@@ -235,26 +259,32 @@ pub fn start_removal(back: bool) -> Out {
 /// Copies from earlier removals. The one that runs right now cannot be deleted and stays.
 pub fn clean() { if copies().is_dir() { let _ = paths::delete_folder(&copies()); for entry in fs::read_dir(copies()).into_iter().flatten().flatten() { let _ = fs::remove_dir_all(entry.path()); } } }
 
-/// Deletes the app. With `everything` also the accounts and settings. Files that are not from the app always stay.
+/// Deletes the app with its add-ons. With `everything` also the accounts and settings, with `clips` also the saved clips. Files that are not from the app always stay.
 /// Returns whether the folder is gone.
-pub fn remove(folder: &Path, everything: bool, places: &Places, step: &dyn Fn(f32)) -> Out<bool> {
+pub fn remove(folder: &Path, everything: bool, clips: bool, places: &Places, step: &dyn Fn(f32)) -> Out<bool> {
     if program::running() { return problem(format!("{TITLE} is open. Close it first")) }
     if !folder.join(PROGRAM).is_file() { return problem("The app was not found in this folder") }
 
     // The program first: while it is in use, nothing else is touched.
     let program = folder.join(PROGRAM);
-    patient(|| fs::remove_file(&program)).map_err(|_| Fail::Problem(format!("{TITLE} is still in use. Close it first")))?;
+    patient(20, || fs::remove_file(&program)).map_err(|_| Fail::Problem(format!("{TITLE} is still in use. Close it first")))?;
     step(0.3);
 
-    let drop_file = |name: &str| { let file = folder.join(name); if file.is_file() { let _ = patient(|| fs::remove_file(&file)); } };
+    let drop_file = |name: &str| { let file = folder.join(name); if file.is_file() { let _ = patient(20, || fs::remove_file(&file)); } };
     for name in FILES { drop_file(name) }
+    remove_clipping(folder);
+    clipping::tidy(&places.clips);
+    if clips {
+        for (file, _) in clips::made(&places.clips, &folder.join("Clips.json")) { let _ = patient(20, || fs::remove_file(&file)); }
+        let _ = fs::remove_dir(&places.clips);
+    }
     packs::remove_ours(folder);
     if everything { for name in SAVED { drop_file(name); for copy in COPIES { drop_file(&format!("{name}{copy}")) } } }
     step(0.5);
     if everything {
         for name in SAVED_FOLDERS {
             let saved = folder.join(name);
-            if saved.is_dir() { let _ = patient(|| paths::delete_folder(&saved).map_err(|_| std::io::ErrorKind::Other.into())); }
+            if saved.is_dir() { let _ = patient(20, || paths::delete_folder(&saved).map_err(|_| std::io::ErrorKind::Other.into())); }
         }
     }
     step(0.8);

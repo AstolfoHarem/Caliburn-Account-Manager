@@ -165,7 +165,7 @@ fn registry_text(hive: HKEY, path: &str, name: &str, view: u32) -> Option<String
 }
 
 /// A text from the version page of a program.
-fn version_text(file: &Path, name: &str) -> Option<String> {
+pub fn version_text(file: &Path, name: &str) -> Option<String> {
     let file = HSTRING::from(file.as_os_str());
     unsafe {
         let size = GetFileVersionInfoSizeW(&file, None);

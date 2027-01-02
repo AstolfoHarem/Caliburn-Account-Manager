@@ -5,7 +5,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
-use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_LocalAppData, FOLDERID_ProgramFilesX86, FOLDERID_Programs, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
+use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_LocalAppData, FOLDERID_ProgramFilesX86, FOLDERID_Programs, FOLDERID_Videos, KF_FLAG_DEFAULT, KF_FLAG_DONT_VERIFY, SHGetKnownFolderPath};
 use windows::core::GUID;
 
 static APP: LazyLock<PathBuf> = LazyLock::new(|| std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf)).unwrap_or_default());
@@ -27,6 +27,8 @@ pub fn history() -> PathBuf { inside("History.json") }
 pub fn favorites() -> PathBuf { inside("FavoriteGames.json") }
 pub fn browser_config() -> PathBuf { inside("BrowserConfig.json") }
 pub fn login_checks() -> PathBuf { inside("LoginChecks.json") }
+/// Which game each saved clip shows.
+pub fn clip_facts() -> PathBuf { inside("Clips.json") }
 pub fn proxies() -> PathBuf { inside("proxies.txt") }
 pub fn extension() -> PathBuf { inside("extension") }
 pub fn client_settings() -> PathBuf { inside("CustomClientAppSettings.json") }
@@ -42,7 +44,8 @@ pub fn update() -> PathBuf { inside("Update") }
 
 fn known(folder: &GUID) -> PathBuf {
     unsafe {
-        let Ok(text) = SHGetKnownFolderPath(folder, KF_FLAG_DEFAULT, None) else { return PathBuf::new() };
+        // A folder somebody deleted still has its place, and is made again when something is saved there.
+        let Ok(text) = SHGetKnownFolderPath(folder, KF_FLAG_DEFAULT, None).or_else(|_| SHGetKnownFolderPath(folder, KF_FLAG_DONT_VERIFY, None)) else { return PathBuf::new() };
         let path = PathBuf::from(text.to_string().unwrap_or_default());
         windows::Win32::System::Com::CoTaskMemFree(Some(text.0 as _));
         path
@@ -51,6 +54,9 @@ fn known(folder: &GUID) -> PathBuf {
 
 pub fn local() -> PathBuf { known(&FOLDERID_LocalAppData) }
 pub fn desktop() -> PathBuf { known(&FOLDERID_Desktop) }
+/// Where clips are saved. Tests have a folder of their own.
+pub fn clips() -> PathBuf { if own_roblox() { inside("Clips") } else { real_clips() } }
+pub fn real_clips() -> PathBuf { known(&FOLDERID_Videos).join("Caliburn Clips") }
 /// Shortcuts in here are listed in the start menu.
 pub fn start_menu() -> PathBuf { known(&FOLDERID_Programs) }
 

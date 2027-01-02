@@ -442,6 +442,7 @@ Pick one	Choisir
 CPU limit, of the whole PC	Limite CPU, sur tout le PC
 Different	Différents
 No Anti-AFK	Sans Anti-AFK
+No Clipping	Sans Clipping
 Move to group	Déplacer vers un groupe
 Move	Déplacer
 New group	Nouveau groupe
@@ -1221,3 +1222,106 @@ Play time	Temps de jeu
 Total	Total
 Reset time	Réinitialiser le temps
 The play time starts again at 0.	Le temps de jeu repart de 0.
+Add Ons	Extensions
+Clipping	Clipping
+Clips	Clips
+Saved clips	Clips enregistrés
+Hotkey	Raccourci
+Press 1 or 2 keys	Appuie sur 1 ou 2 touches
+Clip length	Durée du clip
+Clip quality	Qualité du clip
+Clip FPS	FPS du clip
+Audio	Audio
+Game audio	Son du jeu
+System audio	Son du système
+Microphone	Microphone
+Auto Clipping	Clips automatiques
+Auto clip events	Événements des clips auto
+Kicks	Expulsions
+Idle kicks	Expulsions pour inactivité
+Server shutdowns	Arrêts du serveur
+Crashes	Plantages
+Rejoins	Retours en jeu
+Auto length	Durée auto
+Auto quality	Qualité auto
+Send to webhook	Envoyer au webhook
+Auto Delete	Suppression auto
+After sending	Après l'envoi
+Game clips	Clips de tes jeux
+Delete clips too	Supprimer aussi les clips
+Your clips are deleted. This cannot be undone.	Tes clips seront supprimés. C'est irréversible.
+Accounts, settings, game storage and clips are deleted. This cannot be undone.	Les comptes, les paramètres, le stockage des jeux et les clips seront supprimés. C'est irréversible.
+Uninstall Caliburn Clipping?	Désinstaller Caliburn Clipping ?
+Your clips stay.	Tes clips restent.
+Caliburn Clipping is installed	Caliburn Clipping est installé
+Caliburn Clipping is uninstalled	Caliburn Clipping est désinstallé
+Clipping is on	Les clips sont activés
+Saving clip	Enregistrement du clip
+Sending clip	Envoi du clip
+Clip saved	Clip enregistré
+Nothing to clip yet	Rien à enregistrer pour l'instant
+The clip was not saved	Le clip n'a pas été enregistré
+This clip is gone	Ce clip n'existe plus
+The microphone can't be recorded	Le microphone ne peut pas être enregistré
+The system audio can't be recorded	Le son du système ne peut pas être enregistré
+This PC can't record clips	Ce PC ne peut pas enregistrer de clips
+Clipping stopped working	Les clips ne fonctionnent plus
+This add-on is not signed by the maker of the app, so it was not installed	Cette extension n'est pas signée par le créateur de l'application, elle n'a donc pas été installée
+It is being installed already	L'installation est déjà en cours
+The add-on is still in use. Try again	L'extension est encore utilisée. Réessaie
+Install Caliburn Clipping again	Réinstalle Caliburn Clipping
+Add a webhook first	Ajoute d'abord un webhook
+The download did not work. Try again later	Le téléchargement a échoué. Réessaie plus tard
+Gallery	Galerie
+Experimental	Expérimental
+This program can't be added	Ce programme ne peut pas être ajouté
+1 clip	1 clip
+{n} clips	{n} clips
+No clips yet	Pas encore de clips
+Show in folder	Afficher dans le dossier
+Mute	Couper le son
+Unmute	Activer le son
+Pause	Pause
+Next clip	Clip suivant
+Previous clip	Clip précédent
+Back 5 seconds	Reculer de 5 secondes
+Forward 5 seconds	Avancer de 5 secondes
+Full screen	Plein écran
+Exit full screen	Quitter le plein écran
+This clip can't be played here	Ce clip ne peut pas être lu ici
+Open with Windows	Ouvrir avec Windows
+Delete this clip?	Supprimer ce clip ?
+Delete {n} clips?	Supprimer {n} clips ?
+It goes to the Recycle Bin.	Il ira dans la corbeille.
+They go to the Recycle Bin.	Ils iront dans la corbeille.
+1 clip could not be deleted	1 clip n'a pas pu être supprimé
+{n} clips could not be deleted	{n} clips n'ont pas pu être supprimés
+All games	Tous les jeux
+Rename clip	Renommer le clip
+Rename game	Renommer le jeu
+This clip could not be renamed	Ce clip n'a pas pu être renommé
+Add clip	Ajouter un clip
+Color	Couleur
+Discard	Abandonner
+Discard changes?	Abandonner les modifications ?
+Editor	Éditeur
+Original	Original
+Redo	Rétablir
+Save as new clip	Enregistrer comme nouveau clip
+Save clip	Enregistrer le clip
+Save replaces this clip. The old one goes to the Recycle Bin.	Enregistrer remplace ce clip. L'ancien ira dans la corbeille.
+Saving {n}%	Enregistrement {n} %
+Shape	Format
+Size	Taille
+Split	Couper
+Text	Texte
+The clip was in use, so this was saved as a new one	Le clip était utilisé, un nouveau a donc été enregistré
+The editor could not be started	L'éditeur n'a pas pu démarrer
+The editor stopped working	L'éditeur a cessé de fonctionner
+The video could not be saved	La vidéo n'a pas pu être enregistrée
+This PC can't edit clips	Ce PC ne peut pas modifier de clips
+This clip can't be edited	Ce clip ne peut pas être modifié
+This part	Cette partie
+Whole video	Toute la vidéo
+The drive is almost full	Le disque est presque plein
+Close the editor first	Fermez d'abord l'éditeur

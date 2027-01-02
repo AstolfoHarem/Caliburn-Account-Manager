@@ -442,6 +442,7 @@ Pick one	Elige una opción
 CPU limit, of the whole PC	Límite de CPU, de toda la PC
 Different	Distintos
 No Anti-AFK	Sin Anti-AFK
+No Clipping	Sin Clipping
 Move to group	Mover a grupo
 Move	Mover
 New group	Grupo nuevo
@@ -1221,3 +1222,106 @@ Play time	Tiempo jugado
 Total	Total
 Reset time	Restablecer tiempo
 The play time starts again at 0.	El tiempo jugado empieza de nuevo en 0.
+Add Ons	Complementos
+Clipping	Clipping
+Clips	Clips
+Saved clips	Clips guardados
+Hotkey	Tecla rápida
+Press 1 or 2 keys	Pulsa 1 o 2 teclas
+Clip length	Duración del clip
+Clip quality	Calidad del clip
+Clip FPS	FPS del clip
+Audio	Audio
+Game audio	Audio del juego
+System audio	Audio del sistema
+Microphone	Micrófono
+Auto Clipping	Clips automáticos
+Auto clip events	Eventos de clips automáticos
+Kicks	Expulsiones
+Idle kicks	Expulsiones por inactividad
+Server shutdowns	Cierres del servidor
+Crashes	Cierres inesperados
+Rejoins	Reconexiones
+Auto length	Duración automática
+Auto quality	Calidad automática
+Send to webhook	Enviar al webhook
+Auto Delete	Borrado automático
+After sending	Después de enviar
+Game clips	Clips de tus juegos
+Delete clips too	Eliminar también los clips
+Your clips are deleted. This cannot be undone.	Se eliminarán tus clips. Esto no se puede deshacer.
+Accounts, settings, game storage and clips are deleted. This cannot be undone.	Se eliminarán las cuentas, los ajustes, el almacén de juegos y los clips. Esto no se puede deshacer.
+Uninstall Caliburn Clipping?	¿Desinstalar Caliburn Clipping?
+Your clips stay.	Tus clips se conservan.
+Caliburn Clipping is installed	Caliburn Clipping está instalado
+Caliburn Clipping is uninstalled	Caliburn Clipping se ha desinstalado
+Clipping is on	Los clips están activados
+Saving clip	Guardando clip
+Sending clip	Enviando clip
+Clip saved	Clip guardado
+Nothing to clip yet	Aún no hay nada que guardar
+The clip was not saved	El clip no se guardó
+This clip is gone	Este clip ya no existe
+The microphone can't be recorded	No se puede grabar el micrófono
+The system audio can't be recorded	No se puede grabar el audio del sistema
+This PC can't record clips	Este PC no puede grabar clips
+Clipping stopped working	Los clips han dejado de funcionar
+This add-on is not signed by the maker of the app, so it was not installed	Este complemento no está firmado por el creador de la aplicación, así que no se instaló
+It is being installed already	Ya se está instalando
+The add-on is still in use. Try again	El complemento sigue en uso. Inténtalo de nuevo
+Install Caliburn Clipping again	Instala Caliburn Clipping de nuevo
+Add a webhook first	Añade primero un webhook
+The download did not work. Try again later	La descarga no funcionó. Inténtalo más tarde
+Gallery	Galería
+Experimental	Experimental
+This program can't be added	Este programa no se puede agregar
+1 clip	1 clip
+{n} clips	{n} clips
+No clips yet	Aún no hay clips
+Show in folder	Mostrar en la carpeta
+Mute	Silenciar
+Unmute	Activar sonido
+Pause	Pausar
+Next clip	Clip siguiente
+Previous clip	Clip anterior
+Back 5 seconds	Atrás 5 segundos
+Forward 5 seconds	Adelante 5 segundos
+Full screen	Pantalla completa
+Exit full screen	Salir de pantalla completa
+This clip can't be played here	Este clip no se puede reproducir aquí
+Open with Windows	Abrir con Windows
+Delete this clip?	¿Eliminar este clip?
+Delete {n} clips?	¿Eliminar {n} clips?
+It goes to the Recycle Bin.	Irá a la papelera de reciclaje.
+They go to the Recycle Bin.	Irán a la papelera de reciclaje.
+1 clip could not be deleted	No se pudo eliminar 1 clip
+{n} clips could not be deleted	No se pudieron eliminar {n} clips
+All games	Todos los juegos
+Rename clip	Renombrar clip
+Rename game	Renombrar juego
+This clip could not be renamed	No se pudo renombrar este clip
+Add clip	Agregar clip
+Color	Color
+Discard	Descartar
+Discard changes?	¿Descartar los cambios?
+Editor	Editor
+Original	Original
+Redo	Rehacer
+Save as new clip	Guardar como clip nuevo
+Save clip	Guardar clip
+Save replaces this clip. The old one goes to the Recycle Bin.	Guardar reemplaza este clip. El anterior irá a la papelera de reciclaje.
+Saving {n}%	Guardando {n}%
+Shape	Formato
+Size	Tamaño
+Split	Dividir
+Text	Texto
+The clip was in use, so this was saved as a new one	El clip estaba en uso, así que se guardó como uno nuevo
+The editor could not be started	No se pudo iniciar el editor
+The editor stopped working	El editor dejó de funcionar
+The video could not be saved	No se pudo guardar el video
+This PC can't edit clips	Este PC no puede editar clips
+This clip can't be edited	Este clip no se puede editar
+This part	Esta parte
+Whole video	Todo el video
+The drive is almost full	La unidad está casi llena
+Close the editor first	Cierra primero el editor
